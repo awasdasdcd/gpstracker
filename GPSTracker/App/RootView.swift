@@ -26,6 +26,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
 struct RootView: View {
 
     @EnvironmentObject var location: LocationService
+    @EnvironmentObject var cruise: CruiseService
     @State private var tab: MainTab = .speedometer
 
     private let barHeight: CGFloat = 72
@@ -47,7 +48,10 @@ struct RootView: View {
             if location.denied { permissionBanner }
         }
         .background(Color.black.ignoresSafeArea())
-        .onAppear { location.start() }
+        .onAppear {
+            location.start()
+            cruise.configureIfNeeded()
+        }
     }
 
     @ViewBuilder
