@@ -45,6 +45,54 @@ enum AMapBridge {
         (getProperty(obj, key) as? NSNumber)?.doubleValue
     }
 
+    /// 取单例，依次尝试多个选择器名（高德不同模块分别用 sharedServices / sharedInstance）
+    static func sharedInstance(_ className: String, selectors: [String]) -> NSObject? {
+        for s in selectors {
+            if let o = sharedInstance(className, selector: s) { return o }
+        }
+        return nil
+    }
+
+    /// 没有单例时直接创建实例（AMapNaviManagerConfig 这类配置对象）
+    static func makeInstance(_ className: String) -> NSObject? {
+        guard let cls: AnyClass = NSClassFromString(className) else { return nil }
+        guard let raw = class_createInstance(cls, 0) else { return nil }
+        let obj = raw as AnyObject
+        let initSel = NSSelectorFromString("init")
+        if let m = class_getInstanceMethod(cls, initSel) {
+            let imp = method_getImplementation(m)
+            typealias FI = @convention(c) (AnyObject, Selector) -> AnyObject?
+            if let inited = unsafeBitCast(imp, to: FI.self)(obj, initSel) as? NSObject {
+                return inited
+            }
+        }
+        return obj as? NSObject
+    }
+
+    /// 调用实例方法，参数为 NSInteger / 枚举
+    @discardableResult
+    static func callInstance(_ obj: NSObject, _ selName: String, _ ints: [Int] = []) -> Bool {
+        let sel = NSSelectorFromString(selName)
+        guard obj.responds(to: sel) else { return false }
+        guard let cls = object_getClass(obj) else { return false }
+        guard let m = class_getInstanceMethod(cls, sel) else { return false }
+        let imp = method_getImplementation(m)
+        switch ints.count {
+        case 0:
+            typealias F0 = @convention(c) (AnyObject, Selector) -> Void
+            unsafeBitCast(imp, to: F0.self)(obj, sel)
+        case 1:
+            typealias F1 = @convention(c) (AnyObject, Selector, Int) -> Void
+            unsafeBitCast(imp, to: F1.self)(obj, sel, ints[0])
+        case 2:
+            typealias F2 = @convention(c) (AnyObject, Selector, Int, Int) -> Void
+            unsafeBitCast(imp, to: F2.self)(obj, sel, ints[0], ints[1])
+        default:
+            return false
+        }
+        return true
+    }
+
     /// 调用带 NSInteger 参数的类方法（perform 无法正确传整数，用 IMP 直接调）
     @discardableResult
     static func callClass(_ className: String, _ selName: String, _ ints: [Int] = []) -> Bool {

@@ -128,6 +128,21 @@ struct MapPageView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bgDeep.opacity(0.86)))
+            } else if !cruise.active, !cruise.lastError.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(Theme.orange)
+                    Text(cruise.lastError)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.textDim)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bgDeep.opacity(0.86)))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.orange.opacity(0.35), lineWidth: 1))
             }
 
             Spacer(minLength: 0)

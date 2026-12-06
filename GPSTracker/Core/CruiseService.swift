@@ -21,6 +21,7 @@ final class CruiseService: NSObject, ObservableObject {
     @Published var sdkAvailable = false
     @Published var active = false
     @Published var statusText = "巡航未开启"
+    @Published var lastError = ""
     @Published var speedLimit: Int?
     @Published var camera: CameraAlert?
     @Published var congestionText: String?
@@ -33,13 +34,13 @@ final class CruiseService: NSObject, ObservableObject {
 
     // MARK: - 初始化
 
+    /// 高德 SDK 的初始化顺序（顺序错了会静默失败）：
+    /// 1. AMapServices.sharedServices.apiKey       —— 单例选择器是 sharedServices，不是 sharedInstance
+    /// 2. AMapNaviManagerConfig.updatePrivacyShow / updatePrivacyAgree —— 实例方法，不在 AMapServices 上
+    /// 3. AMapNaviDriveManager.sharedInstance + delegate
     func configureIfNeeded() {
         guard !configured else { return }
         configured = true
-
-        // 高德合规接口（必须在 SDK 任何功能之前调用）
-        AMapBridge.callClass("AMapServices", "updatePrivacyShow:privacyInfo:", [1, 1])
-        AMapBridge.callClass("AMapServices", "updatePrivacyAgree:", [1])
 
         guard AMapBridge.hasClass("AMapNaviDriveManager") else {
             sdkAvailable = false
@@ -48,20 +49,52 @@ final class CruiseService: NSObject, ObservableObject {
         }
         sdkAvailable = true
 
-        if let services = AMapBridge.sharedInstance("AMapServices") {
+        // 1. Key（AMapServices 的单例叫 sharedServices）
+        if let services = AMapBridge.sharedInstance("AMapServices", selectors: ["sharedServices", "sharedInstance"]) {
             AMapBridge.setProperty(services, "apiKey", AppConfig.amapKey)
             AMapBridge.setProperty(services, "enableHTTPS", true)
+        } else {
+            lastError = "AMapServices 不可用"
         }
 
-        manager = AMapBridge.sharedInstance("AMapNaviDriveManager")
-        if let m = manager {
-            AMapBridge.setProperty(m, "delegate", self)
-            AMapBridge.setProperty(m, "allowsBackgroundLocationUpdates", false)
-            AMapBridge.setProperty(m, "pausesLocationUpdatesAutomatically", false)
-            statusText = "就绪"
-        } else {
+        // 2. 隐私合规（AMapNaviManagerConfig 的实例方法）
+        applyPrivacy()
+
+        // 3. 巡航管理器
+        manager = AMapBridge.sharedInstance("AMapNaviDriveManager", selectors: ["sharedInstance"])
+        guard let m = manager else {
             statusText = "巡航初始化失败"
+            lastError = "AMapNaviDriveManager 单例不可用"
+            return
         }
+        AMapBridge.setProperty(m, "delegate", self)
+        AMapBridge.setProperty(m, "allowsBackgroundLocationUpdates", false)
+        AMapBridge.setProperty(m, "pausesLocationUpdatesAutomatically", false)
+        statusText = "巡航就绪"
+    }
+
+    /// 隐私合规：AMapNaviManagerConfig 没有单例时，用 alloc+init 拿实例；
+    /// 再兜底 MAMapView / AMapServices 上的类方法（不同版本放在不同类上）。
+    private func applyPrivacy() {
+        var done = false
+
+        for cls in ["AMapNaviManagerConfig", "AMapNaviCompositeUserConfig"] {
+            if let cfg = AMapBridge.sharedInstance(cls, selectors: ["sharedInstance", "sharedServices"])
+                ?? AMapBridge.makeInstance(cls) {
+                let a = AMapBridge.callInstance(cfg, "updatePrivacyShow:privacyInfo:", [1, 1])
+                let b = AMapBridge.callInstance(cfg, "updatePrivacyAgree:", [1])
+                if a || b { done = true }
+                if a && b { break }
+            }
+        }
+
+        if !done {
+            // 兜底：MAMapView 的类方法版本
+            let a = AMapBridge.callClass("MAMapView", "updatePrivacyShow:privacyInfo:", [1, 1])
+            let b = AMapBridge.callClass("MAMapView", "updatePrivacyAgree:", [1])
+            if a || b { done = true }
+        }
+        if !done { lastError = "隐私合规接口未找到" }
     }
 
     // MARK: - 开关
@@ -69,13 +102,23 @@ final class CruiseService: NSObject, ObservableObject {
     func start() {
         configureIfNeeded()
         guard let m = manager else { return }
-        // AMapNaviDetectedModeCamera = 1：巡航时推送电子眼
-        if AMapBridge.setProperty(m, "detectedMode", 1) {
-            active = true
-            statusText = "巡航中"
-            scheduleClear()
+        // 0=关闭 1=电子眼 2=特殊道路 3=两者都要
+        let ok = AMapBridge.setProperty(m, "detectedMode", 3)
+            || AMapBridge.setProperty(m, "detectedMode", 1)
+        if ok {
+            let mode = AMapBridge.intProperty(m, "detectedMode") ?? 0
+            if mode != 0 {
+                active = true
+                statusText = "巡航中"
+                lastError = ""
+                scheduleClear()
+            } else {
+                statusText = "巡航未生效"
+                lastError = "detectedMode 被重置为 0（通常是 Key 未绑定该 Bundle ID 或隐私未同意）"
+            }
         } else {
             statusText = "无法开启巡航"
+            lastError = lastError.isEmpty ? "detectedMode 设置失败" : lastError
         }
     }
 
@@ -106,6 +149,16 @@ final class CruiseService: NSObject, ObservableObject {
 // MARK: - 高德回调（选择器名必须与 SDK 完全一致）
 
 extension CruiseService {
+
+    @objc func driveManager(_ dm: NSObject, error: NSError) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let desc = "\(error.domain)(\(error.code)) \(error.localizedDescription)"
+            self.lastError = desc
+            self.statusText = "巡航异常"
+            self.active = false
+        }
+    }
 
     @objc func driveManager(_ dm: NSObject, updateTrafficFacilities facilities: [NSObject]) {
         DispatchQueue.main.async { [weak self] in

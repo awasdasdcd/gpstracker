@@ -167,3 +167,17 @@ GPSTracker/
     SettingsView.swift          设置页
   Assets.xcassets/              图标
 ```
+
+---
+
+## 实测记录（2026-12-07 已走通）
+
+- **运行器**：必须用 `runs-on: macos-15`。`macos-14` 与 `macos-latest` 在免费账号上会命中
+  `The configuration 'macos-14-arm64-us-default' is not supported`，任务被秒取消、不产生任何日志。
+  `macos-15`、`macos-15-intel` 均可用。
+- **依赖**：`pod install` 成功拉取 `AMapNavi`，SDK 以**静态库**方式链入主程序（产物里没有
+  `Frameworks/*.framework`，但二进制含 `AMapNaviDriveManager`、`setDetectedMode`、
+  `updateTrafficFacilities`，资源包 `AMap.bundle`、`AMapNavi.bundle` 在 .app 根目录）。
+- **产出**：`GPSTracker-unsigned.ipa` 约 70.8 MB，主程序 arm64、151 MB。
+- **已修**：`SpeedGauge.swift` 里 `cos/sin` 的 CGFloat/Double 重载歧义（编译报
+  `ambiguous use of 'cos'`）→ 显式 `CGFloat(cos(rad))`。

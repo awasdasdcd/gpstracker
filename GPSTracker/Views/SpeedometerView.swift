@@ -76,6 +76,12 @@ struct SpeedometerView: View {
         }
     }
 
+    private var detailText: String {
+        if cruise.active { return cruise.statusText }
+        if !cruise.lastError.isEmpty { return cruise.lastError }
+        return cruise.statusText
+    }
+
     private var cruiseCard: some View {
         Button {
             cruise.toggle()
@@ -93,9 +99,11 @@ struct SpeedometerView: View {
                     Text("巡航电子狗")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Theme.textFaint)
-                    Text(cruise.statusText)
+                    Text(detailText)
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(cruise.active ? Theme.green : Theme.textDim)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: cruise.active ? "pause.fill" : "play.fill")
