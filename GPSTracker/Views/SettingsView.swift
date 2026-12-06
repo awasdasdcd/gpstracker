@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var loc: LocationService
     @EnvironmentObject var stats: MotionStats
     @EnvironmentObject var cruise: CruiseService
+    @ObservedObject private var music = NowPlayingService.shared
 
     var body: some View {
         ScrollView {
@@ -65,6 +66,40 @@ struct SettingsView: View {
                         label("key.fill", "API Key")
                         Spacer()
                         Text(maskedKey)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(Theme.textDim)
+                    }
+                }
+
+                section("后台音乐") {
+                    HStack {
+                        label("music.note", "状态")
+                        Spacer()
+                        Text(music.available ? "已获取" : "未获取")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(music.available ? Theme.green : Theme.orange)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("waveform", "曲目")
+                        Spacer()
+                        Text(music.available
+                             ? (music.artist.isEmpty ? music.title : music.title + " · " + music.artist)
+                             : "播放后自动出现")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Theme.textDim)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("antenna.radiowaves.left.and.right", "接口")
+                        Spacer()
+                        Text(music.source)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundColor(Theme.textDim)
                     }

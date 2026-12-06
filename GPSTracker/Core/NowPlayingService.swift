@@ -18,6 +18,7 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var elapsed: TimeInterval = 0
     @Published private(set) var playing: Bool = false
     @Published private(set) var available: Bool = false
+    @Published private(set) var source: String = "—"
 
     // MARK: - MediaRemote 反射
 
@@ -142,6 +143,7 @@ final class NowPlayingService: ObservableObject {
         }
 
         available = true
+        source = "MediaRemote"
     }
 
     private func advance() {
@@ -157,6 +159,7 @@ final class NowPlayingService: ObservableObject {
               let t = info[MPMediaItemPropertyTitle] as? String, !t.isEmpty else {
             if available {
                 available = false
+                source = "—"
                 title = ""
                 artist = ""
                 album = ""
@@ -182,6 +185,7 @@ final class NowPlayingService: ObservableObject {
             artwork = art.image(at: CGSize(width: 320, height: 320))
         }
         available = true
+        source = "系统"
     }
 
     // MARK: - 控制（MediaRemote 命令：0 播放 / 1 暂停 / 2 切换 / 4 下一首 / 5 上一首）

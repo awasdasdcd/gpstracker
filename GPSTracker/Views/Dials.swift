@@ -218,9 +218,6 @@ struct MusicDialView: View {
     private var r: CGFloat { size / 2 }
     private var level: Int { batteryLevel < 0 ? 100 : max(0, min(100, batteryLevel)) }
 
-    private var cardW: CGFloat { r * DialG.cardW }
-    private var cardH: CGFloat { r * DialG.cardH }
-
     var body: some View {
         ZStack {
             DialBackdrop(size: size)
@@ -273,38 +270,19 @@ struct MusicDialView: View {
                 y: r * DialG.batIconDy - r * 0.02)
     }
 
-    // MARK: 音乐
+    // MARK: 音乐卡（照原版：封面占满卡面，底部曲名 + 控制 + 进度）
 
-    @ViewBuilder
+    private var cardW: CGFloat { r * 1.16 }
+    private var cardH: CGFloat { r * 1.24 }
+    private var cardRadius: CGFloat { max(10, r * 0.115) }
+
     private var musicColumn: some View {
-        VStack(spacing: r * 0.030) {
-            Button { music.playPause() } label: { cover }
-                .buttonStyle(.plain)
-
-            if music.available {
-                VStack(spacing: r * 0.008) {
-                    Text(music.title.isEmpty ? "正在播放" : music.title)
-                        .font(.system(size: max(8, r * 0.105), weight: .semibold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(music.artist.isEmpty ? "未知艺术家" : music.artist)
-                        .font(.system(size: max(7, r * 0.085)))
-                        .foregroundColor(Color.white.opacity(0.72))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                .frame(width: cardW * 1.9)
-
-                progressLine
-            }
-        }
-        .offset(y: -r * 0.030)
+        cover.offset(x: r * 0.05)
     }
 
     private var cover: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: r * DialG.cardCorner, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
                 .fill(Theme.cardBg)
 
             if let art = music.artwork {
@@ -314,54 +292,103 @@ struct MusicDialView: View {
                     .frame(width: cardW, height: cardH)
                     .clipped()
             } else {
-                Image(systemName: "music.note")
-                    .font(.system(size: max(14, r * 0.34), weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.92))
-            }
-
-            // 播放/暂停小角标
-            if music.available {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Image(systemName: music.playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: max(8, r * 0.10), weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(r * 0.05)
-                            .background(Circle().fill(Color.black.opacity(0.45)))
-                            .padding(r * 0.045)
-                    }
+                ZStack {
+                    LinearGradient(colors: [Color(white: 0.14), Color(white: 0.06)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Image(systemName: "music.note")
+                        .font(.system(size: max(20, r * 0.30), weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.85))
                 }
                 .frame(width: cardW, height: cardH)
             }
+
+            // 压暗，保证文字可读
+            LinearGradient(stops: [.init(color: .black.opacity(0.0), location: 0),
+                                   .init(color: .black.opacity(0.30), location: 0.42),
+                                   .init(color: .black.opacity(0.82), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+
+            if music.available {
+                infoOverlay
+            } else {
+                Text("暂无播放")
+                    .font(.system(size: max(10, r * 0.10), weight: .semibold))
+                    .foregroundColor(.white.opacity(0.75))
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.bottom, r * 0.12)
+            }
         }
         .frame(width: cardW, height: cardH)
-        .clipShape(RoundedRectangle(cornerRadius: r * DialG.cardCorner, style: .continuous))
-        .shadow(color: .black.opacity(0.45), radius: r * 0.06, y: r * 0.02)
+        .clipShape(RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.5), radius: r * 0.10, y: r * 0.03)
+    }
+
+    private var infoOverlay: some View {
+        VStack(alignment: .leading, spacing: r * 0.020) {
+            Text(music.title.isEmpty ? "正在播放" : music.title)
+                .font(.system(size: max(10, r * 0.100), weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .shadow(color: .black.opacity(0.7), radius: 3, y: 1)
+
+            Text(music.artist.isEmpty ? "未知艺术家" : music.artist)
+                .font(.system(size: max(8, r * 0.080)))
+                .foregroundColor(Color.white.opacity(0.78))
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: r * 0.11) {
+                iconButton("backward.fill", icon: r * 0.125) { music.previous() }
+                iconButton(music.playing ? "pause.fill" : "play.fill", icon: r * 0.175, big: true) { music.playPause() }
+                iconButton("forward.fill", icon: r * 0.125) { music.next() }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+
+            progressLine
+        }
+        .padding(r * 0.085)
+        .frame(width: cardW, height: cardH, alignment: .bottomLeading)
     }
 
     private var progressLine: some View {
-        VStack(spacing: r * 0.014) {
+        VStack(spacing: r * 0.012) {
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.white.opacity(0.22))
-                    .frame(width: cardW * 1.35, height: max(1.4, r * 0.018))
-                Capsule()
-                    .fill(Color.white.opacity(0.92))
-                    .frame(width: cardW * 1.35 * CGFloat(progressFraction),
-                           height: max(1.4, r * 0.018))
+                Capsule().fill(Color.white.opacity(0.25))
+                    .frame(height: max(1.2, r * 0.014))
+                Capsule().fill(Color.white.opacity(0.95))
+                    .frame(width: (cardW - r * 0.17) * CGFloat(progressFraction),
+                           height: max(1.2, r * 0.014))
             }
             HStack {
                 Text(timeText(music.elapsed))
                 Spacer(minLength: 0)
                 Text(timeText(music.duration))
             }
-            .font(.system(size: max(6, r * 0.072), weight: .medium))
-            .foregroundColor(Color.white.opacity(0.62))
+            .font(.system(size: max(6, r * 0.068), weight: .medium))
+            .foregroundColor(Color.white.opacity(0.6))
             .monospacedDigit()
-            .frame(width: cardW * 1.35)
         }
+    }
+
+    private func iconButton(_ name: String, icon: CGFloat, big: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                if big {
+                    Circle().fill(Color.white.opacity(0.18))
+                        .frame(width: icon * 1.95, height: icon * 1.95)
+                }
+                Image(systemName: name)
+                    .font(.system(size: icon, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private var progressFraction: Double {
