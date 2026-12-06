@@ -272,12 +272,14 @@ struct MusicDialView: View {
 
     // MARK: 音乐卡（照原版：封面占满卡面，底部曲名 + 控制 + 进度）
 
-    private var cardW: CGFloat { r * 1.16 }
-    private var cardH: CGFloat { r * 1.24 }
-    private var cardRadius: CGFloat { max(10, r * 0.115) }
+    private var cardW: CGFloat { r * 1.24 }
+    private var cardH: CGFloat { r * 1.28 }
+    private var cardRadius: CGFloat { max(10, r * 0.124) }
+    /// 卡内左右留白
+    private var cardPad: CGFloat { r * 0.082 }
 
     private var musicColumn: some View {
-        cover.offset(x: r * 0.05)
+        cover.offset(x: r * 0.06)
     }
 
     private var cover: some View {
@@ -312,7 +314,7 @@ struct MusicDialView: View {
                 infoOverlay
             } else {
                 Text("暂无播放")
-                    .font(.system(size: max(10, r * 0.10), weight: .semibold))
+                    .font(.system(size: max(11, r * 0.112), weight: .semibold))
                     .foregroundColor(.white.opacity(0.75))
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.bottom, r * 0.12)
@@ -328,50 +330,55 @@ struct MusicDialView: View {
     }
 
     private var infoOverlay: some View {
-        VStack(alignment: .leading, spacing: r * 0.020) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(music.title.isEmpty ? "正在播放" : music.title)
-                .font(.system(size: max(10, r * 0.100), weight: .bold))
+                .font(.system(size: max(13, r * 0.132), weight: .heavy))
                 .foregroundColor(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .shadow(color: .black.opacity(0.7), radius: 3, y: 1)
+                .shadow(color: .black.opacity(0.75), radius: 3, y: 1)
 
             Text(music.artist.isEmpty ? "未知艺术家" : music.artist)
-                .font(.system(size: max(8, r * 0.080)))
-                .foregroundColor(Color.white.opacity(0.78))
+                .font(.system(size: max(10, r * 0.104), weight: .medium))
+                .foregroundColor(Color.white.opacity(0.82))
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.top, r * 0.014)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: r * 0.03)
 
-            HStack(spacing: r * 0.11) {
-                iconButton("backward.fill", icon: r * 0.125) { music.previous() }
-                iconButton(music.playing ? "pause.fill" : "play.fill", icon: r * 0.175, big: true) { music.playPause() }
-                iconButton("forward.fill", icon: r * 0.125) { music.next() }
+            HStack(spacing: r * 0.125) {
+                iconButton("backward.fill", icon: r * 0.148) { music.previous() }
+                iconButton(music.playing ? "pause.fill" : "play.fill", icon: r * 0.198, big: true) { music.playPause() }
+                iconButton("forward.fill", icon: r * 0.148) { music.next() }
             }
             .frame(maxWidth: .infinity, alignment: .center)
 
             progressLine
+                .padding(.top, r * 0.040)
         }
-        .padding(r * 0.085)
+        .padding(.horizontal, cardPad)
+        .padding(.top, r * 0.075)
+        .padding(.bottom, r * 0.070)
         .frame(width: cardW, height: cardH, alignment: .bottomLeading)
     }
 
     private var progressLine: some View {
-        VStack(spacing: r * 0.012) {
+        VStack(spacing: r * 0.016) {
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.25))
-                    .frame(height: max(1.2, r * 0.014))
-                Capsule().fill(Color.white.opacity(0.95))
-                    .frame(width: (cardW - r * 0.17) * CGFloat(progressFraction),
-                           height: max(1.2, r * 0.014))
+                Capsule().fill(Color.white.opacity(0.26))
+                    .frame(height: max(1.6, r * 0.018))
+                Capsule().fill(Color.white.opacity(0.96))
+                    .frame(width: max(0, cardW - cardPad * 2) * CGFloat(progressFraction),
+                           height: max(1.6, r * 0.018))
             }
             HStack {
                 Text(timeText(music.elapsed))
                 Spacer(minLength: 0)
                 Text(timeText(music.duration))
             }
-            .font(.system(size: max(6, r * 0.068), weight: .medium))
-            .foregroundColor(Color.white.opacity(0.6))
+            .font(.system(size: max(8, r * 0.086), weight: .semibold))
+            .foregroundColor(Color.white.opacity(0.66))
             .monospacedDigit()
         }
     }

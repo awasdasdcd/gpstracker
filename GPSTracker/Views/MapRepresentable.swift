@@ -26,11 +26,16 @@ final class VehicleAnnotation: NSObject, MKAnnotation {
 }
 
 /// 深色、干净的街道级地图（MKMapView）。
-/// 关闭 POI 干扰、限制缩放范围、车标跟随车头，并给一个自绘蓝色箭头。
+/// 视角按车道级导航的构图：俯角 55°、车头朝上、车标压在屏幕下部三分之一。
 struct MapRepresentable: UIViewRepresentable {
 
     var command: MapCommand
     var speedKmh: Double = 0
+
+    /// 镜头俯角（度）。车道级导航一般在 50~60°。
+    static let pitchDeg: CGFloat = 55
+    /// 默认视距（米）：约等于地面 200m 的视野
+    static let defaultDistance: CLLocationDistance = 240
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
@@ -42,8 +47,8 @@ struct MapRepresentable: UIViewRepresentable {
         map.showsTraffic = false
         map.isZoomEnabled = true
         map.isScrollEnabled = true
-        map.isRotateEnabled = true
-        map.isPitchEnabled = false
+        map.isRotateEnabled = false        // 镜头朝向由车头决定，不允许手转
+        map.isPitchEnabled = false         // 俯角锁定，避免双指误改
         map.overrideUserInterfaceStyle = .dark          // 深色底图，跟 App 一个色调
 
         if #available(iOS 16.0, *) {
@@ -62,15 +67,20 @@ struct MapRepresentable: UIViewRepresentable {
 
         // 只允许街道级 ↔ 城市级，避免误缩到洲际/世界视野
         map.setCameraZoomRange(
-            MKMapView.CameraZoomRange(minCenterCoordinateDistance: 80,
+            MKMapView.CameraZoomRange(minCenterCoordinateDistance: 60,
                                       maxCenterCoordinateDistance: 24000),
             animated: false)
 
-        map.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 36.06, longitude: 113.83),
-                                         latitudinalMeters: 1200, longitudinalMeters: 1200),
+        // 还没定位时也先摆成车道级视角，别一进来是天顶视角
+        let start = CLLocationCoordinate2D(latitude: 36.06, longitude: 113.83)
+        map.setCamera(MKMapCamera(lookingAtCenter: start,
+                                  fromDistance: Self.defaultDistance,
+                                  pitch: Self.pitchDeg,
+                                  heading: 0),
                       animated: false)
+
         context.coordinator.attach(map)
-        Diagnostics.shared.write("map: makeUIView done")
+        Diagnostics.shared.write("map: makeUIView done (pitch \(Int(Self.pitchDeg))°)")
         return map
     }
 
@@ -98,10 +108,16 @@ struct MapRepresentable: UIViewRepresentable {
         private var speed: Double = 0
         private var lastRotation: CGFloat = 0
 
+        /// 镜头状态
+        private var cameraDistance: CLLocationDistance = 240
+        private var lastHeading: CLLocationDirection = 0
+        /// 用户手动操作后，暂停自动跟随到这个时间点，避免被立刻拽回去
+        private var pauseUntil: Date?
+
         func attach(_ map: MKMapView) {
             self.map = map
             if let c = validCoordinate(map.userLocation.location) {
-                zoomToStreet(map, c)
+                firstFix(map, c)
             }
         }
 
@@ -114,38 +130,73 @@ struct MapRepresentable: UIViewRepresentable {
             return c
         }
 
-        /// 街道级：约 350m 视野，跟车头
-        private func zoomToStreet(_ map: MKMapView, _ c: CLLocationCoordinate2D) {
-            if !didZoomOnce { Diagnostics.shared.write("map: 首个定位，进街道级") }
+        private func firstFix(_ map: MKMapView, _ c: CLLocationCoordinate2D) {
+            if !didZoomOnce { Diagnostics.shared.write("map: 首个定位，进车道级视角") }
             didZoomOnce = true
-            map.setRegion(MKCoordinateRegion(center: c, latitudinalMeters: 350, longitudinalMeters: 350),
-                          animated: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                map.setUserTrackingMode(.followWithHeading, animated: true)
-            }
+            cameraDistance = MapRepresentable.defaultDistance
+            var heading: CLLocationDirection = 0
+            if let loc = map.userLocation.location, loc.course >= 0 { heading = loc.course }
+            lastHeading = heading
+            map.setCamera(camera(at: c, heading: heading), animated: true)
         }
 
         func recenter(_ map: MKMapView) {
             guard let c = validCoordinate(map.userLocation.location) else { return }
-            zoomToStreet(map, c)
+            pauseUntil = nil
+            firstFix(map, c)
         }
 
-        /// 以当前中心缩放（保持用户手动缩放后的位置）
         func zoom(_ map: MKMapView, factor: Double) {
-            var region = map.region
-            region.span.latitudeDelta = min(max(region.span.latitudeDelta * factor, 0.0008), 40)
-            region.span.longitudeDelta = min(max(region.span.longitudeDelta * factor, 0.0008), 40)
-            map.setRegion(region, animated: true)
+            cameraDistance = min(max(cameraDistance * factor, 60), 20000)
+            guard let loc = map.userLocation.location, let c = validCoordinate(loc) else { return }
+            pauseUntil = nil
+            map.setCamera(camera(at: c, heading: lastHeading), animated: true)
         }
 
-        /// 静止时正北朝上，跑起来再跟车头 —— 避免停车时图随罗盘抖
         func setSpeed(_ kmh: Double, on map: MKMapView) {
             speed = kmh
-            guard map.userTrackingMode != .none else { return }
-            let want: MKUserTrackingMode = kmh > 8 ? .followWithHeading : .follow
-            if map.userTrackingMode != want {
-                map.setUserTrackingMode(want, animated: true)
+        }
+
+        // MARK: 镜头
+
+        /// 车道级构图：中心点沿车头方向前移，车就落在屏幕下方 60% 左右
+        private func camera(at c: CLLocationCoordinate2D,
+                            heading: CLLocationDirection) -> MKMapCamera {
+            let ahead = cameraDistance * 0.30
+            let center = offset(c, meters: ahead, heading: heading)
+            return MKMapCamera(lookingAtCenter: center,
+                               fromDistance: cameraDistance,
+                               pitch: MapRepresentable.pitchDeg,
+                               heading: heading)
+        }
+
+        /// 沿方位角平移一段距离（球面公式，短距离足够准）
+        private func offset(_ c: CLLocationCoordinate2D,
+                            meters: Double,
+                            heading: CLLocationDirection) -> CLLocationCoordinate2D {
+            let R = 6_378_137.0
+            let brg = heading * .pi / 180
+            let lat1 = c.latitude * .pi / 180
+            let lon1 = c.longitude * .pi / 180
+            let d = meters / R
+            let lat2 = asin(sin(lat1) * cos(d) + cos(lat1) * sin(d) * cos(brg))
+            let lon2 = lon1 + atan2(sin(brg) * sin(d) * cos(lat1),
+                                    cos(d) - sin(lat1) * sin(lat2))
+            return CLLocationCoordinate2D(latitude: lat2 * 180 / .pi,
+                                          longitude: lon2 * 180 / .pi)
+        }
+
+        private func shouldFollow(_ map: MKMapView, _ loc: CLLocation) -> Bool {
+            if let until = pauseUntil {
+                if Date() < until { return false }
+                pauseUntil = nil
             }
+            // 跑起来就跟随；静止时只在车离开画面中心不远时接管，避免硬拽
+            if speed > 5 { return true }
+            let d = CLLocation(latitude: map.camera.centerCoordinate.latitude,
+                               longitude: map.camera.centerCoordinate.longitude)
+                .distance(from: loc)
+            return d > 400
         }
 
         // MARK: 车标
@@ -165,9 +216,9 @@ struct MapRepresentable: UIViewRepresentable {
         private func rotateVehicle(_ map: MKMapView, _ loc: CLLocation) {
             guard let v = vehicle,
                   let view = map.view(for: v) as? MKAnnotationView else { return }
-            // 跟车头模式下箭头朝屏幕上方；正北朝上时按方位角旋转
+            // 镜头已经跟着车头转，箭头只需抵消地图自身的朝向差
             var deg: CGFloat = 0
-            if map.userTrackingMode != .followWithHeading, loc.course >= 0 {
+            if loc.course >= 0 {
                 deg = CGFloat(loc.course) - map.camera.heading
             }
             let rad = deg * .pi / 180
@@ -235,30 +286,52 @@ struct MapRepresentable: UIViewRepresentable {
 
         func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
             guard let loc = userLocation.location, let c = validCoordinate(loc) else { return }
-            if !didZoomOnce { zoomToStreet(mapView, c) }
+            if !didZoomOnce {
+                firstFix(mapView, c)
+                syncVehicle(mapView, loc)
+                return
+            }
             syncVehicle(mapView, loc)
 
-            // 手动拖远后，跑动中自动回到跟随（600m 以外）
-            if mapView.userTrackingMode == .none, speed > 6 {
-                let d = CLLocation(latitude: mapView.centerCoordinate.latitude,
-                                   longitude: mapView.centerCoordinate.longitude)
-                    .distance(from: loc)
-                if d > 600 { mapView.setUserTrackingMode(.followWithHeading, animated: true) }
+            if shouldFollow(mapView, loc) {
+                // 低速/静止时方位角噪声大，只在跑起来后更新朝向，避免镜头抖
+                let course = loc.course
+                if course >= 0, speed > 4 {
+                    let delta = abs(course - lastHeading)
+                    if delta > 2 && delta < 358 { lastHeading = course }
+                }
+                mapView.setCamera(camera(at: c, heading: lastHeading), animated: true)
             }
-        }
-
-        func mapView(_ mapView: MKMapView, didChange mode: MKUserTrackingMode, animated: Bool) {
-            if mode == .none, !didZoomOnce, let c = validCoordinate(mapView.userLocation.location) {
-                zoomToStreet(mapView, c)
-            }
-            lastRotation = -999      // 强制刷新箭头角度
-            if let loc = mapView.userLocation.location { rotateVehicle(mapView, loc) }
         }
 
         func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
             if let loc = mapView.userLocation.location, loc.horizontalAccuracy >= 0 {
                 rotateVehicle(mapView, loc)
             }
+        }
+
+        /// 手指一按就暂停自动跟随（否则镜头会被立刻抢回去）
+        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+            if isUserInteracting(mapView) {
+                pauseUntil = Date().addingTimeInterval(8)
+            }
+        }
+
+        /// 手势结束：记住用户自己缩放到多远，恢复跟随时沿用
+        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+            if let until = pauseUntil, Date() < until {
+                let d = mapView.camera.centerCoordinateDistance
+                if d > 30 { cameraDistance = min(max(d, 60), 20000) }
+            }
+        }
+
+        /// 判断当前变化是不是手指引起的（MapKit 没有直接回调）
+        private func isUserInteracting(_ map: MKMapView) -> Bool {
+            guard let host = map.subviews.first else { return false }
+            for g in host.gestureRecognizers ?? [] {
+                if g.state == .began || g.state == .changed { return true }
+            }
+            return false
         }
 
         func mapView(_ mapView: MKMapView, didFailToLocateUserWithError error: Error) {
