@@ -2,7 +2,11 @@ name: smoke
 on:
   workflow_dispatch:
 jobs:
-  t:
+  linux:
     runs-on: ubuntu-latest
     steps:
-      - run: echo hello && uname -a
+      - run: echo linux ok
+  mac:
+    runs-on: macos-14
+    steps:
+      - run: echo mac ok && xcodebuild -version
