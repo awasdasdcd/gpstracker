@@ -29,7 +29,7 @@ struct RootView: View {
     @EnvironmentObject var cruise: CruiseService
     @State private var tab: MainTab = .speedometer
 
-    private let barHeight: CGFloat = 72
+    private let barHeight: CGFloat = 44
 
     var body: some View {
         ZStack {
@@ -68,7 +68,7 @@ struct RootView: View {
         VStack(spacing: 0) {
             LinearGradient(colors: [.black.opacity(0), .black.opacity(0.55), .black],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: 10)
+                .frame(height: 8)
 
             HStack(spacing: 0) {
                 ForEach(MainTab.allCases) { item in
@@ -77,9 +77,9 @@ struct RootView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: item.icon)
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.system(size: 15, weight: .semibold))
                             Text(item.title)
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 11, weight: .medium))
                         }
                         .foregroundColor(tab == item ? Theme.tabActive : Theme.tabIdle)
                         .frame(maxWidth: .infinity)
@@ -88,7 +88,7 @@ struct RootView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .frame(height: 40)
+            .frame(height: 36)
             .padding(.horizontal, 6)
         }
         .background(Color.black)

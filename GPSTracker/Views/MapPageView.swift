@@ -15,7 +15,7 @@ struct MapPageView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
-        .padding(.bottom, 72)
+        .padding(.bottom, 50)
         .onAppear {
             cruise.configureIfNeeded()
             if !cruise.active { cruise.start() }

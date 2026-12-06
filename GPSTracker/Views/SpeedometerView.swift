@@ -12,30 +12,29 @@ struct SpeedometerView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let faceR = min(geo.size.width * 0.130, geo.size.height * 0.272)
-            let cy = geo.size.height * 0.425
+            // 全部按 tuner 定稿：盘面半径 = 0.134 × 宽，盘心 (0.209w, 0.423h) / (0.792w, 0.421h)
+            let faceR = geo.size.width * 0.134
 
             ZStack {
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
                               maxScale: settings.unit == .kmh ? 180 : 120,
                               unit: settings.unit.short,
                               altitude: loc.altitude,
-                              gpsAccuracy: loc.accuracy,
                               hasFix: loc.hasFix,
                               size: faceR * 2)
-                    .position(x: geo.size.width * 0.20, y: cy)
+                    .position(x: geo.size.width * 0.209, y: geo.size.height * 0.423)
 
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
                               charging: battery.charging)
-                    .position(x: geo.size.width * 0.80, y: cy)
+                    .position(x: geo.size.width * 0.792, y: geo.size.height * 0.421)
 
                 TopStatusBar(duration: stats.duration,
                              distanceText: String(format: "%.3f公里", settings.unit.distance(fromKm: stats.distanceKm)),
                              avgText: String(format: "%.2f%@", settings.unit.value(fromKmh: stats.avgSpeed), settings.unit.short),
                              curText: String(format: "%.2f%@", settings.unit.value(fromKmh: loc.speedKmh), settings.unit.short),
                              altitude: loc.altitude)
-                    .padding(.top, 8)
+                    .padding(.top, 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
@@ -55,7 +54,7 @@ struct TopStatusBar: View {
         ZStack {
             VStack(spacing: 3) {
                 Text(dateText)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.white)
 
                 HStack(spacing: 14) {
@@ -68,10 +67,10 @@ struct TopStatusBar: View {
             .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
 
             HStack(spacing: 5) {
-                Image(systemName: "mountain.2.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                Image(systemName: "triangle.fill")
+                    .font(.system(size: 8, weight: .semibold))
                 Text(String(format: "%.1fm", altitude))
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
             }
             .foregroundColor(.white.opacity(0.92))
             .padding(.horizontal, 10)
@@ -86,7 +85,7 @@ struct TopStatusBar: View {
     private func item(_ icon: String, _ text: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
             Text(text)
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()

@@ -1,28 +1,23 @@
 import SwiftUI
 import CoreLocation
 
-/// 底图 + 原版那种"中间开窗、四周雾化"的边缘处理 + 底部的方位尺 / 缩放按钮
+/// 底图 + 原版那种"中间开窗、四周雾化"的边缘处理 + 底部的方位尺
 struct MapSurface: View {
 
     var bottomInset: CGFloat = 0
 
     @EnvironmentObject private var loc: LocationService
-    @State private var command = MapCommand()
-    @State private var tick = 0
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                MapRepresentable(command: command)
+                MapRepresentable(command: MapCommand(), speedKmh: loc.speedKmh)
 
                 vignette(geo.size)
 
-                VStack(spacing: 4) {
-                    panControls
-                    MapHeadingBar(heading: loc.heading)
-                }
-                .padding(.bottom, bottomInset + 6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                MapHeadingBar(heading: loc.heading)
+                    .padding(.bottom, bottomInset + 6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
             .clipped()
         }
@@ -59,34 +54,6 @@ struct MapSurface: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .allowsHitTesting(false)
-    }
-
-    private var panControls: some View {
-        HStack(spacing: 6) {
-            panButton("arrow.up", highlighted: false) { send(.zoomOut) }
-            panButton("arrow.up", highlighted: true) { send(.recenter) }
-            panButton("arrow.up", highlighted: false) { send(.zoomIn) }
-        }
-    }
-
-    private func panButton(_ icon: String, highlighted: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 22, weight: .heavy))
-                .foregroundColor(.white.opacity(0.92))
-                .frame(width: 46, height: 46)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(highlighted ? Color(red: 0.20, green: 0.55, blue: 0.62).opacity(0.55)
-                                          : Color.white.opacity(0.10))
-                )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func send(_ action: MapAction) {
-        tick += 1
-        command = MapCommand.make(action, tick: tick)
     }
 }
 
@@ -135,7 +102,7 @@ struct MapHeadingBar: View {
             .frame(height: 30)
 
             Text("\(Int(shownHeading.rounded()))°\(cardinal(shownHeading))")
-                .font(.system(size: 13.5, weight: .bold))
+                .font(.system(size: 13, weight: .bold))
                 .monospacedDigit()
                 .foregroundColor(.white)
                 .shadow(color: .black.opacity(0.55), radius: 3, y: 1)

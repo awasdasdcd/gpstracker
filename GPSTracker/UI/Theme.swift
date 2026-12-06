@@ -20,6 +20,7 @@ enum Theme {
     static let arcYellow   = Color(red: 0.85, green: 0.66, blue: 0.06)
     static let arcGreen    = Color(red: 0.30, green: 0.78, blue: 0.45)
     static let batteryArc  = Color(red: 0.93, green: 0.26, blue: 0.30)
+    static let cardBg      = Color(white: 0.10)
 
     static let cyan     = Color(red: 0.25, green: 0.85, blue: 1.00)
     static let blue     = Color(red: 0.30, green: 0.55, blue: 1.00)

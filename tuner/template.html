@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>车速表 UI 在线调试器</title>
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#12151c; --line:#232936; --txt:#e6eaf2;
+    --dim:#8892a6; --acc:#3b82f6; --acc2:#16a34a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font:13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;overflow:hidden}
+  #app{display:flex;height:100%;width:100%}
+  #stage{flex:1;min-width:0;display:flex;flex-direction:column;padding:8px 10px;gap:6px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:0 0 auto}
+  .tb{background:#1a1f29;border:1px solid var(--line);color:var(--txt);border-radius:7px;
+      padding:5px 9px;font-size:12px;cursor:pointer;line-height:1.2}
+  .tb:hover{background:#232a36;border-color:#2f3948}
+  .tb.on{background:#13315c;border-color:#2b6cb0;color:#cfe4ff}
+  .tb.hold{background:#243044}
+  .tb.hold:active{background:#2b6cb0}
+  select.tb{padding:5px 6px}
+  #wrap{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;
+        background:#07090d;border:1px solid #161b24;border-radius:10px;padding:6px;overflow:auto}
+  canvas{max-width:100%;max-height:100%;display:block;border-radius:6px;cursor:crosshair;
+         box-shadow:0 0 0 1px #2a3242}
+  .hint{flex:0 0 auto;font-size:11px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap;padding:0 2px}
+  .hint b{color:#b9c4d6;font-weight:600}
+  #panel{width:404px;flex:0 0 404px;display:flex;flex-direction:column;min-height:0;
+         background:var(--panel);border-left:1px solid var(--line)}
+  #panelScroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:10px 10px 14px}
+  #panelScroll::-webkit-scrollbar{width:9px}
+  #panelScroll::-webkit-scrollbar-thumb{background:#2a3140;border-radius:5px}
+  #exportBox{flex:0 0 auto;border-top:1px solid var(--line);background:#151a23;padding:8px 10px 10px}
+  @media (max-width: 899px){
+    #app{flex-direction:column}
+    #stage{flex:0 0 auto;height:auto}
+    #wrap{max-height:56vh}
+    #panel{width:100%;flex:1 1 auto;border-left:0;border-top:1px solid var(--line)}
+  }
+  .grp{border:1px solid var(--line);border-radius:9px;margin-bottom:8px;overflow:hidden;background:#151922}
+  .grp>h3{margin:0;padding:7px 10px;font-size:12px;font-weight:600;background:#1a1f29;
+          display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none}
+  .grp>h3 span{color:#5f6b80;font-size:11px;font-weight:400}
+  .grp .body{padding:6px 10px 9px;display:none}
+  .grp.open .body{display:block}
+  .row{margin:4px 0 6px}
+  .row .top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1px}
+  .row .lb{font-size:11.5px;color:#9aa6ba}
+  .row .vv{font-size:11px;color:#dfe6f2;font-variant-numeric:tabular-nums}
+  .row .vv i{color:#6b7a91;font-style:normal;margin-left:3px}
+  input[type=range]{width:100%;height:15px;margin:0;accent-color:var(--acc);background:transparent}
+  .chk{display:flex;align-items:center;justify-content:space-between;padding:5px 0;font-size:11.5px;color:#9aa6ba}
+  .chk input{accent-color:var(--acc);width:15px;height:15px}
+  .col{display:flex;align-items:center;justify-content:space-between;padding:4px 0;font-size:11.5px;color:#9aa6ba}
+  .col input[type=color]{width:44px;height:22px;border:1px solid var(--line);border-radius:5px;background:#0d1016;padding:1px}
+  textarea{width:100%;height:92px;background:#0c0f15;color:#b9c8de;border:1px solid var(--line);
+           border-radius:7px;font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;padding:6px;resize:vertical}
+  .export{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(18,21,28,0) 0%,#12151c 18%);
+          padding:10px 0 4px;margin-top:6px}
+  .erow{display:flex;gap:6px;margin-bottom:6px}
+  .erow .tb{flex:1;text-align:center}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#16a34a;color:#fff;
+         padding:7px 16px;border-radius:20px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div class="toolbar">
+      <select class="tb" id="sizeSel">
+        <option value="844x390">844 × 390（6.1/6.7 主流）</option>
+        <option value="932x430">932 × 430（15 Pro Max）</option>
+        <option value="667x375">667 × 375（SE 4.7）</option>
+        <option value="568x320">568 × 320（SE 4.0）</option>
+      </select>
+      <button class="tb" id="refBtn">原版底图</button>
+      <button class="tb" id="holdBtn">按住对比</button>
+      <button class="tb" id="curBtn">实际截图</button>
+      <button class="tb" id="gridBtn">网格</button>
+      <button class="tb" id="hintBtn">拖边</button>
+      <button class="tb" id="resetBtn">重置</button>
+      <select class="tb" id="zoomSel">
+        <option value="0">适应宽度</option>
+        <option value="1">100%</option>
+        <option value="1.5">150%</option>
+        <option value="2">200%</option>
+      </select>
+    </div>
+    <div id="wrap"><canvas id="cv"></canvas></div>
+    <div class="hint">
+      <span><b>拖</b> 表盘 = 移动位置</span>
+      <span><b>滚轮</b> = 改半径</span>
+      <span><b>方向键</b> = 微调 1pt（Shift 5pt）</span>
+      <span><b>拖边</b> 模式下拖四条线 = 改地图压暗深度</span>
+    </div>
+  </div>
+  <aside id="panel">
+    <div id="panelScroll"></div>
+    <div id="exportBox">
+      <div class="erow">
+        <button class="tb" id="expAll">复制全部参数</button>
+        <button class="tb" id="expDiff">复制改动项</button>
+        <button class="tb" id="clearOut">清空</button>
+      </div>
+      <textarea id="out" spellcheck="false" placeholder="改完点上面按钮，把这里的内容整段发我"></textarea>
+    </div>
+  </aside>
+</div>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+const REF_SRC = "__REF__";
+const CUR_SRC = "__CUR__";
+
+const DEF = {
+  W:844, H:390,
+  // 以下数值全部由原版 2532×1170 截图反算（/3 得到 pt）
+  leftCx:0.209, leftCy:0.423, leftR:0.134,
+  rightCx:0.792, rightCy:0.421, rightR:0.134,
+  bezelR:1.094, bezelW:0.085, rimR:1.012, rimW:0.009, rimOpacity:0.18, faceShadow:0.10,
+  tickStart:45.5, tickSweep:269, tickCount:10, tickR1:0.985, tickR2:0.995, tickW:0.018, tickDot:1,
+  numR:0.888, numSize:0.107, numRotate:0,
+  bigDy:-0.050, bigSize:0.585, unitDy:0.330, unitSize:0.100, altDy:0.520, altSize:0.095,
+  needleIn:0.540, needleOut:1.065, needleW:0.012, speed:0,
+  gpsOn:0, gpsDx:0.440, gpsR:0.170, gpsW:0.035, gpsStart:-55, gpsSweep:300,
+  batOn:1, batR:1.094, batW:0.085, batStart:137, batSweep:-47,
+  cardW:0.647, cardH:0.735, cardCorner:0.076,
+  batIconDx:-0.723, batIconDy:-0.044, batRingR:0.080, batPctSize:0.115,
+  musicInfo:1, dotOn:1, dotR:0.982, dotN:12, dotW:0.020, dotStart:15,
+  vigTop:0.320, vigBot:0.550, vigLeft:0.340, vigRight:0.340,
+  topY:6, titleSize:13, statSize:10.5,
+  tabH:44, tabIcon:15, tabSize:11,
+  heading:272, rulerW:300, rulerTickLen:11, rulerSize:13,
+  rulerBottom:6,
+  refOn:0, refAlpha:0.55, refAbove:1, curOn:0, grid:0, handles:0,
+  bezelColor:'#252525', needleColor:'#ED3D47', numColor:'#EDEDED',
+  arcYellow:'#D9A80F', arcGreen:'#4CC773', batColor:'#ED424C', tabActiveColor:'#2B7AF5',
+  cardColor:'#141414'
+};
+
+const SPECS = [
+  ['表盘位置','leftCx','左盘 中心 X',0.05,0.45,0.001,'W'],
+  ['表盘位置','leftCy','左盘 中心 Y',0.15,0.75,0.001,'H'],
+  ['表盘位置','leftR','左盘 盘面半径',0.06,0.20,0.001,'W'],
+  ['表盘位置','rightCx','右盘 中心 X',0.55,0.95,0.001,'W'],
+  ['表盘位置','rightCy','右盘 中心 Y',0.15,0.75,0.001,'H'],
+  ['表盘位置','rightR','右盘 盘面半径',0.06,0.20,0.001,'W'],
+
+  ['外圈','bezelR','灰环半径',0.90,1.40,0.005,'R'],
+  ['外圈','bezelW','灰环粗细',0.00,0.22,0.002,'R'],
+  ['外圈','rimR','亮边半径',1.00,1.20,0.005,'R'],
+  ['外圈','rimW','亮边粗细',0.000,0.030,0.001,'R'],
+  ['外圈','rimOpacity','亮边不透明度',0,0.80,0.01,''],
+  ['外圈','faceShadow','盘面外阴影',0,0.50,0.01,'R'],
+
+  ['刻度数字','tickStart','0 刻度起始角',-90,180,0.5,'deg'],
+  ['刻度数字','tickSweep','量程扫角',60,360,1,'deg'],
+  ['刻度数字','tickCount','刻度个数',2,18,1,''],
+  ['刻度数字','tickR1','刻度内端',0.75,1.02,0.002,'R'],
+  ['刻度数字','tickR2','刻度外端',0.80,1.06,0.002,'R'],
+  ['刻度数字','tickW','刻度线宽',0.000,0.050,0.001,'R'],
+  ['刻度数字','numR','数字半径',0.55,0.99,0.002,'R'],
+  ['刻度数字','numSize','数字字号',0.05,0.30,0.002,'R'],
+
+  ['中心与指针','bigDy','大数字 Y',-0.70,0.30,0.005,'R'],
+  ['中心与指针','bigSize','大数字字号',0.20,1.00,0.005,'R'],
+  ['中心与指针','unitDy','单位 km/h Y',-0.20,0.70,0.005,'R'],
+  ['中心与指针','unitSize','单位字号',0.05,0.30,0.002,'R'],
+  ['中心与指针','altDy','海拔 Y',-0.20,0.90,0.005,'R'],
+  ['中心与指针','altSize','海拔字号',0.05,0.30,0.002,'R'],
+  ['中心与指针','needleIn','指针内端',0.00,0.95,0.005,'R'],
+  ['中心与指针','needleOut','指针外端',0.50,1.20,0.005,'R'],
+  ['中心与指针','needleW','指针线宽',0.002,0.060,0.001,'R'],
+  ['中心与指针','speed','预览车速',0,180,1,''],
+
+  ['寻星环','gpsDx','环 水平偏移',-0.90,0.90,0.005,'R'],
+  ['寻星环','gpsR','环 半径',0.03,0.55,0.005,'R'],
+  ['寻星环','gpsW','环 线宽',0.005,0.100,0.001,'R'],
+  ['寻星环','gpsStart','环 起始角',-180,360,1,'deg'],
+  ['寻星环','gpsSweep','环 扫角',10,360,1,'deg'],
+
+  ['右盘电量弧','batR','弧 半径',0.80,1.35,0.005,'R'],
+  ['右盘电量弧','batW','弧 线宽',0.00,0.22,0.002,'R'],
+  ['右盘电量弧','batStart','弧 起始角',-180,360,1,'deg'],
+  ['右盘电量弧','batSweep','弧 扫角（负=逆时针）',-360,360,1,'deg'],
+
+  ['音乐卡','cardW','卡片宽',0.50,2.00,0.01,'R'],
+  ['音乐卡','cardH','卡片高',0.50,2.00,0.01,'R'],
+  ['音乐卡','cardCorner','圆角',0,0.30,0.005,'R'],
+  ['音乐卡','batIconDx','电量图标 X',-1.20,0.30,0.01,'R'],
+  ['音乐卡','batIconDy','电量图标 Y',-0.60,0.60,0.01,'R'],
+  ['音乐卡','batRingR','电量圆环半径',0.08,0.40,0.005,'R'],
+  ['音乐卡','batPctSize','百分比字号',0.05,0.25,0.002,'R'],
+  ['音乐卡','dotR','外圈点 半径',0.75,1.02,0.002,'R'],
+  ['音乐卡','dotN','外圈点 个数',0,36,1,''],
+  ['音乐卡','dotW','外圈点 直径',0,0.06,0.001,'R'],
+  ['音乐卡','dotStart','外圈点 起始角',-180,360,1,'deg'],
+
+  ['地图窗口','vigTop','上 压暗深度',0,0.80,0.005,'H'],
+  ['地图窗口','vigBot','下 压暗深度',0,0.95,0.005,'H'],
+  ['地图窗口','vigLeft','左 压暗宽度',0,0.70,0.005,'W'],
+  ['地图窗口','vigRight','右 压暗宽度',0,0.70,0.005,'W'],
+
+  ['顶栏','topY','顶栏 Y',0,40,0.5,'pt'],
+  ['顶栏','titleSize','日期字号',8,26,0.5,'pt'],
+  ['顶栏','statSize','数据字号',6,20,0.5,'pt'],
+
+  ['底栏','tabH','标签栏高',30,110,1,'pt'],
+  ['底栏','tabIcon','图标字号',10,30,0.5,'pt'],
+  ['底栏','tabSize','文字字号',8,18,0.5,'pt'],
+
+  ['方位尺/按钮','heading','预览方位角',0,360,1,'deg'],
+  ['方位尺/按钮','rulerW','尺 宽度',120,520,4,'pt'],
+  ['方位尺/按钮','rulerTickLen','刻度长',4,24,0.5,'pt'],
+  ['方位尺/按钮','rulerSize','度数文字',8,22,0.5,'pt'],
+  ['方位尺/按钮','rulerBottom','尺 离底',-10,40,1,'pt']
+];
+
+const CHKS = [
+  ['tickDot','刻度为圆点（原版）'],
+  ['numRotate','数字随盘旋转'],
+  ['gpsOn','寻星环（黄弧+绿点）'],
+  ['batOn','电量弧'],
+  ['dotOn','右盘外圈点'],
+  ['musicInfo','音乐卡下方显示曲目信息'],
+  ['refAbove','原版图盖在上层']
+];
+const COLS = [
+  ['bezelColor','灰环'],['needleColor','指针'],['numColor','数字'],
+  ['arcYellow','黄弧'],['arcGreen','绿点'],['batColor','电量弧'],
+  ['tabActiveColor','选中蓝'],['cardColor','音乐卡']
+];
+
+let P = Object.assign({}, DEF);
+try{
+  const saved = JSON.parse(localStorage.getItem('dialTuner')||'null');
+  if(saved && saved.__v === 7) P = Object.assign({}, DEF, saved);
+}catch(e){}
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const panel = document.getElementById('panelScroll');
+const inputs = {};
+let sel = 'L';
+let drag = null;
+let zoomMode = 0;
+
+const refImg = new Image(); refImg.src = REF_SRC;
+const curImg = new Image(); curImg.src = CUR_SRC;
+
+/* ---------- 工具 ---------- */
+const D2R = Math.PI/180;
+function pol(cx,cy,r,deg){ return [cx + r*Math.cos(deg*D2R), cy + r*Math.sin(deg*D2R)]; }
+function rr(c,x,y,w,h,r){
+  r = Math.max(0, Math.min(r, w/2, h/2));
+  c.beginPath();
+  c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+function arcPath(c,cx,cy,r,a0,a1){
+  c.beginPath(); c.arc(cx,cy,r,a0*D2R,a1*D2R,false);
+}
+function arcSweep(c,cx,cy,r,a0,sw){
+  c.beginPath();
+  c.arc(cx,cy,r,a0*D2R,(a0+sw)*D2R, sw<0);
+}
+const CARDINAL = ['北','东北','东','东南','南','西南','西','西北'];
+function cardinal(deg){
+  let v = ((deg % 360) + 360) % 360;
+  return CARDINAL[Math.round(v/45) % 8];
+}
+
+/* ---------- 画布 ---------- */
+function resizeCanvas(){
+  const s = 2;
+  if(cv.width !== P.W*s || cv.height !== P.H*s){
+    cv.width = P.W*s; cv.height = P.H*s;
+    cv.style.aspectRatio = P.W + '/' + P.H;
+  }
+  const wrap = document.getElementById('wrap');
+  const avail = Math.max(160, wrap.clientWidth - 14);
+  const w = zoomMode ? P.W*zoomMode : avail;
+  cv.style.width = w + 'px';
+  cv.style.maxWidth = zoomMode ? 'none' : '100%';
+  cv.style.maxHeight = zoomMode ? 'none' : '100%';
+}
+
+/* ---------- 底图（模拟地图，仅用于看压暗效果） ---------- */
+function drawMap(c,W,H){
+  const g = c.createLinearGradient(0,0,W,H);
+  g.addColorStop(0,'#0a1020'); g.addColorStop(.5,'#101a2c'); g.addColorStop(1,'#0d1524');
+  c.fillStyle = g; c.fillRect(0,0,W,H);
+  // 街区块
+  c.fillStyle = '#16213a';
+  let seed = 7;
+  const rnd = ()=>{ seed = (seed*9301+49297)%233280; return seed/233280; };
+  for(let i=0;i<46;i++){
+    const x = rnd()*W, y = rnd()*H;
+    const w = 26+rnd()*90, h = 18+rnd()*70;
+    c.globalAlpha = 0.35+rnd()*0.5;
+    c.fillRect(x,y,w,h);
+  }
+  c.globalAlpha = 1;
+  // 道路
+  c.strokeStyle = '#3b4a66'; c.lineWidth = 1.2;
+  for(let i=0;i<10;i++){
+    const y = 30 + i*(H-40)/9;
+    c.beginPath(); c.moveTo(0,y); c.lineTo(W,y); c.stroke();
+  }
+  for(let i=0;i<16;i++){
+    const x = 20 + i*(W-40)/15;
+    c.beginPath(); c.moveTo(x,0); c.lineTo(x,H); c.stroke();
+  }
+  // 主路
+  c.strokeStyle = '#5c7296'; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(W*0.18,H); c.lineTo(W*0.52,0); c.stroke();
+  c.beginPath(); c.moveTo(0,H*0.62); c.lineTo(W,H*0.44); c.stroke();
+}
+
+/* ---------- 压暗（与 Swift 的 gradient stops 对齐） ---------- */
+function drawVignette(c,W,H){
+  const g = c.createLinearGradient(0,0,0,H*P.vigTop);
+  g.addColorStop(0,'rgba(0,0,0,1)'); g.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle = g; c.fillRect(0,0,W,H*P.vigTop);
+
+  const bh = H*P.vigBot;
+  const g2 = c.createLinearGradient(0,H-bh,0,H);
+  g2.addColorStop(0,'rgba(0,0,0,0)'); g2.addColorStop(.72,'rgba(0,0,0,1)'); g2.addColorStop(1,'rgba(0,0,0,1)');
+  c.fillStyle = g2; c.fillRect(0,H-bh,W,bh);
+
+  const lw = W*P.vigLeft;
+  const g3 = c.createLinearGradient(0,0,lw,0);
+  g3.addColorStop(0,'rgba(0,0,0,1)'); g3.addColorStop(.32,'rgba(0,0,0,1)'); g3.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle = g3; c.fillRect(0,0,lw,H);
+
+  const rw = W*P.vigRight;
+  const g4 = c.createLinearGradient(W-rw,0,W,0);
+  g4.addColorStop(0,'rgba(0,0,0,0)'); g4.addColorStop(.68,'rgba(0,0,0,1)'); g4.addColorStop(1,'rgba(0,0,0,1)');
+  c.fillStyle = g4; c.fillRect(W-rw,0,rw,H);
+}
+
+/* ---------- 表盘 ---------- */
+function drawDial(c,cx,cy,R,side){
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.95)';
+  c.shadowBlur = R*P.faceShadow*2.4;
+  c.fillStyle = '#000';
+  c.beginPath(); c.arc(cx,cy,R,0,Math.PI*2); c.fill();
+  c.restore();
+
+  c.beginPath(); c.arc(cx,cy,R,0,Math.PI*2); c.fillStyle='#000'; c.fill();
+
+  if(P.rimOpacity > 0.001){
+    c.beginPath(); c.arc(cx,cy,R*P.rimR,0,Math.PI*2);
+    c.strokeStyle = 'rgba(255,255,255,'+P.rimOpacity+')';
+    c.lineWidth = Math.max(0.6, R*P.rimW); c.stroke();
+  }
+  if(P.bezelW > 0.001){
+    c.beginPath(); c.arc(cx,cy,R*P.bezelR,0,Math.PI*2);
+    c.strokeStyle = P.bezelColor; c.lineWidth = R*P.bezelW; c.stroke();
+  }
+
+  if(side === 'L') drawSpeedInner(c,cx,cy,R); else drawMusicInner(c,cx,cy,R);
+
+  if(sel === side){
+    c.save();
+    c.strokeStyle = 'rgba(59,130,246,0.45)'; c.lineWidth = 1;
+    c.setLineDash([4,6]);
+    c.beginPath(); c.arc(cx,cy,R*1.26,0,Math.PI*2); c.stroke();
+    c.restore();
+  }
+}
+
+function drawSpeedInner(c,cx,cy,R){
+  const n = Math.max(2, Math.round(P.tickCount));
+  // 刻度
+  for(let i=0;i<n;i++){
+    const deg = P.tickStart + P.tickSweep*i/(n-1);
+    if(P.tickDot){
+      const p = pol(cx,cy,R*(P.tickR1+P.tickR2)/2,deg);
+      c.beginPath(); c.arc(p[0],p[1],Math.max(1, R*P.tickW/2),0,Math.PI*2);
+      c.fillStyle='rgba(255,255,255,0.80)'; c.fill();
+    } else {
+      const a = pol(cx,cy,R*P.tickR1,deg), b = pol(cx,cy,R*P.tickR2,deg);
+      c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0],b[1]);
+      c.strokeStyle = 'rgba(255,255,255,0.55)';
+      c.lineWidth = Math.max(1, R*P.tickW); c.stroke();
+    }
+  }
+  // 数字
+  c.fillStyle = P.numColor; c.textAlign='center'; c.textBaseline='middle';
+  c.font = '500 ' + (R*P.numSize).toFixed(1) + 'px -apple-system,"SF Pro Display","PingFang SC",sans-serif';
+  for(let i=0;i<n;i++){
+    const deg = P.tickStart + P.tickSweep*i/(n-1);
+    const p = pol(cx,cy,R*P.numR,deg);
+    c.save(); c.translate(p[0],p[1]);
+    if(P.numRotate) c.rotate((deg+90)*D2R);
+    c.fillText(String(Math.round(180*i/(n-1))),0,0);
+    c.restore();
+  }
+  // 中心
+  c.fillStyle = '#fff'; c.textAlign='center'; c.textBaseline='middle';
+  c.font = '700 ' + (R*P.bigSize).toFixed(1) + 'px -apple-system,"SF Pro Display","PingFang SC",sans-serif';
+  c.fillText(String(Math.round(P.speed)), cx, cy + R*P.bigDy);
+
+  c.fillStyle = 'rgba(255,255,255,0.62)';
+  c.font = '400 ' + (R*P.unitSize).toFixed(1) + 'px -apple-system,"SF Pro Display","PingFang SC",sans-serif';
+  c.fillText('km/h', cx, cy + R*P.unitDy);
+
+  c.fillStyle = 'rgba(255,255,255,0.88)';
+  c.font = '400 ' + (R*P.altSize).toFixed(1) + 'px -apple-system,"SF Pro Display","PingFang SC",sans-serif';
+  c.fillText('▲ 309.8m', cx, cy + R*P.altDy);
+
+  // 指针
+  const frac = Math.max(0, Math.min(1, P.speed/180));
+  const ang = P.tickStart + P.tickSweep*frac + 90;
+  const a = pol(cx,cy,R*P.needleIn,ang), b = pol(cx,cy,R*P.needleOut,ang);
+  c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0],b[1]);
+  c.strokeStyle = P.needleColor; c.lineWidth = Math.max(1.4, R*P.needleW);
+  c.lineCap = 'butt'; c.stroke();
+
+  // 寻星环
+  if(P.gpsOn){
+    const gx = cx + R*P.gpsDx, gy = cy;
+    arcSweep(c,gx,gy,R*P.gpsR,P.gpsStart,P.gpsSweep);
+    c.strokeStyle = P.arcYellow; c.lineWidth = Math.max(2, R*P.gpsW);
+    c.lineCap = 'butt'; c.stroke();
+    const e = pol(gx,gy,R*P.gpsR,P.gpsStart+P.gpsSweep);
+    c.beginPath(); c.arc(e[0],e[1],Math.max(2.6,R*0.055),0,Math.PI*2);
+    c.fillStyle = P.arcGreen; c.fill();
+  }
+}
+
+function drawMusicInner(c,cx,cy,R){
+  // 外圈点
+  if(P.dotOn && P.dotN > 0){
+    for(let i=0;i<P.dotN;i++){
+      const deg = P.dotStart + i*360/P.dotN;
+      const p = pol(cx,cy,R*P.dotR,deg);
+      c.beginPath(); c.arc(p[0],p[1],Math.max(1.4,R*P.dotW/2),0,Math.PI*2);
+      c.fillStyle = 'rgba(255,255,255,0.85)'; c.fill();
+    }
+  }
+  // 电量弧
+  if(P.batOn && Math.abs(P.batSweep) > 0.5){
+    arcSweep(c,cx,cy,R*P.batR,P.batStart,P.batSweep);
+    c.strokeStyle = P.batColor; c.lineWidth = Math.max(2, R*P.batW);
+    c.lineCap = 'round'; c.stroke();
+  }
+  // 音乐卡（+ 曲目信息）
+  const w = R*P.cardW, h = R*P.cardH;
+  let top = cy - h/2;
+  if(P.musicInfo){
+    const titleF = R*0.105, artistF = R*0.085, timeF = R*0.072;
+    const blockH = h + R*0.030 + titleF*1.25 + R*0.008 + artistF*1.25
+                 + R*0.030 + R*0.018 + R*0.014 + timeF*1.25;
+    top = cy - R*0.030 - blockH/2;
+  }
+  const cardCy = top + h/2;
+  rr(c, cx-w/2, top, w, h, R*P.cardCorner);
+  c.fillStyle = P.cardColor; c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.92)';
+  c.textAlign='center'; c.textBaseline='middle';
+  c.font = '400 ' + (R*0.34).toFixed(1) + 'px -apple-system,"SF Pro Display","PingFang SC",sans-serif';
+  c.fillText('♪', cx, cardCy + R*0.01);
+
+  if(P.musicInfo){
+    let y = top + h + R*0.030;
+    c.fillStyle='#fff'; c.textAlign='center'; c.textBaseline='middle';
+    c.font = '600 ' + (R*0.105).toFixed(1) + 'px -apple-system,"PingFang SC",sans-serif';
+    y += R*0.105*1.25/2; c.fillText('晴天 (Live)', cx, y); y += R*0.105*1.25/2 + R*0.008;
+    c.fillStyle='rgba(255,255,255,0.72)';
+    c.font = '400 ' + (R*0.085).toFixed(1) + 'px -apple-system,"PingFang SC",sans-serif';
+    y += R*0.085*1.25/2; c.fillText('周杰伦', cx, y); y += R*0.085*1.25/2 + R*0.030;
+    // 进度
+    const bw = R*P.cardW*1.35, bh = Math.max(1.4, R*0.018);
+    c.fillStyle='rgba(255,255,255,0.22)';
+    rr(c, cx-bw/2, y, bw, bh, bh/2); c.fill();
+    c.fillStyle='rgba(255,255,255,0.92)';
+    rr(c, cx-bw/2, y, bw*0.36, bh, bh/2); c.fill();
+    y += bh + R*0.014;
+    c.fillStyle='rgba(255,255,255,0.62)';
+    c.font = '500 ' + (R*0.072).toFixed(1) + 'px -apple-system,sans-serif';
+    y += R*0.072*1.25/2;
+    c.textAlign='left';  c.fillText('1:24', cx-bw/2, y);
+    c.textAlign='right'; c.fillText('3:52', cx+bw/2, y);
+    c.textAlign='center';
+  }
+
+  // 电量图标
+  const bx = cx + R*P.batIconDx, by = cy + R*P.batIconDy;
+  c.beginPath(); c.arc(bx, by - R*0.115, R*P.batRingR, 0, Math.PI*2);
+  c.strokeStyle = 'rgba(255,255,255,0.24)'; c.lineWidth = Math.max(1.4, R*0.018); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.30)';
+  c.font = '700 ' + (R*0.10).toFixed(1) + 'px -apple-system,sans-serif';
+  c.fillText('⚡', bx, by - R*0.115);
+  c.fillStyle = '#fff';
+  c.font = '700 ' + (R*P.batPctSize).toFixed(1) + 'px -apple-system,"SF Pro Display",sans-serif';
+  c.fillText('73%', bx, by + R*0.120);
+}
+
+/* ---------- 顶栏 ---------- */
+function drawTop(c,W,H){
+  c.textAlign='center'; c.textBaseline='alphabetic';
+  c.shadowColor='rgba(0,0,0,0.6)'; c.shadowBlur=6; c.shadowOffsetY=1;
+  c.fillStyle='#fff';
+  c.font = '600 ' + P.titleSize + 'px -apple-system,"PingFang SC",sans-serif';
+  c.fillText('2026年12月7日 星期一 01:37', W/2, P.topY + P.titleSize*0.92);
+  c.font = '400 ' + P.statSize + 'px -apple-system,"PingFang SC",sans-serif';
+  c.fillStyle='rgba(255,255,255,0.93)';
+  c.fillText('⏱ 00:00:00     ⇣ 0.000公里     ◔ 0.00km/h     ◔ 0.00km/h',
+             W/2, P.topY + P.titleSize*0.92 + P.statSize + 7);
+  c.shadowBlur=0; c.shadowOffsetY=0;
+
+  const txt = '▲ 309.8m';
+  c.font = '500 ' + (P.statSize*1.04).toFixed(1) + 'px -apple-system,"PingFang SC",sans-serif';
+  const tw = c.measureText(txt).width;
+  const px = W - 18 - tw - 20, py = P.topY + 2;
+  rr(c, px, py, tw+20, 24, 12);
+  c.fillStyle='rgba(0,0,0,0.34)'; c.fill();
+  c.fillStyle='rgba(255,255,255,0.92)'; c.textAlign='left'; c.textBaseline='middle';
+  c.fillText(txt, px+10, py+12);
+  c.textAlign='center';
+}
+
+/* ---------- 底部按钮 + 方位尺 ---------- */
+function drawControls(c,W,H){
+  const stackBottom = H - P.tabH - P.rulerBottom;
+  const blockH = 52;
+  const y0 = stackBottom - blockH;
+  // 尺
+  const rw = P.rulerW, rx = W/2 - rw/2;
+  const tk = P.heading;
+  for(let d=-45; d<=45.001; d+=5){
+    const x = rx + rw/2 + (d/45)*(rw/2);
+    const major = Math.abs(d % 15) < 0.01;
+    c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y0 + (major ? P.rulerTickLen : P.rulerTickLen*0.55));
+    c.strokeStyle = 'rgba(255,255,255,' + (major?0.85:0.55) + ')';
+    c.lineWidth = major ? 1.7 : 1; c.stroke();
+  }
+  c.strokeStyle = P.needleColor; c.lineWidth = 2.2;
+  c.beginPath(); c.moveTo(W/2, y0-5); c.lineTo(W/2, y0+12); c.stroke();
+
+  c.fillStyle='rgba(255,255,255,0.9)';
+  c.font='500 9.5px -apple-system,"PingFang SC",sans-serif';
+  c.textAlign='center'; c.textBaseline='middle';
+  [[-45],[0],[45]].forEach(([d])=>{
+    const x = W/2 + (d/45)*(rw/2 - 26);
+    c.fillText(cardinal(tk + d), x, y0 + 22);
+  });
+  c.fillStyle='#fff';
+  c.font='700 ' + P.rulerSize + 'px -apple-system,"PingFang SC",sans-serif';
+  c.fillText(Math.round(tk) + '°' + cardinal(tk), W/2, y0 + 42);
+}
+
+/* ---------- 标签栏 ---------- */
+function drawTabs(c,W,H){
+  const tabH = P.tabH;
+  const gt = c.createLinearGradient(0,H-tabH-10,0,H-tabH);
+  gt.addColorStop(0,'rgba(0,0,0,0)'); gt.addColorStop(1,'rgba(0,0,0,0.85)');
+  c.fillStyle = gt; c.fillRect(0,H-tabH-10,W,10);
+  c.fillStyle='#000'; c.fillRect(0,H-tabH,W,tabH);
+
+  const items = [['➤','指南针'],['▤','地图'],['◉','车速表'],['⚙','设置']];
+  const cw = W/4;
+  items.forEach((it,i)=>{
+    const x = cw*i + cw/2, y = H - tabH/2;
+    const active = i===2;
+    c.fillStyle = active ? P.tabActiveColor : 'rgba(255,255,255,0.60)';
+    c.textAlign='center'; c.textBaseline='middle';
+    c.font = '600 ' + P.tabIcon + 'px -apple-system,sans-serif';
+    c.fillText(it[0], x - P.tabIcon*0.95, y - 1);
+    c.font = '500 ' + P.tabSize + 'px -apple-system,"PingFang SC",sans-serif';
+    c.fillText(it[1], x + P.tabSize*0.55, y);
+  });
+}
+
+/* ---------- 图片叠加 ---------- */
+function drawRef(c,W,H){
+  if(!refImg.complete || !refImg.naturalWidth) return;
+  c.globalAlpha = P.refAlpha;
+  c.drawImage(refImg, 0, 0, W, H);
+  c.globalAlpha = 1;
+}
+function drawCur(c,W,H){
+  if(!curImg.complete || !curImg.naturalWidth) return;
+  const iw = curImg.naturalWidth, ih = curImg.naturalHeight;
+  const s = Math.min(W/iw, H/ih);
+  const w = iw*s, h = ih*s;
+  c.globalAlpha = 0.45;
+  c.drawImage(curImg, (W-w)/2, (H-h)/2, w, h);
+  c.globalAlpha = 1;
+}
+
+/* ---------- 网格 & 拖边手柄 ---------- */
+function drawGrid(c,W,H){
+  c.save(); c.strokeStyle='rgba(0,255,200,0.16)'; c.lineWidth=1;
+  for(let x=0;x<=W;x+=W/16){ c.beginPath(); c.moveTo(x,0); c.lineTo(x,H); c.stroke(); }
+  for(let y=0;y<=H;y+=H/8){ c.beginPath(); c.moveTo(0,y); c.lineTo(W,y); c.stroke(); }
+  c.restore();
+}
+function drawHandles(c,W,H){
+  if(!P.handles) return;
+  const ys = [P.vigTop*H, H-P.vigBot*H];
+  const xs = [P.vigLeft*W, W-P.vigRight*W];
+  c.save();
+  c.strokeStyle='rgba(0,229,255,0.75)'; c.lineWidth=1.5; c.setLineDash([8,6]);
+  ys.forEach(y=>{ c.beginPath(); c.moveTo(0,y); c.lineTo(W,y); c.stroke(); });
+  xs.forEach(x=>{ c.beginPath(); c.moveTo(x,0); c.lineTo(x,H); c.stroke(); });
+  c.restore();
+}
+
+/* ---------- 主渲染 ---------- */
+function render(){
+  resizeCanvas();
+  const W = P.W, H = P.H;
+  ctx.setTransform(2,0,0,2,0,0);
+  ctx.clearRect(0,0,W,H);
+  drawMap(ctx,W,H);
+  if(P.refOn && !P.refAbove) drawRef(ctx,W,H);
+  drawVignette(ctx,W,H);
+  drawTop(ctx,W,H);
+  drawControls(ctx,W,H);
+  drawDial(ctx, P.leftCx*W, P.leftCy*H, P.leftR*W, 'L');
+  drawDial(ctx, P.rightCx*W, P.rightCy*H, P.rightR*W, 'R');
+  drawTabs(ctx,W,H);
+  if(P.refOn && P.refAbove) drawRef(ctx,W,H);
+  if(P.curOn) drawCur(ctx,W,H);
+  if(P.grid) drawGrid(ctx,W,H);
+  drawHandles(ctx,W,H);
+  save();
+}
+
+let saveTimer = 0;
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(()=>{
+    try{ localStorage.setItem('dialTuner', JSON.stringify(Object.assign({__v:7}, P))); }catch(e){}
+  }, 300);
+}
+
+/* ---------- 面板 ---------- */
+function fmtUnit(key, unit, v){
+  const R = (sel==='L' ? P.leftR : P.rightR)*P.W;
+  if(unit==='W') return (v*P.W).toFixed(1) + '<i>pt</i>';
+  if(unit==='H') return (v*P.H).toFixed(1) + '<i>pt</i>';
+  if(unit==='R') return (v*R).toFixed(1) + '<i>pt</i>';
+  if(unit==='deg') return v.toFixed(1) + '<i>°</i>';
+  if(unit==='pt') return v.toFixed(1) + '<i>pt</i>';
+  return v.toFixed(v%1?2:0) + '';
+}
+
+function buildPanel(){
+  panel.innerHTML = '';
+  const groups = {};
+  const order = [];
+  SPECS.forEach(s=>{ if(!groups[s[0]]){ groups[s[0]]=[]; order.push(s[0]); } groups[s[0]].push(s); });
+
+  const openSet = new Set(['表盘位置','刻度数字','地图窗口']);
+
+  order.forEach(name=>{
+    const box = document.createElement('div');
+    box.className = 'grp' + (openSet.has(name) ? ' open' : '');
+    const h = document.createElement('h3');
+    h.innerHTML = name + '<span>▾</span>';
+    h.onclick = ()=> box.classList.toggle('open');
+    box.appendChild(h);
+    const body = document.createElement('div');
+    body.className = 'body';
+    groups[name].forEach(sp=>{
+      const [ , key, label, min, max, step, unit] = sp;
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML =
+        '<div class="top"><span class="lb">'+label+'</span>'+
+        '<span class="vv" id="v_'+key+'">'+fmtUnit(key,unit,P[key])+'</span></div>';
+      const inp = document.createElement('input');
+      inp.type='range'; inp.min=min; inp.max=max; inp.step=step; inp.value=P[key];
+      inp.oninput = ()=>{ P[key] = parseFloat(inp.value); updateLabel(key,unit); render(); };
+      row.appendChild(inp);
+      body.appendChild(row);
+      inputs[key] = {inp, unit};
+    });
+    box.appendChild(body);
+    panel.appendChild(box);
+  });
+
+  // 开关
+  const cb = document.createElement('div');
+  cb.className='grp open';
+  cb.innerHTML = '<h3>显示选项<span>▾</span></h3>';
+  const cbody = document.createElement('div'); cbody.className='body'; cbody.style.display='block';
+  CHKS.forEach(([key,label])=>{
+    const d = document.createElement('div'); d.className='chk';
+    d.innerHTML = '<span>'+label+'</span>';
+    const i = document.createElement('input'); i.type='checkbox'; i.checked=!!P[key];
+    i.onchange = ()=>{ P[key]=i.checked?1:0; render(); save(); };
+    d.appendChild(i); cbody.appendChild(d);
+    inputs[key] = {inp:i, unit:''};
+  });
+  cb.appendChild(cbody);
+  panel.appendChild(cb);
+
+  // 颜色
+  const cc = document.createElement('div');
+  cc.className='grp';
+  cc.innerHTML = '<h3>颜色<span>▾</span></h3>';
+  const ccbody = document.createElement('div'); ccbody.className='body';
+  COLS.forEach(([key,label])=>{
+    const d = document.createElement('div'); d.className='col';
+    d.innerHTML = '<span>'+label+'</span>';
+    const i = document.createElement('input'); i.type='color'; i.value=P[key];
+    i.oninput = ()=>{ P[key]=i.value; render(); save(); };
+    d.appendChild(i); ccbody.appendChild(d);
+    inputs[key] = {inp:i, unit:''};
+  });
+  cc.appendChild(ccbody);
+  panel.appendChild(cc);
+
+  document.getElementById('expAll').onclick = ()=> exportJSON(false);
+  document.getElementById('expDiff').onclick = ()=> exportJSON(true);
+  document.getElementById('clearOut').onclick = ()=>{
+    document.getElementById('out').value = '';
+  };
+}
+
+function updateLabel(key, unit){
+  const el = document.getElementById('v_'+key);
+  if(el) el.innerHTML = fmtUnit(key, unit, P[key]);
+}
+function syncAll(){
+  for(const k in inputs){
+    const it = inputs[k];
+    if(it.inp.type==='checkbox') it.inp.checked = !!P[k];
+    else it.inp.value = P[k];
+    if(it.unit) updateLabel(k, it.unit);
+  }
+}
+
+function exportJSON(diffOnly){
+  const o = {};
+  Object.keys(DEF).forEach(k=>{
+    if(k==='refOn'||k==='refAlpha'||k==='refAbove'||k==='curOn'||k==='grid'||k==='handles') return;
+    if(diffOnly && String(P[k]) === String(DEF[k])) return;
+    o[k] = P[k];
+  });
+  const txt = JSON.stringify(o, null, 1);
+  document.getElementById('out').value = txt;
+  const ta = document.getElementById('out');
+  ta.select();
+  try{ document.execCommand('copy'); toast('已复制，直接粘贴给我'); }
+  catch(e){ toast('已生成，全选复制即可'); }
+}
+
+let tTimer=0;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(tTimer);
+  tTimer = setTimeout(()=> el.classList.remove('show'), 1400);
+}
+
+/* ---------- 交互 ---------- */
+function evPos(e){
+  const r = cv.getBoundingClientRect();
+  return { x:(e.clientX-r.left)/r.width*P.W, y:(e.clientY-r.top)/r.height*P.H };
+}
+function dialAt(p){
+  const W=P.W,H=P.H;
+  const lr = P.leftR*W, rr2 = P.rightR*W;
+  const dl = Math.hypot(p.x-P.leftCx*W, p.y-P.leftCy*H);
+  const dr = Math.hypot(p.x-P.rightCx*W, p.y-P.rightCy*H);
+  if(dl < lr*1.30 && dl <= dr) return 'L';
+  if(dr < rr2*1.30) return 'R';
+  return null;
+}
+
+cv.addEventListener('pointerdown', e=>{
+  const p = evPos(e);
+  cv.setPointerCapture(e.pointerId);
+  if(P.handles){
+    const H=P.H, W=P.W;
+    const dys = Math.abs(p.y-P.vigTop*H), db = Math.abs(p.y-(H-P.vigBot*H));
+    const dxl = Math.abs(p.x-P.vigLeft*W), dxr = Math.abs(p.x-(W-P.vigRight*W));
+    const best = Math.min(dys,db,dxl,dxr);
+    if(best < 14){
+      drag = {type:'edge', which: dys===best?'top':db===best?'bottom':dxl===best?'left':'right'};
+      return;
+    }
+  }
+  const d = dialAt(p);
+  if(d){
+    sel = d;
+    drag = {type:'dial', side:d, ox:p.x, oy:p.y,
+            cx:d==='L'?P.leftCx:P.rightCx, cy:d==='L'?P.leftCy:P.rightCy};
+    render();
+  }
+});
+
+cv.addEventListener('pointermove', e=>{
+  if(!drag) {
+    const p = evPos(e);
+    cv.style.cursor = P.handles ? 'move' : (dialAt(p) ? 'grab' : 'crosshair');
+    return;
+  }
+  const p = evPos(e);
+  if(drag.type==='dial'){
+    const dx = (p.x-drag.ox)/P.W, dy = (p.y-drag.oy)/P.H;
+    if(drag.side==='L'){ P.leftCx = clamp(drag.cx+dx,0.02,0.98); P.leftCy = clamp(drag.cy+dy,0.05,0.95); }
+    else { P.rightCx = clamp(drag.cx+dx,0.02,0.98); P.rightCy = clamp(drag.cy+dy,0.05,0.95); }
+    syncAll(); render();
+  } else {
+    if(drag.which==='top') P.vigTop = clamp(p.y/P.H,0,0.95);
+    if(drag.which==='bottom') P.vigBot = clamp((P.H-p.y)/P.H,0,0.98);
+    if(drag.which==='left') P.vigLeft = clamp(p.x/P.W,0,0.95);
+    if(drag.which==='right') P.vigRight = clamp((P.W-p.x)/P.W,0,0.95);
+    syncAll(); render();
+  }
+});
+
+cv.addEventListener('pointerup', ()=>{ drag=null; save(); });
+cv.addEventListener('pointercancel', ()=>{ drag=null; });
+
+cv.addEventListener('wheel', e=>{
+  const d = dialAt(evPos(e));
+  if(!d) return;
+  e.preventDefault();
+  const k = d==='L' ? 'leftR' : 'rightR';
+  P[k] = clamp(P[k] - e.deltaY*0.00025, 0.06, 0.20);
+  sel = d;
+  syncAll(); render();
+}, {passive:false});
+
+window.addEventListener('keydown', e=>{
+  const step = (e.shiftKey ? 5 : 1);
+  const kx = sel==='L'?'leftCx':'rightCx', ky = sel==='L'?'leftCy':'rightCy';
+  if(e.key==='ArrowLeft'){ P[kx]=clamp(P[kx]-step/P.W,0.02,0.98); e.preventDefault(); }
+  else if(e.key==='ArrowRight'){ P[kx]=clamp(P[kx]+step/P.W,0.02,0.98); e.preventDefault(); }
+  else if(e.key==='ArrowUp'){ P[ky]=clamp(P[ky]-step/P.H,0.05,0.95); e.preventDefault(); }
+  else if(e.key==='ArrowDown'){ P[ky]=clamp(P[ky]+step/P.H,0.05,0.95); e.preventDefault(); }
+  else return;
+  syncAll(); render(); save();
+});
+
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+/* ---------- 顶栏按钮 ---------- */
+document.getElementById('sizeSel').onchange = e=>{
+  const [w,h] = e.target.value.split('x').map(Number);
+  P.W = w; P.H = h; render(); save();
+};
+document.getElementById('zoomSel').onchange = e=>{
+  zoomMode = parseFloat(e.target.value) || 0;
+  render();
+};
+window.addEventListener('resize', ()=> render());
+const refBtn = document.getElementById('refBtn');
+refBtn.onclick = ()=>{ P.refOn = P.refOn?0:1; refBtn.classList.toggle('on', !!P.refOn); render(); };
+const curBtn = document.getElementById('curBtn');
+curBtn.onclick = ()=>{ P.curOn = P.curOn?0:1; curBtn.classList.toggle('on', !!P.curOn); render(); };
+const gridBtn = document.getElementById('gridBtn');
+gridBtn.onclick = ()=>{ P.grid = P.grid?0:1; gridBtn.classList.toggle('on', !!P.grid); render(); };
+const hintBtn = document.getElementById('hintBtn');
+hintBtn.onclick = ()=>{ P.handles = P.handles?0:1; hintBtn.classList.toggle('on', !!P.handles); render(); };
+document.getElementById('resetBtn').onclick = ()=>{
+  P = Object.assign({}, DEF);
+  syncAll(); render(); save(); toast('已恢复当前代码值');
+};
+const holdBtn = document.getElementById('holdBtn');
+holdBtn.onpointerdown = ()=>{ P.refOn=1; P.refAlpha=0.5; render(); };
+holdBtn.onpointerup = ()=>{ P.refOn = refBtn.classList.contains('on')?1:0; render(); };
+holdBtn.onpointerleave = holdBtn.onpointerup;
+
+/* ---------- 启动 ---------- */
+buildPanel();
+syncAll();
+render();
+if(P.refOn) refBtn.classList.add('on');
+if(P.curOn) curBtn.classList.add('on');
+if(P.grid) gridBtn.classList.add('on');
+if(P.handles) hintBtn.classList.add('on');
+refImg.onload = render;
+curImg.onload = render;
+</script>
+</body>
+</html>

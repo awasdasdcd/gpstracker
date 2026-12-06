@@ -1,19 +1,62 @@
 import SwiftUI
 import UIKit
 
-/// 表盘几何：与原版抓图一致 —— 0 在 43°，满量程在 310°（约 267° 扫过）
-enum DialGeom {
-    static let startDeg: Double = 43
-    static let sweepDeg: Double = 267
+/// 表盘几何：全部数值由原版截图反算，并经在线调试器（tuner）定稿。
+/// 所有比例都以 **盘面半径 R** 为单位。
+enum DialG {
+    static let tickStart: Double = 45.5       // 0 刻度角
+    static let tickSweep: Double = 269.0      // 量程扫角（0→180）
+    static let tickCount = 10
+    static let tickR: CGFloat = 0.990         // 刻度点半径
+    static let tickDotW: CGFloat = 0.018      // 刻度点直径
+
+    static let numR: CGFloat = 0.888
+    static let numSize: CGFloat = 0.107
+
+    static let bigDy: CGFloat = -0.050
+    static let bigSize: CGFloat = 0.585
+    static let unitDy: CGFloat = 0.330
+    static let unitSize: CGFloat = 0.100
+    static let altDy: CGFloat = 0.520
+    static let altSize: CGFloat = 0.095
+
+    static let needleIn: CGFloat = 0.540
+    static let needleOut: CGFloat = 1.065
+    static let needleW: CGFloat = 0.012
+
+    static let bezelR: CGFloat = 1.094
+    static let bezelW: CGFloat = 0.085
+    static let rimR: CGFloat = 1.012
+    static let rimW: CGFloat = 0.009
+    static let rimOpacity: Double = 0.18
+
+    static let batArcR: CGFloat = 1.094
+    static let batArcW: CGFloat = 0.085
+    static let batStart: Double = 137.0       // 电量弧起点（从正下方逆时针）
+
+    static let batIconDx: CGFloat = -0.723
+    static let batIconDy: CGFloat = -0.044
+    static let batRingR: CGFloat = 0.080
+    static let batPctSize: CGFloat = 0.115
+
+    static let dotR: CGFloat = 0.982
+    static let dotN = 12
+    static let dotW: CGFloat = 0.020
+    static let dotStart: Double = 15.0
+
+    static let cardW: CGFloat = 0.647
+    static let cardH: CGFloat = 0.735
+    static let cardCorner: CGFloat = 0.076
 }
+
+private let D2R = Double.pi / 180.0
 
 private func polar(_ center: CGPoint, _ radius: CGFloat, _ deg: Double) -> CGPoint {
-    let rad = deg * Double.pi / 180.0
-    return CGPoint(x: center.x + radius * CGFloat(cos(rad)),
-                   y: center.y + radius * CGFloat(sin(rad)))
+    CGPoint(x: center.x + radius * CGFloat(cos(deg * D2R)),
+            y: center.y + radius * CGFloat(sin(deg * D2R)))
 }
 
-/// 圆弧（用于外圈上的电量/进度弧）
+/// 任意圆弧（支持负扫角 = 逆时针）
 struct RingArc: Shape {
     var startDeg: Double
     var endDeg: Double
@@ -26,51 +69,72 @@ struct RingArc: Shape {
                  radius: radius,
                  startAngle: .degrees(startDeg),
                  endAngle: .degrees(endDeg),
-                 clockwise: false)
+                 clockwise: endDeg > startDeg)
         return p
     }
 }
 
-/// 表盘底座：纯黑盘面 + 亮边 + 灰色外圈，边缘做柔化，让地图从雾化的边里透出来
+/// 刻度点
+private struct TickDots: View {
+    var radius: CGFloat
+    var count: Int
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<count, id: \.self) { i in
+                let deg = DialG.tickStart + DialG.tickSweep * Double(i) / Double(max(1, count - 1))
+                Circle()
+                    .fill(Color.white.opacity(0.80))
+                    .frame(width: max(1.4, radius * DialG.tickDotW * 2),
+                           height: max(1.4, radius * DialG.tickDotW * 2))
+                    .offset(x: radius * DialG.tickR * CGFloat(cos(deg * D2R)),
+                            y: radius * DialG.tickR * CGFloat(sin(deg * D2R)))
+            }
+        }
+    }
+}
+
+/// 表盘底座：黑盘面 + 亮边 + 灰色外圈（外圈带一圈投影，边缘融进地图）
 struct DialBackdrop: View {
-    var size: CGFloat
+    var size: CGFloat          // 盘面直径
+
+    private var r: CGFloat { size / 2 }
 
     var body: some View {
         ZStack {
             Circle()
                 .fill(Color.black)
                 .frame(width: size, height: size)
-                .blur(radius: size * 0.018)
-                .shadow(color: .black.opacity(0.96), radius: size * 0.10)
+                .shadow(color: .black.opacity(0.95), radius: r * 0.24)
 
             Circle()
-                .stroke(Color.white.opacity(0.15), lineWidth: max(0.7, size * 0.004))
-                .frame(width: size * 1.045, height: size * 1.045)
-                .blur(radius: size * 0.003)
+                .stroke(Color.white.opacity(DialG.rimOpacity),
+                        lineWidth: max(0.6, r * DialG.rimW))
+                .frame(width: size * DialG.rimR, height: size * DialG.rimR)
 
             Circle()
-                .stroke(Theme.dialBezel, lineWidth: size * 0.055)
-                .frame(width: size * 1.155, height: size * 1.155)
-                .shadow(color: .black.opacity(0.92), radius: size * 0.09)
+                .stroke(Theme.dialBezel, lineWidth: r * DialG.bezelW)
+                .frame(width: size * DialG.bezelR, height: size * DialG.bezelR)
+                .shadow(color: .black.opacity(0.9), radius: r * 0.18)
         }
     }
 }
 
-/// 左侧车速表盘
+// MARK: - 左盘：车速
+
 struct SpeedDialView: View {
 
     var speed: Double            // 显示单位下的读数
     var maxScale: Double
     var unit: String
     var altitude: Double
-    var gpsAccuracy: Double
     var hasFix: Bool
     var size: CGFloat            // 盘面直径
 
-    private var radius: CGFloat { size / 2 }
+    private var r: CGFloat { size / 2 }
 
     private var labels: [Double] {
-        let count = unit == "km/h" ? 10 : 9
+        let count = DialG.tickCount
         return (0..<count).map { maxScale * Double($0) / Double(count - 1) }
     }
 
@@ -82,96 +146,67 @@ struct SpeedDialView: View {
         ZStack {
             DialBackdrop(size: size)
 
-            // 刻度点 + 数字
-            GeometryReader { geo in
-                let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-                ZStack {
-                    ForEach(0..<labels.count, id: \.self) { i in
-                        let deg = DialGeom.startDeg + DialGeom.sweepDeg * Double(i) / Double(labels.count - 1)
-                        let p = polar(c, radius * 0.968, deg)
-                        Rectangle()
-                            .fill(Color.white.opacity(0.55))
-                            .frame(width: max(1, radius * 0.012), height: max(2, radius * 0.033))
-                            .rotationEffect(.degrees(deg + 90))
-                            .position(x: p.x, y: p.y)
-                    }
+            TickDots(radius: r, count: DialG.tickCount)
 
-                    ForEach(0..<labels.count, id: \.self) { i in
-                        let deg = DialGeom.startDeg + DialGeom.sweepDeg * Double(i) / Double(labels.count - 1)
-                        let p = polar(c, radius * 0.855, deg)
-                        Text(labelText(labels[i]))
-                            .font(.system(size: radius * 0.125, weight: .medium))
-                            .foregroundColor(Theme.dialNum)
-                            .position(x: p.x, y: p.y)
-                    }
-                }
+            // 刻度数字（原版不随盘旋转）
+            ForEach(0..<DialG.tickCount, id: \.self) { i in
+                let deg = DialG.tickStart + DialG.tickSweep * Double(i) / Double(DialG.tickCount - 1)
+                Text(String(format: "%.0f", labels[i]))
+                    .font(.system(size: max(8, r * DialG.numSize), weight: .medium))
+                    .foregroundColor(Theme.dialNum)
+                    .position(polar(CGPoint(x: r, y: r), r * DialG.numR, deg))
             }
-            .frame(width: size, height: size)
 
-            // 中心读数
-            VStack(spacing: -radius * 0.02) {
-                Text(String(format: "%.0f", speed))
-                    .font(.system(size: radius * 0.60, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundColor(.white)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                    .frame(height: radius * 0.72)
-                Text(unit)
-                    .font(.system(size: radius * 0.155, weight: .regular))
-                    .foregroundColor(Theme.dialTop)
+            // 中心大数字
+            Text(String(format: "%.0f", speed))
+                .font(.system(size: max(18, r * DialG.bigSize), weight: .bold))
+                .monospacedDigit()
+                .foregroundColor(.white)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .position(x: r, y: r + r * DialG.bigDy)
 
-                HStack(spacing: radius * 0.03) {
-                    Image(systemName: "mountain.2.fill")
-                        .font(.system(size: radius * 0.105, weight: .semibold))
-                    Text(String(format: "%.1fm", altitude))
-                        .font(.system(size: radius * 0.115, weight: .regular))
-                }
-                .foregroundColor(Color(white: 0.88))
-                .padding(.top, radius * 0.05)
+            Text(unit)
+                .font(.system(size: max(7, r * DialG.unitSize)))
+                .foregroundColor(Color(white: 0.62))
+                .position(x: r, y: r + r * DialG.unitDy)
+
+            HStack(spacing: r * 0.02) {
+                Image(systemName: "triangle.fill")
+                    .font(.system(size: max(6, r * DialG.altSize * 0.72)))
+                Text(String(format: "%.1fm", altitude))
+                    .font(.system(size: max(7, r * DialG.altSize)))
             }
-            .frame(width: size * 0.72)
-            .offset(y: -radius * 0.06)
+            .foregroundColor(Color(white: 0.88))
+            .position(x: r, y: r + r * DialG.altDy)
 
-            // 红色指针
-            Rectangle()
-                .fill(Theme.dialHand)
-                .frame(width: max(1.6, radius * 0.016), height: radius * 0.40)
-                .offset(y: -radius * 0.80)
-                .rotationEffect(.degrees(DialGeom.startDeg + DialGeom.sweepDeg * fraction + 90))
-
-            // 寻星环（黄弧 + 绿点）
-            gpsRing
+            // 红色细指针（不落在圆心，从 0.54R 伸到 1.065R）
+            Needle(center: CGPoint(x: r, y: r),
+                   radius: r,
+                   deg: DialG.tickStart + DialG.tickSweep * fraction + 90)
         }
-        .frame(width: size * 1.32, height: size * 1.32)
-    }
-
-    private var gpsRing: some View {
-        let ringR = radius * 0.17
-        let arcStart: Double = -55
-        let arcSweep: Double = hasFix ? 300 : 190
-
-        return ZStack {
-            RingArc(startDeg: arcStart, endDeg: arcStart + arcSweep, radius: ringR)
-                .stroke(Theme.arcYellow, style: StrokeStyle(lineWidth: max(2, radius * 0.035), lineCap: .butt))
-                .frame(width: ringR * 2, height: ringR * 2)
-
-            Circle()
-                .fill(Theme.arcGreen)
-                .frame(width: max(3, radius * 0.055), height: max(3, radius * 0.055))
-                .offset(x: ringR * CGFloat(cos((arcStart + arcSweep) * Double.pi / 180)),
-                        y: ringR * CGFloat(sin((arcStart + arcSweep) * Double.pi / 180)))
-        }
-        .offset(x: radius * 0.44, y: 0)
-        .opacity(0.95)
-    }
-
-    private func labelText(_ v: Double) -> String {
-        String(format: "%.0f", v)
+        .frame(width: size, height: size)
     }
 }
 
-/// 右侧表盘：电量 + 音乐
+/// 指针
+private struct Needle: View {
+    var center: CGPoint
+    var radius: CGFloat
+    var deg: Double
+
+    var body: some View {
+        Path { p in
+            p.move(to: polar(center, radius * DialG.needleIn, deg))
+            p.addLine(to: polar(center, radius * DialG.needleOut, deg))
+        }
+        .stroke(Theme.dialHand,
+                style: StrokeStyle(lineWidth: max(1.6, radius * DialG.needleW), lineCap: .butt))
+    }
+}
+
+// MARK: - 右盘：电量 + 音乐
+
 struct MusicDialView: View {
 
     var size: CGFloat
@@ -180,137 +215,158 @@ struct MusicDialView: View {
 
     @ObservedObject private var music = NowPlayingService.shared
 
-    private var radius: CGFloat { size / 2 }
+    private var r: CGFloat { size / 2 }
     private var level: Int { batteryLevel < 0 ? 100 : max(0, min(100, batteryLevel)) }
+
+    private var cardW: CGFloat { r * DialG.cardW }
+    private var cardH: CGFloat { r * DialG.cardH }
 
     var body: some View {
         ZStack {
             DialBackdrop(size: size)
 
-            // 环上的小点
-            GeometryReader { geo in
-                let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-                ZStack {
-                    ForEach(0..<12, id: \.self) { i in
-                        let deg = 13.0 + Double(i) * 30.0
-                        let p = polar(c, radius * 0.955, deg)
-                        Circle()
-                            .fill(Color.white.opacity(0.85))
-                            .frame(width: max(1.6, radius * 0.022), height: max(1.6, radius * 0.022))
-                            .position(x: p.x, y: p.y)
-                    }
-                }
+            // 外圈小点
+            ForEach(0..<DialG.dotN, id: \.self) { i in
+                let deg = DialG.dotStart + Double(i) * 360.0 / Double(DialG.dotN)
+                Circle()
+                    .fill(Color.white.opacity(0.85))
+                    .frame(width: max(1.4, r * DialG.dotW), height: max(1.4, r * DialG.dotW))
+                    .offset(x: r * DialG.dotR * CGFloat(cos(deg * D2R)),
+                            y: r * DialG.dotR * CGFloat(sin(deg * D2R)))
             }
-            .frame(width: size, height: size)
 
-            // 电量弧（从正下方顺时针）
+            // 电量弧：从 137° 逆时针，扫过 level%
             if batteryLevel >= 0 {
-                RingArc(startDeg: 90, endDeg: 90 + 360.0 * Double(level) / 100.0, radius: radius * 1.10)
-                    .stroke(Theme.batteryArc, style: StrokeStyle(lineWidth: size * 0.055, lineCap: .round))
+                RingArc(startDeg: DialG.batStart,
+                        endDeg: DialG.batStart - 360.0 * Double(level) / 100.0,
+                        radius: r * DialG.batArcR)
+                    .stroke(Theme.batteryArc,
+                            style: StrokeStyle(lineWidth: max(2, r * DialG.batArcW), lineCap: .round))
                     .frame(width: size * 1.30, height: size * 1.30)
             }
 
-            // 音乐进度弧（从正上方顺时针）
-            if music.available, music.duration > 0 {
-                RingArc(startDeg: -90,
-                        endDeg: -90 + 360.0 * min(1, music.elapsed / music.duration),
-                        radius: radius * 1.10)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: size * 0.055, lineCap: .round))
-                    .frame(width: size * 1.30, height: size * 1.30)
-            }
+            // 电量图标（左）
+            batteryBadge
 
-            // 电量信息
-            VStack(spacing: radius * 0.035) {
-                ZStack {
-                    Circle()
-                        .stroke(Color(white: 0.22), lineWidth: max(1.5, radius * 0.018))
-                        .frame(width: radius * 0.24, height: radius * 0.24)
-                    Image(systemName: charging ? "bolt.fill" : "bolt")
-                        .font(.system(size: radius * 0.10, weight: .bold))
-                        .foregroundColor(Color(white: 0.25))
-                }
-                Text("\(level)%")
-                    .font(.system(size: radius * 0.115, weight: .bold))
-                    .foregroundColor(.white)
-                    .monospacedDigit()
-            }
-            .offset(x: -radius * 0.78, y: -radius * 0.10)
-
-            musicCard
+            // 音乐卡 + 曲目信息
+            musicColumn
         }
-        .frame(width: size * 1.32, height: size * 1.32)
+        .frame(width: size, height: size)
     }
 
-    // MARK: - 音乐卡
+    private var batteryBadge: some View {
+        VStack(spacing: r * 0.012) {
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.24), lineWidth: max(1.2, r * 0.018))
+                    .frame(width: r * DialG.batRingR * 2, height: r * DialG.batRingR * 2)
+                Image(systemName: charging ? "bolt.fill" : "bolt")
+                    .font(.system(size: max(7, r * 0.090), weight: .bold))
+                    .foregroundColor(Color.white.opacity(0.45))
+            }
+            Text("\(level)%")
+                .font(.system(size: max(8, r * DialG.batPctSize), weight: .bold))
+                .foregroundColor(.white)
+                .monospacedDigit()
+        }
+        .offset(x: r * DialG.batIconDx,
+                y: r * DialG.batIconDy - r * 0.02)
+    }
+
+    // MARK: 音乐
 
     @ViewBuilder
-    private var musicCard: some View {
-        let cardW = radius * 1.34
-        let cardH = radius * 1.30
+    private var musicColumn: some View {
+        VStack(spacing: r * 0.030) {
+            Button { music.playPause() } label: { cover }
+                .buttonStyle(.plain)
 
-        if music.available, let art = music.artwork {
-            ZStack(alignment: .topLeading) {
+            if music.available {
+                VStack(spacing: r * 0.008) {
+                    Text(music.title.isEmpty ? "正在播放" : music.title)
+                        .font(.system(size: max(8, r * 0.105), weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(music.artist.isEmpty ? "未知艺术家" : music.artist)
+                        .font(.system(size: max(7, r * 0.085)))
+                        .foregroundColor(Color.white.opacity(0.72))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(width: cardW * 1.9)
+
+                progressLine
+            }
+        }
+        .offset(y: -r * 0.030)
+    }
+
+    private var cover: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: r * DialG.cardCorner, style: .continuous)
+                .fill(Theme.cardBg)
+
+            if let art = music.artwork {
                 Image(uiImage: art)
                     .resizable()
                     .scaledToFill()
                     .frame(width: cardW, height: cardH)
                     .clipped()
-
-                LinearGradient(colors: [.black.opacity(0.72), .black.opacity(0.18), .black.opacity(0.62)],
-                               startPoint: .top, endPoint: .bottom)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(music.title)
-                        .font(.system(size: radius * 0.105, weight: .semibold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(music.artist.isEmpty ? "正在播放" : music.artist)
-                        .font(.system(size: radius * 0.085))
-                        .foregroundColor(Color.white.opacity(0.8))
-                        .lineLimit(1)
-
-                    Spacer(minLength: 0)
-
-                    HStack(spacing: radius * 0.10) {
-                        controlButton("backward.fill", size: radius * 0.14) { music.previous() }
-                        controlButton(music.playing ? "pause.fill" : "play.fill", size: radius * 0.19) { music.playPause() }
-                        controlButton("forward.fill", size: radius * 0.14) { music.next() }
-                    }
-
-                    Text(timeText(music.elapsed))
-                        .font(.system(size: radius * 0.085, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.85))
-                        .padding(.top, radius * 0.02)
-                }
-                .padding(radius * 0.09)
-                .frame(width: cardW, height: cardH, alignment: .topLeading)
+            } else {
+                Image(systemName: "music.note")
+                    .font(.system(size: max(14, r * 0.34), weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.92))
             }
-            .frame(width: cardW, height: cardH)
-            .clipShape(RoundedRectangle(cornerRadius: radius * 0.11, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: radius * 0.11, style: .continuous)
-                .fill(Color(white: 0.09))
-                .frame(width: cardW * 0.86, height: cardH * 0.86)
-                .overlay(
-                    Image(systemName: "music.note")
-                        .font(.system(size: radius * 0.34, weight: .medium))
-                        .foregroundColor(.white)
-                )
+
+            // 播放/暂停小角标
+            if music.available {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Image(systemName: music.playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: max(8, r * 0.10), weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(r * 0.05)
+                            .background(Circle().fill(Color.black.opacity(0.45)))
+                            .padding(r * 0.045)
+                    }
+                }
+                .frame(width: cardW, height: cardH)
+            }
+        }
+        .frame(width: cardW, height: cardH)
+        .clipShape(RoundedRectangle(cornerRadius: r * DialG.cardCorner, style: .continuous))
+        .shadow(color: .black.opacity(0.45), radius: r * 0.06, y: r * 0.02)
+    }
+
+    private var progressLine: some View {
+        VStack(spacing: r * 0.014) {
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.22))
+                    .frame(width: cardW * 1.35, height: max(1.4, r * 0.018))
+                Capsule()
+                    .fill(Color.white.opacity(0.92))
+                    .frame(width: cardW * 1.35 * CGFloat(progressFraction),
+                           height: max(1.4, r * 0.018))
+            }
+            HStack {
+                Text(timeText(music.elapsed))
+                Spacer(minLength: 0)
+                Text(timeText(music.duration))
+            }
+            .font(.system(size: max(6, r * 0.072), weight: .medium))
+            .foregroundColor(Color.white.opacity(0.62))
+            .monospacedDigit()
+            .frame(width: cardW * 1.35)
         }
     }
 
-    private func controlButton(_ icon: String, size s: CGFloat, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack {
-                Circle().fill(Color.white.opacity(0.16))
-                    .frame(width: s * 1.9, height: s * 1.9)
-                Image(systemName: icon)
-                    .font(.system(size: s, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-        }
-        .buttonStyle(.plain)
+    private var progressFraction: Double {
+        guard music.duration > 0 else { return 0 }
+        return max(0, min(1, music.elapsed / music.duration))
     }
 
     private func timeText(_ t: TimeInterval) -> String {
