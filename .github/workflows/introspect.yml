@@ -1,0 +1,41 @@
+name: introspect-amap
+# 只用来读取高德 SDK 的头文件（确认真实 API 签名），不做编译
+on:
+  workflow_dispatch:
+
+jobs:
+  dump:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 XcodeGen 并生成工程
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: 拉取高德 SDK
+        run: pod install --repo-update
+
+      - name: 列出 SDK 头文件
+        run: |
+          echo "===== 头文件清单 ====="
+          find Pods -name "*.h" | sort | head -100
+
+      - name: 关键类头文件内容
+        run: |
+          for f in $(find Pods -name "AMapServices.h" -o -name "AMapNaviDriveManager.h" -o -name "AMapNaviServices.h" -o -name "AMapNaviDriveDataRepresentable.h"); do
+            echo ""
+            echo "================ $f ================"
+            cat "$f"
+          done
+
+      - name: 隐私合规与巡航相关声明
+        run: |
+          echo "===== 含 Privacy 的声明 ====="
+          grep -rn "Privacy" Pods --include="*.h" | head -40
+          echo "===== 含 detectedMode / Cruise / Aimless 的声明 ====="
+          grep -rn "detectedMode\|Cruise\|aimless\|Aimless" Pods --include="*.h" | head -60
+          echo "===== 版本 ====="
+          cat Podfile.lock
