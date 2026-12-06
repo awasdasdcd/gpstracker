@@ -56,7 +56,7 @@ private func polar(_ center: CGPoint, _ radius: CGFloat, _ deg: Double) -> CGPoi
             y: center.y + radius * CGFloat(sin(deg * D2R)))
 }
 
-/// 任意圆弧（支持负扫角 = 逆时针）
+/// 任意圆弧（SwiftUI 是翻转坐标系：clockwise 参数语义与屏幕上看到的相反）
 struct RingArc: Shape {
     var startDeg: Double
     var endDeg: Double
@@ -69,7 +69,7 @@ struct RingArc: Shape {
                  radius: radius,
                  startAngle: .degrees(startDeg),
                  endAngle: .degrees(endDeg),
-                 clockwise: endDeg > startDeg)
+                 clockwise: endDeg < startDeg)
         return p
     }
 }

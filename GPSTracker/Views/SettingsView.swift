@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
 
@@ -7,6 +8,7 @@ struct SettingsView: View {
     @EnvironmentObject var stats: MotionStats
     @EnvironmentObject var cruise: CruiseService
     @ObservedObject private var music = NowPlayingService.shared
+    @State private var logText: String = ""
 
     var body: some View {
         ScrollView {
@@ -73,6 +75,19 @@ struct SettingsView: View {
 
                 section("后台音乐") {
                     HStack {
+                        label("dot.radiowaves.left.and.right", "读取播放信息")
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { music.enabled },
+                            set: { music.setEnabled($0) }
+                        ))
+                        .labelsHidden()
+                        .tint(Theme.cyan)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
                         label("music.note", "状态")
                         Spacer()
                         Text(music.available ? "已获取" : "未获取")
@@ -102,6 +117,64 @@ struct SettingsView: View {
                         Text(music.source)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundColor(Theme.textDim)
+                    }
+                }
+
+                section("诊断") {
+                    HStack {
+                        label("waveform.path.ecg", "上次启动")
+                        Spacer()
+                        Text(Diagnostics.shared.lastLaunchCrashed ? "崩溃过（已自动降级）" : "正常")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Diagnostics.shared.lastLaunchCrashed ? Theme.orange : Theme.green)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("shield.lefthalf.fill", "安全模式")
+                        Spacer()
+                        Text(Diagnostics.shared.safeMode ? "开启（私有接口已停用）" : "关闭")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Diagnostics.shared.safeMode ? Theme.orange : Theme.green)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack(spacing: 16) {
+                        Button {
+                            logText = Diagnostics.shared.text()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.text.magnifyingglass")
+                                Text("查看启动日志").font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundColor(Theme.cyan)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            logText = Diagnostics.shared.text()
+                            UIPasteboard.general.string = logText
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.on.doc")
+                                Text("复制").font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundColor(Theme.cyan)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if !logText.isEmpty {
+                        Divider().background(Theme.stroke)
+                        ScrollView {
+                            Text(logText)
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundColor(Theme.textDim)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(height: 170)
                     }
                 }
 

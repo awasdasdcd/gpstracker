@@ -4,11 +4,17 @@ import MediaPlayer
 import UIKit
 import Darwin
 
-/// 系统「正在播放」信息：优先走 MediaRemote（可读到**其它 App**在后台播放的歌），
-/// 失败时退回 MPNowPlayingInfoCenter。都拿不到就显示音符占位卡。
+/// 系统「正在播放」信息：优先 MediaRemote（能读到**其它 App** 后台播放的歌），
+/// 失败退回 MPNowPlayingInfoCenter；都拿不到就显示音符占位卡。
+///
+/// v1.3.2 起关键改动：
+/// 1. `init` 里**不碰任何私有接口**，启动关键路径零风险；
+/// 2. 真正的 dlopen / 注册通知延后到 `start()`（启动 2.5s 后由 RootView 调用）；
+/// 3. 受 Diagnostics 安全模式保护 —— 上次启动崩溃过就自动停用，App 一定能起来。
 final class NowPlayingService: ObservableObject {
 
     static let shared = NowPlayingService()
+    static let enabledKey = "music.enabled"
 
     @Published private(set) var title: String = ""
     @Published private(set) var artist: String = ""
@@ -19,45 +25,99 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var playing: Bool = false
     @Published private(set) var available: Bool = false
     @Published private(set) var source: String = "—"
+    @Published private(set) var enabled: Bool = true
 
-    // MARK: - MediaRemote 反射
+    // MARK: - MediaRemote 反射（参数一律用 NSDictionary，避免结构体桥接的 ABI 崩溃）
 
-    private typealias InfoBlock = @convention(block) ([String: Any]?) -> Void
-    private typealias GetInfoFn = @convention(c) (DispatchQueue, InfoBlock) -> Void
+    private typealias InfoBlock = @convention(block) (NSDictionary?) -> Void
+    private typealias GetInfoFn = @convention(c) (DispatchQueue, AnyObject) -> Void
     private typealias SendCmdFn = @convention(c) (Int32, NSDictionary?) -> Bool
     private typealias RegisterFn = @convention(c) (DispatchQueue) -> Void
 
     private static let mrHandle: UnsafeMutableRawPointer? = dlopen(
-        "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW)
+        "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote",
+        RTLD_LAZY | RTLD_LOCAL)
 
-    private lazy var getInfoFn: GetInfoFn? = {
-        guard let h = NowPlayingService.mrHandle, let s = dlsym(h, "MRMediaRemoteGetNowPlayingInfo") else { return nil }
-        return unsafeBitCast(s, to: GetInfoFn.self)
-    }()
-
-    private lazy var sendCmdFn: SendCmdFn? = {
-        guard let h = NowPlayingService.mrHandle, let s = dlsym(h, "MRMediaRemoteSendCommand") else { return nil }
-        return unsafeBitCast(s, to: SendCmdFn.self)
-    }()
-
-    private lazy var registerFn: RegisterFn? = {
-        guard let h = NowPlayingService.mrHandle,
-              let s = dlsym(h, "MRMediaRemoteRegisterForNowPlayingNotifications") else { return nil }
-        return unsafeBitCast(s, to: RegisterFn.self)
-    }()
+    private var getInfoFn: GetInfoFn?
+    private var sendCmdFn: SendCmdFn?
+    private var registerFn: RegisterFn?
 
     // MARK: - 状态
 
+    private var started = false
+    private var observing = false
     private var timer: Timer?
-    private var lastArtworkData: Data?
+    private var ticks = 0
     private var baseElapsed: TimeInterval = 0
     private var baseStamp = Date()
     private var rate: Double = 0
-    private let systemPlayer = MPMusicPlayerController.systemMusicPlayer
+    private var lastArtworkData: Data?
+    private lazy var systemPlayer = MPMusicPlayerController.systemMusicPlayer
 
     private init() {
-        registerFn?(.main)
+        if let v = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool { enabled = v }
+    }
 
+    // MARK: - 生命周期
+
+    /// 由 RootView 在启动 2.5s 后调用；重复调用无副作用
+    func start() {
+        guard enabled else { source = "已关闭"; return }
+        guard !Diagnostics.shared.safeMode else { source = "安全模式"; return }
+        guard !started else { return }
+        started = true
+
+        Diagnostics.shared.write("music: start")
+        loadSymbols()
+        registerFn?(.main)
+        startTimer()
+        fetch()
+    }
+
+    func stop() {
+        started = false
+        timer?.invalidate()
+        timer = nil
+        available = false
+        source = "已关闭"
+        title = ""
+        artist = ""
+        album = ""
+        artwork = nil
+        duration = 0
+        elapsed = 0
+        playing = false
+    }
+
+    func setEnabled(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.enabledKey)
+        enabled = on
+        if on {
+            Diagnostics.shared.clearSafeMode()
+            start()
+        } else {
+            stop()
+        }
+    }
+
+    private func loadSymbols() {
+        guard let h = Self.mrHandle else {
+            Diagnostics.shared.write("music: dlopen 失败")
+            return
+        }
+        if let s = dlsym(h, "MRMediaRemoteGetNowPlayingInfo") {
+            getInfoFn = unsafeBitCast(s, to: GetInfoFn.self)
+        }
+        if let s = dlsym(h, "MRMediaRemoteSendCommand") {
+            sendCmdFn = unsafeBitCast(s, to: SendCmdFn.self)
+        }
+        if let s = dlsym(h, "MRMediaRemoteRegisterForNowPlayingNotifications") {
+            registerFn = unsafeBitCast(s, to: RegisterFn.self)
+        }
+        Diagnostics.shared.write("music: 符号 get=\(getInfoFn != nil) send=\(sendCmdFn != nil) reg=\(registerFn != nil)")
+
+        guard !observing else { return }
+        observing = true
         let names = ["kMRMediaRemoteNowPlayingInfoDidChangeNotification",
                      "kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification"]
         for n in names {
@@ -69,38 +129,41 @@ final class NowPlayingService: ObservableObject {
         NotificationCenter.default.addObserver(
             self, selector: #selector(onActive),
             name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
 
-        // 0.25s 走进度条（不在主线程做重活），3s 重新取一次元数据
-        var tick = 0
+    @objc private func onActive() { if started { fetch() } }
+
+    private func startTimer() {
+        guard timer == nil else { return }
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self else { return }
-            tick += 1
+            self.ticks += 1
             self.advance()
-            if tick % 12 == 0 { self.fetch() }
+            if self.ticks % 12 == 0 { self.fetch() }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.fetch() }
     }
 
-    @objc private func onActive() { fetch() }
-
-    // MARK: - 取数据
+    // MARK: - 读取
 
     func fetch() {
+        guard started else { return }
         guard let get = getInfoFn else {
             readLegacy()
             return
         }
-        get(.main) { [weak self] dict in
+        // 关键：先把闭包显式声明成 @convention(block)，再以 AnyObject 传进去。
+        // 之前直接写成 C 函数类型的 block 参数，Swift 会按结构体 ABI 传 → brk 1 崩溃。
+        let block: InfoBlock = { [weak self] dict in
             guard let self else { return }
-            if let info = dict, !info.isEmpty {
-                self.apply(info)
+            if let info = dict as? [String: Any], !info.isEmpty {
+                self.applyMediaRemote(info)
             } else {
                 self.readLegacy()
             }
         }
+        get(.main, unsafeBitCast(block, to: AnyObject.self))
     }
 
     private func num(_ info: [String: Any], _ key: String) -> Double? {
@@ -115,7 +178,7 @@ final class NowPlayingService: ObservableObject {
         return nil
     }
 
-    private func apply(_ info: [String: Any]) {
+    private func applyMediaRemote(_ info: [String: Any]) {
         guard let t = str(info, "kMRMediaRemoteNowPlayingInfoTitle") else {
             readLegacy()
             return
@@ -188,7 +251,7 @@ final class NowPlayingService: ObservableObject {
         source = "系统"
     }
 
-    // MARK: - 控制（MediaRemote 命令：0 播放 / 1 暂停 / 2 切换 / 4 下一首 / 5 上一首）
+    // MARK: - 控制（0 播放 / 1 暂停 / 2 切换 / 4 下一首 / 5 上一首）
 
     func playPause() {
         send(2)

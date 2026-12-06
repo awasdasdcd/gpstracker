@@ -49,8 +49,16 @@ struct RootView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .onAppear {
+            Diagnostics.shared.write("root: appeared")
             location.start()
             cruise.configureIfNeeded()
+
+            // 音乐服务延后 2.5s 启动：不占用启动关键路径，
+            // 万一 MediaRemote 不受支持也只是少一块内容，不会整机崩。
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                Diagnostics.shared.write("root: kick music")
+                NowPlayingService.shared.start()
+            }
         }
     }
 

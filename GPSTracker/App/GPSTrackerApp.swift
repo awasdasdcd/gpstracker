@@ -8,6 +8,11 @@ struct GPSTrackerApp: App {
     @StateObject private var stats = MotionStats.shared
     @StateObject private var cruise = CruiseService.shared
 
+    init() {
+        // 第一行就装面包屑 + 崩溃自检，后面任何崩溃都能定位
+        Diagnostics.shared.write("app: init")
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

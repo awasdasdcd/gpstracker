@@ -70,6 +70,7 @@ struct MapRepresentable: UIViewRepresentable {
                                          latitudinalMeters: 1200, longitudinalMeters: 1200),
                       animated: false)
         context.coordinator.attach(map)
+        Diagnostics.shared.write("map: makeUIView done")
         return map
     }
 
@@ -115,6 +116,7 @@ struct MapRepresentable: UIViewRepresentable {
 
         /// 街道级：约 350m 视野，跟车头
         private func zoomToStreet(_ map: MKMapView, _ c: CLLocationCoordinate2D) {
+            if !didZoomOnce { Diagnostics.shared.write("map: 首个定位，进街道级") }
             didZoomOnce = true
             map.setRegion(MKCoordinateRegion(center: c, latitudinalMeters: 350, longitudinalMeters: 350),
                           animated: true)
