@@ -1,0 +1,71 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 显示 Xcode 版本
+        run: xcodebuild -version
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        run: xcodegen generate
+
+      - name: 拉取高德 SDK（可失败降级）
+        id: pods
+        continue-on-error: true
+        run: pod install --repo-update
+
+      - name: 编译（无签名）
+        run: |
+          set -e
+          if [ "${{ steps.pods.outcome }}" = "success" ]; then
+            TARGET="-workspace GPSTracker.xcworkspace -scheme GPSTracker"
+            echo "使用 CocoaPods 工程（含高德巡航 SDK）"
+          else
+            TARGET="-project GPSTracker.xcodeproj -scheme GPSTracker"
+            echo "CocoaPods 失败，降级编译（无巡航，仪表盘与地图正常）"
+          fi
+          xcodebuild $TARGET \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: 打包 IPA
+        run: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "找到 App: $APP"
+          test -n "$APP"
+          if [ ! -d "$APP/Frameworks" ]; then
+            echo "提示：无 Frameworks（未集成高德 SDK）"
+          fi
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          codesign --force --deep --sign - out/Payload/*.app || true
+          cd out
+          zip -qry ../GPSTracker-unsigned.ipa Payload
+          cd ..
+          ls -lh GPSTracker-unsigned.ipa
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPSTracker-ipa
+          path: GPSTracker-unsigned.ipa
+          if-no-files-found: error
