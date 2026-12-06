@@ -91,9 +91,10 @@ struct SpeedGauge: View {
     }
 
     private func point(_ center: CGPoint, _ radius: CGFloat, _ deg: Double) -> CGPoint {
-        let rad = deg * .pi / 180
-        return CGPoint(x: center.x + radius * cos(rad),
-                       y: center.y + radius * sin(rad))
+        let rad: Double = deg * Double.pi / 180.0
+        let dx: CGFloat = radius * CGFloat(cos(rad))
+        let dy: CGFloat = radius * CGFloat(sin(rad))
+        return CGPoint(x: center.x + dx, y: center.y + dy)
     }
 }
 
