@@ -38,6 +38,8 @@
 	<string>用于在巡航时持续获取定位以提示电子眼与限速</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>用于在巡航时持续获取定位以提示电子眼与限速</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>用于在右侧表盘显示正在播放的音乐并支持播放控制</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

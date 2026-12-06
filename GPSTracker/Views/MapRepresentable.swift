@@ -2,14 +2,28 @@ import SwiftUI
 import MapKit
 import CoreLocation
 
+/// 地图命令（缩放 / 回中），由上层控制
+enum MapAction: Equatable {
+    case none, recenter, zoomIn, zoomOut
+}
+
+struct MapCommand: Equatable {
+    var tick: Int = 0
+    var action: MapAction = .none
+
+    static func make(_ action: MapAction, tick: Int) -> MapCommand {
+        MapCommand(tick: tick, action: action)
+    }
+}
+
 /// 系统地图（MKMapView）：原生蓝点 + 街道级跟随，不依赖任何破解 SDK。
 ///
 /// 关键点：`setUserTrackingMode(.follow)` 在地图还没拿到定位时是**无效的**
-/// （地图会停在默认的洲际视野，正是"地图停在世界地图"的原因）。
 /// 所以这里用 delegate 等第一帧有效定位到达后，手动把 region 压到街道级，再开跟随。
+/// 之后用户的捏合缩放、拖动、旋转一律不抢回来（点"回中"按钮才会复位）。
 struct MapRepresentable: UIViewRepresentable {
 
-    var recenterTick: Int
+    var command: MapCommand
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
@@ -19,11 +33,12 @@ struct MapRepresentable: UIViewRepresentable {
         map.showsScale = false
         map.showsBuildings = true
         map.showsTraffic = false
+        map.isZoomEnabled = true
+        map.isScrollEnabled = true
         map.isRotateEnabled = true
-        map.isPitchEnabled = true
+        map.isPitchEnabled = false
         map.pointOfInterestFilter = .includingAll
         map.mapType = .standard
-        // 先给一个省会级视野，避免出现"整张亚洲地图"
         map.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 36.06, longitude: 113.83),
                                          latitudinalMeters: 4000,
                                          longitudinalMeters: 4000),
@@ -33,9 +48,14 @@ struct MapRepresentable: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: MKMapView, context: Context) {
-        if context.coordinator.lastTick != recenterTick {
-            context.coordinator.lastTick = recenterTick
-            context.coordinator.recenter(uiView)
+        let c = context.coordinator
+        guard c.lastTick != command.tick else { return }
+        c.lastTick = command.tick
+        switch command.action {
+        case .recenter: c.recenter(uiView)
+        case .zoomIn:   c.zoom(uiView, factor: 0.55)
+        case .zoomOut:  c.zoom(uiView, factor: 1.9)
+        case .none:     break
         }
     }
 
@@ -49,9 +69,8 @@ struct MapRepresentable: UIViewRepresentable {
 
         func attach(_ map: MKMapView) {
             self.map = map
-            // 已有定位（比如刚从别的页切回来）就立刻处理
             if let c = validCoordinate(map.userLocation.location) {
-                zoom(map, to: c)
+                zoomToStreet(map, c)
             }
         }
 
@@ -65,7 +84,7 @@ struct MapRepresentable: UIViewRepresentable {
         }
 
         /// 压到街道级并开启跟随
-        private func zoom(_ map: MKMapView, to c: CLLocationCoordinate2D) {
+        private func zoomToStreet(_ map: MKMapView, _ c: CLLocationCoordinate2D) {
             didZoomOnce = true
             map.setRegion(MKCoordinateRegion(center: c, latitudinalMeters: 600, longitudinalMeters: 600),
                           animated: true)
@@ -76,21 +95,25 @@ struct MapRepresentable: UIViewRepresentable {
 
         func recenter(_ map: MKMapView) {
             guard let c = validCoordinate(map.userLocation.location) else { return }
-            zoom(map, to: c)
+            zoomToStreet(map, c)
         }
 
-        // MARK: - MKMapViewDelegate
+        /// 以当前中心缩放（保持用户手动缩放后的位置）
+        func zoom(_ map: MKMapView, factor: Double) {
+            var region = map.region
+            region.span.latitudeDelta = min(max(region.span.latitudeDelta * factor, 0.0008), 40)
+            region.span.longitudeDelta = min(max(region.span.longitudeDelta * factor, 0.0008), 40)
+            map.setRegion(region, animated: true)
+        }
 
         func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
             guard !didZoomOnce, let c = validCoordinate(userLocation.location) else { return }
-            zoom(mapView, to: c)
+            zoomToStreet(mapView, c)
         }
 
         func mapView(_ mapView: MKMapView, didChange mode: MKUserTrackingMode, animated: Bool) {
-            // 用户手动拖动地图会把跟随模式置为 .none，这里不强行抢回来，
-            // 只在从未定位成功过时补一次。
             if mode == .none, !didZoomOnce, let c = validCoordinate(mapView.userLocation.location) {
-                zoom(mapView, to: c)
+                zoomToStreet(mapView, c)
             }
         }
 

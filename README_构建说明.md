@@ -181,3 +181,10 @@ GPSTracker/
 - **产出**：`GPSTracker-unsigned.ipa` 约 70.8 MB，主程序 arm64、151 MB。
 - **已修**：`SpeedGauge.swift` 里 `cos/sin` 的 CGFloat/Double 重载歧义（编译报
   `ambiguous use of 'cos'`）→ 显式 `CGFloat(cos(rad))`。
+
+## v1.1 修复（实测）
+- `AMapServices` 单例选择器是 **`sharedServices`**；写成 `sharedInstance` 会导致 apiKey 永远设不上。
+- 隐私合规在 **`AMapNaviManagerConfig` 的实例方法**上（`updatePrivacyShow:privacyInfo:` / `updatePrivacyAgree:`），
+  不是 `AMapServices` 的类方法；放到错误的类上会静默失败，表现为"巡航初始化失败"。
+- `setUserTrackingMode(.follow)` 在地图还没有定位时**不生效**，必须等
+  `mapView(_:didUpdate:)` 第一帧有效定位后，先 `setRegion(600m)` 再切 `followWithHeading`。

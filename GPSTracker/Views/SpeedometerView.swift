@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// 车速表页：左右两块表盘浮在地图"开窗"上，顶部日期 + 行程数据
 struct SpeedometerView: View {
 
     @EnvironmentObject var loc: LocationService
@@ -9,120 +10,99 @@ struct SpeedometerView: View {
 
     @ObservedObject private var battery = BatteryMonitor.shared
 
-    /// 表盘量程随速度自适应，避免高速时指针打满
-    private var scaleKmh: Double {
-        let needed = max(loc.speedKmh * 1.25, 40)
-        for candidate in [40.0, 80, 120, 160, 200, 240, 300] where candidate >= needed {
-            return candidate
-        }
-        return 300
-    }
-
     var body: some View {
         GeometryReader { geo in
-            let gaugeSize = min(geo.size.height - 24, geo.size.width * 0.52)
+            let faceR = min(geo.size.width * 0.130, geo.size.height * 0.272)
+            let cy = geo.size.height * 0.425
 
-            HStack(spacing: 18) {
-                SpeedGauge(
-                    speed: settings.unit.value(fromKmh: loc.speedKmh),
-                    maxScale: settings.unit.value(fromKmh: scaleKmh),
-                    unitText: settings.unit.short
-                )
-                .frame(width: gaugeSize, height: gaugeSize)
+            ZStack {
+                SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
+                              maxScale: settings.unit == .kmh ? 180 : 120,
+                              unit: settings.unit.short,
+                              altitude: loc.altitude,
+                              gpsAccuracy: loc.accuracy,
+                              hasFix: loc.hasFix,
+                              size: faceR * 2)
+                    .position(x: geo.size.width * 0.20, y: cy)
 
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        StatCard(icon: "gauge",
-                                 title: "最高速度",
-                                 value: settings.speedText(stats.maxSpeed),
-                                 unit: settings.unit.short,
-                                 tint: Theme.red)
-                        StatCard(icon: "chart.line.uptrend.xyaxis",
-                                 title: "平均速度",
-                                 value: settings.speedText(stats.avgSpeed),
-                                 unit: settings.unit.short,
-                                 tint: Theme.blue)
-                    }
+                MusicDialView(size: faceR * 2,
+                              batteryLevel: battery.level,
+                              charging: battery.charging)
+                    .position(x: geo.size.width * 0.80, y: cy)
 
-                    HStack(spacing: 10) {
-                        StatCard(icon: "map.fill",
-                                 title: "里程",
-                                 value: settings.distanceText(stats.distanceKm),
-                                 unit: settings.unit.distanceUnit,
-                                 tint: Theme.purple)
-                        StatCard(icon: "clock",
-                                 title: "用时",
-                                 value: timeText(stats.duration),
-                                 unit: "",
-                                 tint: Theme.green)
-                    }
-
-                    HStack(spacing: 10) {
-                        StatCard(icon: "battery.75",
-                                 title: "电量",
-                                 value: battery.level >= 0 ? "\(battery.level)" : "--",
-                                 unit: "%",
-                                 tint: battery.level <= 20 ? Theme.red : Theme.green)
-
-                        cruiseCard
-                    }
-
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity)
+                TopStatusBar(duration: stats.duration,
+                             distanceText: String(format: "%.3f公里", settings.unit.distance(fromKm: stats.distanceKm)),
+                             avgText: String(format: "%.2f%@", settings.unit.value(fromKmh: stats.avgSpeed), settings.unit.short),
+                             curText: String(format: "%.2f%@", settings.unit.value(fromKmh: loc.speedKmh), settings.unit.short),
+                             altitude: loc.altitude)
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
+        }
+    }
+}
+
+/// 顶部：日期 + 计时/里程/平均速度/当前速度，右侧海拔
+struct TopStatusBar: View {
+
+    var duration: TimeInterval
+    var distanceText: String
+    var avgText: String
+    var curText: String
+    var altitude: Double
+
+    var body: some View {
+        ZStack {
+            VStack(spacing: 3) {
+                Text(dateText)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+
+                HStack(spacing: 14) {
+                    item("clock", timeText)
+                    item("point.topleft.down.curvedto.point.bottomright.up", distanceText)
+                    item("speedometer", avgText)
+                    item("speedometer", curText)
+                }
+            }
+            .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+
+            HStack(spacing: 5) {
+                Image(systemName: "mountain.2.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(String(format: "%.1fm", altitude))
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .foregroundColor(.white.opacity(0.92))
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(Capsule().fill(Color.black.opacity(0.34)))
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 18)
+            .padding(.top, 2)
         }
     }
 
-    private var detailText: String {
-        if cruise.active { return cruise.statusText }
-        if !cruise.lastError.isEmpty { return cruise.lastError }
-        return cruise.statusText
-    }
-
-    private var cruiseCard: some View {
-        Button {
-            cruise.toggle()
-        } label: {
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(cruise.active ? Theme.green : Theme.textFaint)
-                    .frame(width: 8, height: 8)
-                    .overlay(
-                        Circle().stroke((cruise.active ? Theme.green : Theme.textFaint).opacity(0.35), lineWidth: 4)
-                            .scaleEffect(cruise.active ? 1.6 : 1.0)
-                    )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("巡航电子狗")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Theme.textFaint)
-                    Text(detailText)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(cruise.active ? Theme.green : Theme.textDim)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: cruise.active ? "pause.fill" : "play.fill")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(Theme.textDim)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .panel(radius: 14)
+    private func item(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 10.5, weight: .semibold))
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
         }
-        .buttonStyle(.plain)
+        .foregroundColor(.white.opacity(0.93))
     }
 
-    private func timeText(_ t: TimeInterval) -> String {
-        let total = Int(t)
-        let h = total / 3600
-        let m = (total % 3600) / 60
-        let s = total % 60
-        return h > 0 ? String(format: "%d:%02d", h, m) : String(format: "%d:%02d", m, s)
+    private var timeText: String {
+        let total = Int(max(0, duration))
+        return String(format: "%02d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+    }
+
+    private var dateText: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "yyyy年M月d日 EEEE HH:mm"
+        return f.string(from: Date())
     }
 }

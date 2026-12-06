@@ -17,7 +17,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         switch self {
         case .compass: return "location.north.fill"
         case .map: return "map.fill"
-        case .speedometer: return "gauge"
+        case .speedometer: return "speedometer"
         case .settings: return "gearshape.fill"
         }
     }
@@ -28,62 +28,66 @@ struct RootView: View {
     @EnvironmentObject var location: LocationService
     @State private var tab: MainTab = .speedometer
 
+    private let barHeight: CGFloat = 72
+
     var body: some View {
         ZStack {
-            Theme.bgDeep.ignoresSafeArea()
+            MapSurface(bottomInset: barHeight)
+                .ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                ZStack {
-                    switch tab {
-                    case .compass:     CompassView()
-                    case .map:         MapPageView()
-                    case .speedometer: SpeedometerView()
-                    case .settings:    SettingsView()
-                    }
-                }
+            content
+                .ignoresSafeArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
                 tabBar
             }
 
-            if location.denied {
-                permissionBanner
-            }
+            if location.denied { permissionBanner }
         }
-        .onAppear {
-            location.start()
+        .background(Color.black.ignoresSafeArea())
+        .onAppear { location.start() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch tab {
+        case .compass:     CompassView()
+        case .map:         MapPageView()
+        case .speedometer: SpeedometerView()
+        case .settings:    SettingsView()
         }
     }
 
     private var tabBar: some View {
-        HStack(spacing: 8) {
-            ForEach(MainTab.allCases) { item in
-                Button {
-                    withAnimation(.easeOut(duration: 0.18)) { tab = item }
-                } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 16, weight: .semibold))
-                        Text(item.title)
-                            .font(.system(size: 13, weight: .semibold))
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.black.opacity(0), .black.opacity(0.55), .black],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 10)
+
+            HStack(spacing: 0) {
+                ForEach(MainTab.allCases) { item in
+                    Button {
+                        tab = item
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: item.icon)
+                                .font(.system(size: 16, weight: .semibold))
+                            Text(item.title)
+                                .font(.system(size: 11.5, weight: .medium))
+                        }
+                        .foregroundColor(tab == item ? Theme.tabActive : Theme.tabIdle)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundColor(tab == item ? Theme.bgDeep : Theme.textDim)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(
-                        Capsule().fill(tab == item ? Theme.cyan : Color.clear)
-                    )
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .frame(height: 40)
+            .padding(.horizontal, 6)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
-        .background(
-            Theme.bg.opacity(0.95)
-                .overlay(Rectangle().fill(Theme.stroke).frame(height: 1), alignment: .top)
-        )
+        .background(Color.black)
     }
 
     private var permissionBanner: some View {

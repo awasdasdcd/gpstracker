@@ -121,8 +121,10 @@ struct SettingsView: View {
                     .padding(.top, 4)
             }
             .padding(18)
+            .padding(.bottom, 74)
             .frame(maxWidth: 620)
         }
+        .background(Color.black.opacity(0.55).ignoresSafeArea())
     }
 
     private var maskedKey: String {

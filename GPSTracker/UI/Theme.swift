@@ -10,6 +10,17 @@ enum Theme {
     static let textDim  = Color(white: 0.60)
     static let textFaint = Color(white: 0.38)
 
+    /// 原版配色（照原盘抓的色值）
+    static let tabActive   = Color(red: 0.17, green: 0.48, blue: 0.96)   // 选中蓝
+    static let tabIdle     = Color(white: 0.60)                          // 未选中灰
+    static let dialBezel   = Color(white: 0.145)                         // 表盘外圈灰
+    static let dialHand    = Color(red: 0.93, green: 0.24, blue: 0.28)   // 红色指针
+    static let dialTop     = Color(white: 0.62)                          // 单位 km/h
+    static let dialNum     = Color(white: 0.93)
+    static let arcYellow   = Color(red: 0.85, green: 0.66, blue: 0.06)
+    static let arcGreen    = Color(red: 0.30, green: 0.78, blue: 0.45)
+    static let batteryArc  = Color(red: 0.93, green: 0.26, blue: 0.30)
+
     static let cyan     = Color(red: 0.25, green: 0.85, blue: 1.00)
     static let blue     = Color(red: 0.30, green: 0.55, blue: 1.00)
     static let purple   = Color(red: 0.62, green: 0.42, blue: 1.00)
