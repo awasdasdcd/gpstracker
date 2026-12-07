@@ -20,6 +20,7 @@ final class LocationService: NSObject, ObservableObject {
 
     private let manager = CLLocationManager()
     private var lastLocation: CLLocation?
+    private var speedSample: CLLocation?
     private var smoothed: Double = 0
 
     private override init() {
@@ -58,8 +59,24 @@ extension LocationService: CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let loc = locations.last else { return }
-        // 剔除明显无效点
-        guard loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 60 else { return }
+        // 剔除明显无效点。高速行驶时精度常超过 60m，卡在 60 会让表盘"有定位却没速度"
+        guard loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 150 else { return }
+
+        // CLLocation.speed 在 iOS 上经常返回 -1（无效），尤其是低速或高楼区。
+        // 用相邻两点的位移 ÷ 时间自算一路兜底，保证表盘读到的是实时速度。
+        var computed: Double = -1
+        if let prev = speedSample {
+            let dt = loc.timestamp.timeIntervalSince(prev.timestamp)
+            if dt >= 0.2 && dt <= 3.0 {
+                let dist = loc.distance(from: prev)
+                if dist >= 0.3 {
+                    computed = dist / dt * 3.6
+                } else if dt >= 0.9 {
+                    computed = 0
+                }
+            }
+        }
+        speedSample = loc
 
         DispatchQueue.main.async {
             self.hasFix = true
@@ -68,16 +85,23 @@ extension LocationService: CLLocationManagerDelegate {
             self.longitude = loc.coordinate.longitude
             if loc.verticalAccuracy >= 0 { self.altitude = loc.altitude }
 
-            var kmh = max(0, loc.speed) * 3.6
+            let gps = loc.speed >= 0 ? loc.speed * 3.6 : -1
+            var kmh: Double
+            if computed >= 0, gps >= 0 {
+                kmh = computed * 0.65 + gps * 0.35   // 以位移自算为主，GPS 结果修正
+            } else if computed >= 0 {
+                kmh = computed
+            } else {
+                kmh = max(0, gps)
+            }
             if kmh < 1.2 { kmh = 0 }          // 静止抖动归零
-            if loc.speed < 0 { kmh = 0 }      // speed < 0 表示无效
             self.rawSpeedKmh = kmh
 
-            // 指数平滑，避免数字乱跳
+            // 指数平滑：新值权重更高，表盘跟得上油门，又不至于乱跳
             if kmh == 0 {
                 self.smoothed = 0
             } else {
-                self.smoothed = self.smoothed == 0 ? kmh : self.smoothed * 0.55 + kmh * 0.45
+                self.smoothed = self.smoothed == 0 ? kmh : self.smoothed * 0.35 + kmh * 0.65
             }
             self.speedKmh = self.smoothed
 

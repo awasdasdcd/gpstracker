@@ -27,13 +27,17 @@ struct RootView: View {
 
     @EnvironmentObject var location: LocationService
     @EnvironmentObject var cruise: CruiseService
+    @EnvironmentObject var settings: AppSettings
     @State private var tab: MainTab = .speedometer
 
     private let barHeight: CGFloat = 44
 
     var body: some View {
         ZStack {
-            MapSurface(bottomInset: barHeight)
+            MapSurface(bottomInset: barHeight,
+                       show3DBuildings: settings.show3DBuildings,
+                       showTraffic: settings.showTraffic,
+                       showScale: settings.showScale)
                 .ignoresSafeArea()
 
             content

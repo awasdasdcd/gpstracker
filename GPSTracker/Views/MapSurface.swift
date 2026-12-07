@@ -6,6 +6,9 @@ struct MapSurface: View {
 
     var bottomInset: CGFloat = 0
     var showsZoomControls: Bool = false
+    var show3DBuildings: Bool = true
+    var showTraffic: Bool = false
+    var showScale: Bool = false
 
     @EnvironmentObject private var loc: LocationService
     @ObservedObject private var mapCtl = MapController.shared
@@ -14,7 +17,10 @@ struct MapSurface: View {
         GeometryReader { geo in
             ZStack {
                 MapRepresentable(command: mapCtl.command, speedKmh: loc.speedKmh,
-                                 heading: loc.heading)
+                                 heading: loc.heading,
+                                 show3DBuildings: show3DBuildings,
+                                 showTraffic: showTraffic,
+                                 showScale: showScale)
 
                 // 车标固定在画面中心：不再随 pitch 投影漂移，地图绕它转
                 VehiclePuck()

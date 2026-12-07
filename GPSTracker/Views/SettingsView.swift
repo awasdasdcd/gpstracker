@@ -83,6 +83,36 @@ struct SettingsView: View {
                     }
                 }
 
+                section("地图") {
+                    HStack {
+                        label("building.2", "3D 建筑（高楼）")
+                        Spacer()
+                        Toggle("", isOn: $settings.show3DBuildings)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("road.lanes", "实时路况")
+                        Spacer()
+                        Toggle("", isOn: $settings.showTraffic)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("ruler", "比例尺")
+                        Spacer()
+                        Toggle("", isOn: $settings.showScale)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+                }
+
                 section("巡航电子狗") {
                     HStack {
                         label("car.fill", "巡航开关")

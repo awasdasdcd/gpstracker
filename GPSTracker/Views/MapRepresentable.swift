@@ -24,6 +24,12 @@ struct MapRepresentable: UIViewRepresentable {
     var speedKmh: Double = 0
     /// 设备罗盘真北（0-360）。车头朝上模式下由它驱动镜头旋转，静止转手机也能跟随。
     var heading: Double = 0
+    /// 3D 建筑（高楼）。iOS 16+ 用 realistic 高度渲染，老系统自动降级为平面
+    var show3DBuildings: Bool = true
+    /// 实时路况着色
+    var showTraffic: Bool = false
+    /// 左下角比例尺
+    var showScale: Bool = false
 
     /// 镜头俯角（度）。车道级导航一般在 50~60°。
     static let pitchDeg: CGFloat = 55
@@ -37,14 +43,27 @@ struct MapRepresentable: UIViewRepresentable {
     /// 低于该速度不更新镜头朝向，避免静止时 GPS 方位噪声导致抖动
     static let headingMinSpeed: Double = 4
 
+    @available(iOS 16.0, *)
+    private static func configuration(buildings3D: Bool) -> MKStandardMapConfiguration {
+        // elevationStyle 必须是 .realistic，.flat 会把所有建筑压平
+        let cfg = MKStandardMapConfiguration(elevationStyle: buildings3D ? .realistic : .flat,
+                                             emphasisStyle: .muted)
+        cfg.pointOfInterestFilter = MKPointOfInterestFilter(including: [
+            .cafe, .restaurant, .gasStation, .parking, .publicTransport,
+            .hotel, .store, .pharmacy, .hospital
+        ])
+        return cfg
+    }
+
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
         map.delegate = context.coordinator
         map.showsUserLocation = true
         map.showsCompass = false
         map.showsScale = false
-        map.showsBuildings = true
-        map.showsTraffic = false
+        map.showsBuildings = show3DBuildings
+        map.showsTraffic = showTraffic
+        map.showsScale = showScale
         map.isZoomEnabled = true
         map.isScrollEnabled = true
         map.isRotateEnabled = false        // 镜头朝向由车头决定，不允许手转
@@ -52,11 +71,7 @@ struct MapRepresentable: UIViewRepresentable {
         map.overrideUserInterfaceStyle = .dark          // 深色底图，跟 App 一个色调
 
         if #available(iOS 16.0, *) {
-            let cfg = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-            cfg.pointOfInterestFilter = MKPointOfInterestFilter(including: [
-                .cafe, .restaurant, .gasStation, .parking, .publicTransport,
-                .hotel, .store, .pharmacy, .hospital
-            ])
+            let cfg = Self.configuration(buildings3D: show3DBuildings)
             map.preferredConfiguration = cfg
         } else {
             map.mapType = .standard
@@ -64,6 +79,7 @@ struct MapRepresentable: UIViewRepresentable {
                 .cafe, .restaurant, .gasStation, .parking, .publicTransport
             ])
         }
+        context.coordinator.appliedBuildings = show3DBuildings
 
         // 只允许街道级 ↔ 城市级，避免误缩到洲际/世界视野
         map.setCameraZoomRange(
@@ -88,6 +104,24 @@ struct MapRepresentable: UIViewRepresentable {
         let c = context.coordinator
         c.setSpeed(speedKmh, on: uiView)
         c.setHeading(heading, on: uiView)
+
+        // 3D 建筑 / 路况开关：设置页改完立即生效，不重建地图、不丢跟随状态
+        if c.appliedBuildings != show3DBuildings {
+            c.appliedBuildings = show3DBuildings
+            if #available(iOS 16.0, *) {
+                uiView.preferredConfiguration = Self.configuration(buildings3D: show3DBuildings)
+            }
+            uiView.showsBuildings = show3DBuildings
+        }
+        if c.appliedTraffic != showTraffic {
+            c.appliedTraffic = showTraffic
+            uiView.showsTraffic = showTraffic
+        }
+        if c.appliedScale != showScale {
+            c.appliedScale = showScale
+            uiView.showsScale = showScale
+        }
+
         guard c.lastTick != command.tick else { return }
         c.lastTick = command.tick
         switch command.action {
@@ -103,6 +137,9 @@ struct MapRepresentable: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate {
 
         var lastTick = 0
+        var appliedBuildings: Bool = true
+        var appliedTraffic: Bool = false
+        var appliedScale: Bool = false
         private weak var map: MKMapView?
         private var didZoomOnce = false
         private var speed: Double = 0

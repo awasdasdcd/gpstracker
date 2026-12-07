@@ -59,6 +59,27 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 3D 建筑（高楼）：iOS 16+ 用 realistic 渲染，老系统自动降级
+    @Published var show3DBuildings: Bool {
+        didSet {
+            UserDefaults.standard.set(show3DBuildings, forKey: "gpstracker.buildings3d")
+        }
+    }
+
+    /// 实时路况着色
+    @Published var showTraffic: Bool {
+        didSet {
+            UserDefaults.standard.set(showTraffic, forKey: "gpstracker.traffic")
+        }
+    }
+
+    /// 地图比例尺
+    @Published var showScale: Bool {
+        didSet {
+            UserDefaults.standard.set(showScale, forKey: "gpstracker.scale")
+        }
+    }
+
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
         unit = SpeedUnit(rawValue: raw) ?? .kmh
@@ -72,6 +93,21 @@ final class AppSettings: ObservableObject {
         }
         let styleRaw = UserDefaults.standard.string(forKey: "gpstracker.dialStyle") ?? DialStyle.classic.rawValue
         dialStyle = DialStyle(rawValue: styleRaw) ?? .classic
+        if let b = UserDefaults.standard.object(forKey: "gpstracker.buildings3d") as? Bool {
+            show3DBuildings = b
+        } else {
+            show3DBuildings = true
+        }
+        if let t = UserDefaults.standard.object(forKey: "gpstracker.traffic") as? Bool {
+            showTraffic = t
+        } else {
+            showTraffic = false
+        }
+        if let s = UserDefaults.standard.object(forKey: "gpstracker.scale") as? Bool {
+            showScale = s
+        } else {
+            showScale = false
+        }
     }
 
     func speedText(_ kmh: Double) -> String {
