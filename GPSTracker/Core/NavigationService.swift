@@ -71,10 +71,14 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(m, "updateTrafficInfo", true)
         AMapBridge.setProperty(m, "allowsBackgroundLocationUpdates", false)
 
-        // 红绿灯开关（SDK 私有方法，失败不影响导航）
-        trafficLightEnabled = AMapBridge.callInstanceString(m, "setIsOpenTrafficLight:", AppConfig.amapKey)
+        // 红绿灯开关：该方法参数是 BOOL（1=开），不是 key。失败不影响导航
+        trafficLightEnabled = AMapBridge.callInstance(m, "setIsOpenTrafficLight:", [1])
 
         prepareDriveView()
+        // 部分版本开关在 DriveView 上，创建后再补一次（幂等，失败无害）
+        if let dv = driveView {
+            _ = AMapBridge.callInstance(dv, "setIsOpenTrafficLight:", [1])
+        }
         Diagnostics.shared.write("navi: configured sdk=\(AMapBridge.hasClass("AMapNaviDriveView")) tl=\(trafficLightEnabled)")
     }
 
