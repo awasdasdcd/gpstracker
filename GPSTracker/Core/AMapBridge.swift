@@ -1,5 +1,6 @@
 import Foundation
 import ObjectiveC
+import CoreGraphics
 
 /// 通过 Objective-C 运行时访问高德 SDK，**不 import SDK 头文件**。
 ///
@@ -91,6 +92,60 @@ enum AMapBridge {
             return false
         }
         return true
+    }
+
+    /// 类方法：两个 double 参数 -> 对象（AMapNaviPoint 的坐标构造）
+    static func classDouble2(_ className: String, _ selName: String,
+                             _ a: Double, _ b: Double) -> NSObject? {
+        guard let cls: AnyClass = NSClassFromString(className) else { return nil }
+        let sel = NSSelectorFromString(selName)
+        guard let m = class_getClassMethod(cls, sel) else { return nil }
+        typealias F = @convention(c) (AnyObject, Selector, Double, Double) -> AnyObject?
+        return unsafeBitCast(method_getImplementation(m), to: F.self)(cls as AnyObject, sel, a, b) as? NSObject
+    }
+
+    /// 实例方法：(对象, 对象, 对象, 整数) -> 布尔（算路方法）
+    @discardableResult
+    static func callInstanceMix(_ obj: NSObject, _ selName: String,
+                                _ a: AnyObject?, _ b: AnyObject?, _ c: AnyObject?, _ d: Int) -> Bool {
+        let sel = NSSelectorFromString(selName)
+        guard obj.responds(to: sel) else { return false }
+        guard let cls = object_getClass(obj), let m = class_getInstanceMethod(cls, sel) else { return false }
+        typealias F = @convention(c) (AnyObject, Selector, AnyObject?, AnyObject?, AnyObject?, Int) -> Bool
+        return unsafeBitCast(method_getImplementation(m), to: F.self)(obj, sel, a, b, c, d)
+    }
+
+    /// 实例方法：单个 NSString 参数
+    @discardableResult
+    static func callInstanceString(_ obj: NSObject, _ selName: String, _ s: String) -> Bool {
+        let sel = NSSelectorFromString(selName)
+        guard obj.responds(to: sel) else { return false }
+        guard let cls = object_getClass(obj), let m = class_getInstanceMethod(cls, sel) else { return false }
+        typealias F = @convention(c) (AnyObject, Selector, NSString) -> Void
+        unsafeBitCast(method_getImplementation(m), to: F.self)(obj, sel, s as NSString)
+        return true
+    }
+
+    /// 实例方法：单个对象参数
+    @discardableResult
+    static func callInstanceObject(_ obj: NSObject, _ selName: String, _ value: AnyObject?) -> Bool {
+        guard let value = value else { return false }
+        let sel = NSSelectorFromString(selName)
+        guard obj.responds(to: sel) else { return false }
+        guard let cls = object_getClass(obj), let m = class_getInstanceMethod(cls, sel) else { return false }
+        typealias F = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        unsafeBitCast(method_getImplementation(m), to: F.self)(obj, sel, value)
+        return true
+    }
+
+    /// 创建视图类实例：alloc + initWithFrame:
+    static func makeView(_ className: String, frame: CGRect) -> NSObject? {
+        guard let cls: AnyClass = NSClassFromString(className) else { return nil }
+        guard let raw = class_createInstance(cls, 0) else { return nil }
+        let sel = NSSelectorFromString("initWithFrame:")
+        guard let m = class_getInstanceMethod(cls, sel) else { return nil }
+        typealias F = @convention(c) (AnyObject, Selector, CGRect) -> AnyObject?
+        return unsafeBitCast(method_getImplementation(m), to: F.self)(raw as AnyObject, sel, frame) as? NSObject
     }
 
     /// 调用带 NSInteger 参数的类方法（perform 无法正确传整数，用 IMP 直接调）

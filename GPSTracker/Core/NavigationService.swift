@@ -1,0 +1,232 @@
+import Foundation
+import Combine
+import CoreLocation
+import UIKit
+
+/// 导航阶段
+enum NaviPhase: Equatable {
+    case idle
+    case calculating
+    case ready
+    case navigating
+    case failed
+}
+
+/// 真·驾车导航：高德算路 + 官方 AMapNaviDriveView 渲染。
+///
+/// 为什么用官方 DriveView：
+/// 高德 iOS SDK **不对外暴露红绿灯倒计时数据**（delegate / DataRepresentable 里都没有），
+/// 只在 AMapNaviDriveView 内部绘制。因此要让红绿灯倒计时、车道级指引、路口放大图
+/// 一起出现，唯一可行方式就是把 DriveView 作为子视图承载。
+///
+/// 全程反射调用：SDK 缺失或版本差异时优雅降级，不影响仪表盘与地图。
+final class NavigationService: NSObject, ObservableObject {
+
+    static let shared = NavigationService()
+
+    @Published var phase: NaviPhase = .idle
+    @Published var results: [POIItem] = []
+    @Published var errorText: String = ""
+    @Published var routeDistance: Int = 0      // 米
+    @Published var routeSeconds: Int = 0
+    @Published var destName: String = ""
+    @Published var trafficLightEnabled = false
+
+    private var manager: NSObject?
+    private var driveView: NSObject?
+    private var configured = false
+    private var endCoord: CLLocationCoordinate2D?
+
+    // MARK: - 配置
+
+    func configure() {
+        guard !configured else { return }
+        configured = true
+
+        guard AMapBridge.hasClass("AMapNaviDriveManager") else {
+            errorText = "未加载高德导航 SDK"
+            return
+        }
+        manager = AMapBridge.sharedInstance("AMapNaviDriveManager", selectors: ["sharedInstance"])
+        guard let m = manager else {
+            errorText = "导航管理器不可用"
+            return
+        }
+
+        // 用 addEventListener 而不是 delegate，避免把 CruiseService 的代理顶掉
+        AMapBridge.callInstanceObject(m, "addEventListener:", self)
+        AMapBridge.setProperty(m, "updateTrafficInfo", true)
+        AMapBridge.setProperty(m, "allowsBackgroundLocationUpdates", false)
+
+        // 红绿灯开关（SDK 私有方法，失败不影响导航）
+        trafficLightEnabled = AMapBridge.callInstanceString(m, "setIsOpenTrafficLight:", AppConfig.amapKey)
+
+        prepareDriveView()
+        Diagnostics.shared.write("navi: configured sdk=\(AMapBridge.hasClass("AMapNaviDriveView")) tl=\(trafficLightEnabled)")
+    }
+
+    private func prepareDriveView() {
+        guard driveView == nil, let m = manager else { return }
+        guard AMapBridge.hasClass("AMapNaviDriveView") else {
+            Diagnostics.shared.write("navi: 缺少 AMapNaviDriveView（降级为纯算路）")
+            return
+        }
+        let frame = UIScreen.main.bounds
+        if let v = AMapBridge.makeView("AMapNaviDriveView", frame: frame) {
+            driveView = v
+            AMapBridge.callInstanceObject(m, "addDataRepresentative:", v)
+        }
+    }
+
+    var driveViewObject: UIView? { driveView as? UIView }
+
+    // MARK: - 搜索
+
+    func search(keyword: String, near: CLLocationCoordinate2D?) {
+        let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !kw.isEmpty else { return }
+        errorText = ""
+        results = []
+        TiandituSearch.search(keyword: kw, near: near) { [weak self] items in
+            guard let self = self else { return }
+            self.results = items
+            if items.isEmpty {
+                self.errorText = "没搜到「\(kw)」，换个关键词或靠近城区再试"
+            }
+        }
+    }
+
+    func clearResults() {
+        results = []
+        errorText = ""
+    }
+
+    // MARK: - 算路
+
+    func calculateRoute(from: CLLocationCoordinate2D, to poi: POIItem) {
+        configure()
+        guard let m = manager else { return }
+        prepareDriveView()
+
+        destName = poi.name
+        endCoord = poi.coordinate
+        phase = .calculating
+        errorText = ""
+
+        guard let sp = AMapBridge.classDouble2("AMapNaviPoint",
+                                               "locationWithLatitude:longitude:",
+                                               from.latitude, from.longitude),
+              let ep = AMapBridge.classDouble2("AMapNaviPoint",
+                                               "locationWithLatitude:longitude:",
+                                               endCoord!.latitude, endCoord!.longitude) else {
+            phase = .failed
+            errorText = "坐标构造失败（AMapNaviPoint 不可用）"
+            return
+        }
+
+        // drivingStrategy 0 = 单路径默认
+        let ok = AMapBridge.callInstanceMix(m,
+                                            "calculateDriveRouteWithStartPoints:endPoints:wayPoints:drivingStrategy:",
+                                            [sp] as NSArray, [ep] as NSArray, nil, 0)
+        if !ok {
+            phase = .failed
+            errorText = "算路调用失败（接口名不匹配）"
+        }
+    }
+
+    // MARK: - 导航开关
+
+    func startNavi() {
+        guard let m = manager else { return }
+        // 导航与巡航互斥
+        AMapBridge.setProperty(m, "detectedMode", 0)
+        // AMapNaviModeGPS = 1
+        AMapBridge.callInstance(m, "startNavi:", [1])
+    }
+
+    func stopNavi() {
+        guard let m = manager else { return }
+        AMapBridge.callInstance(m, "stopNavi", [])
+        DispatchQueue.main.async { [weak self] in
+            self?.phase = .ready
+        }
+    }
+
+    func reset() {
+        if phase == .navigating { stopNavi() }
+        phase = .idle
+        results = []
+        errorText = ""
+        destName = ""
+        routeDistance = 0
+        routeSeconds = 0
+        endCoord = nil
+    }
+
+    // MARK: - 格式化
+
+    var routeDistanceText: String {
+        routeDistance >= 1000
+            ? String(format: "%.1f 公里", Double(routeDistance) / 1000.0)
+            : "\(routeDistance) 米"
+    }
+
+    var routeTimeText: String {
+        let mins = max(1, routeSeconds / 60)
+        if mins >= 60 {
+            return "\(mins / 60) 小时 \(mins % 60) 分"
+        }
+        return "\(mins) 分钟"
+    }
+}
+
+// MARK: - 高德回调（选择器必须与 SDK 完全一致）
+
+extension NavigationService {
+
+    @objc func driveManagerOnCalculateRouteSuccess(_ dm: NSObject) {
+        var dist = 0
+        var secs = 0
+        if let route = AMapBridge.getProperty(dm, "naviRoute") as? NSObject {
+            dist = AMapBridge.intProperty(route, "routeLength")
+                ?? AMapBridge.intProperty(route, "length") ?? 0
+            secs = AMapBridge.intProperty(route, "routeTime")
+                ?? AMapBridge.intProperty(route, "time") ?? 0
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.routeDistance = dist
+            self.routeSeconds = secs
+            self.phase = .ready
+            Diagnostics.shared.write("navi: route ok dist=\(dist) secs=\(secs)")
+        }
+    }
+
+    @objc func driveManager(_ dm: NSObject, onCalculateRouteFailure error: NSError) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.phase = .failed
+            self.errorText = "算路失败：\(error.localizedDescription)"
+            Diagnostics.shared.write("navi: route fail \(error.code) \(error.localizedDescription)")
+        }
+    }
+
+    @objc func driveManager(_ dm: NSObject, didStartNavi naviMode: Int) {
+        DispatchQueue.main.async { [weak self] in
+            self?.phase = .navigating
+        }
+    }
+
+    @objc func driveManager(_ dm: NSObject, didStopNavi stopped: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.phase == .navigating { self.phase = .ready }
+        }
+    }
+
+    @objc func driveManagerOnArrivedDestination(_ dm: NSObject) {
+        DispatchQueue.main.async { [weak self] in
+            self?.phase = .ready
+        }
+    }
+}

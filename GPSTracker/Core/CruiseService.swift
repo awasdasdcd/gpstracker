@@ -4,7 +4,9 @@ import Combine
 /// 应用配置（高德 Key 沿用原包里已内置的那个，Bundle ID 同为 luo.gpstracker 才有效）
 enum AppConfig {
     static let amapKey = "fb1398e23ca6745174ba99df1f958b33"
-    static let appVersion = "1.5.1 (三层换肤/氛围壁纸/数码管双弧/上传壁纸)"
+    /// 天地图 key：仅用于「目的地关键字搜索」与坐标获取（不含红绿灯数据）
+    static let tiandituKey = "f7cb41f77a011c2bd024e7074152a960"
+    static let appVersion = "1.6.0 (驾车导航 · 目的地搜索 · 官方导航视图)"
 }
 
 struct CameraAlert: Equatable {

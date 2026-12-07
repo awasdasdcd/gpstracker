@@ -7,6 +7,7 @@ struct MapPageView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var cruise: CruiseService
     @ObservedObject private var road = RoadService.shared
+    @State private var showNavi = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,6 +33,11 @@ struct MapPageView: View {
         }
         .onChange(of: loc.speedKmh) { newValue in
             cruise.currentSpeedKmh = newValue
+        }
+        .fullScreenCover(isPresented: $showNavi) {
+            NaviPageView()
+                .environmentObject(loc)
+                .environmentObject(settings)
         }
     }
 
@@ -106,6 +112,20 @@ struct MapPageView: View {
             }
 
             Spacer(minLength: 0)
+
+            Button { showNavi = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "location.north.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text("导航")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundColor(.black)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(Theme.cyan))
+            }
+            .buttonStyle(.plain)
 
             Button { cruise.toggle() } label: {
                 HStack(spacing: 6) {
