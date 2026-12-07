@@ -4,6 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+  # 北京时间 02:00-08:00（= UTC 18:00-00:00，欧美深夜，macOS 池空闲）自动构建
+  # 每隔 30 分钟一次，共 12 次，确保凌晨期间抢到空闲 runner
+  schedule:
+    - cron: '0,30 18-23 * * *'
+    - cron: '0 0 * * *'
 
 jobs:
   build:
