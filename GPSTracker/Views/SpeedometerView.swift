@@ -21,12 +21,17 @@ struct SpeedometerView: View {
                               unit: settings.unit.short,
                               altitude: loc.altitude,
                               hasFix: loc.hasFix,
-                              size: faceR * 2)
+                              size: faceR * 2,
+                              palette: settings.skin.palette,
+                              skin: settings.skin)
                     .position(x: geo.size.width * 0.209, y: geo.size.height * 0.423)
 
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
-                              charging: battery.charging)
+                              charging: battery.charging,
+                              palette: settings.skin.palette,
+                              skin: settings.skin,
+                              lyricsEnabled: settings.lyricsEnabled)
                     .position(x: geo.size.width * 0.792, y: geo.size.height * 0.421)
 
                 TopStatusBar(duration: stats.duration,

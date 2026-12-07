@@ -38,10 +38,31 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 仪表盘皮肤（持久化）
+    @Published var skin: DialSkin {
+        didSet {
+            UserDefaults.standard.set(skin.rawValue, forKey: "gpstracker.skin")
+        }
+    }
+
+    /// 歌词显示开关（持久化）
+    @Published var lyricsEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(lyricsEnabled, forKey: "gpstracker.lyrics")
+        }
+    }
+
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
         unit = SpeedUnit(rawValue: raw) ?? .kmh
         keepAwake = UserDefaults.standard.bool(forKey: "gpstracker.keepAwake")
+        let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
+        skin = DialSkin(rawValue: skinRaw) ?? .classic
+        if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
+            lyricsEnabled = lyricsOn
+        } else {
+            lyricsEnabled = true
+        }
     }
 
     func speedText(_ kmh: Double) -> String {

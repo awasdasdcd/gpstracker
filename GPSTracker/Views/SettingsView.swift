@@ -38,6 +38,28 @@ struct SettingsView: View {
                     }
                 }
 
+                section("仪表盘皮肤") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(DialSkin.allCases) { skin in
+                                skinCard(skin)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .frame(height: 96)
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("text.bubble", "歌词显示")
+                        Spacer()
+                        Toggle("", isOn: $settings.lyricsEnabled)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+                }
+
                 section("巡航电子狗") {
                     HStack {
                         label("car.fill", "巡航开关")
@@ -239,6 +261,49 @@ struct SettingsView: View {
         let k = AppConfig.amapKey
         guard k.count > 10 else { return k }
         return String(k.prefix(6)) + "…" + String(k.suffix(4))
+    }
+
+    /// 皮肤预览卡
+    private func skinCard(_ skin: DialSkin) -> some View {
+        let p = skin.palette
+        let selected = settings.skin == skin
+        return Button {
+            settings.skin = skin
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(skin.faceColor)
+                        .frame(width: 54, height: 54)
+                    Circle()
+                        .stroke(p.bezel, lineWidth: 4)
+                        .frame(width: 54, height: 54)
+                    // 模拟指针
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(p.needle)
+                        .frame(width: 2.5, height: 17)
+                        .offset(y: -8)
+                        .rotationEffect(.degrees(45))
+                    Circle()
+                        .fill(p.accent)
+                        .frame(width: 5, height: 5)
+                }
+                Text(skin.name)
+                    .font(.system(size: 10, weight: selected ? .bold : .medium))
+                    .foregroundColor(selected ? Theme.cyan : Theme.textDim)
+            }
+            .frame(width: 72)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(selected ? Theme.cyan.opacity(0.14) : Color.white.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(selected ? Theme.cyan.opacity(0.7) : Theme.stroke, lineWidth: selected ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private func label(_ icon: String, _ title: String) -> some View {
