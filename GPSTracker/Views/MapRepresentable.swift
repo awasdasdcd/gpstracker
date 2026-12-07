@@ -16,21 +16,14 @@ struct MapCommand: Equatable {
     }
 }
 
-/// 自绘车标（箭头 + 光晕）
-final class VehicleAnnotation: NSObject, MKAnnotation {
-    dynamic var coordinate: CLLocationCoordinate2D
-    init(_ c: CLLocationCoordinate2D) {
-        coordinate = c
-        super.init()
-    }
-}
-
 /// 深色、干净的街道级地图（MKMapView）。
 /// 视角按车道级导航的构图：俯角 55°、车头朝上、车标压在屏幕下部三分之一。
 struct MapRepresentable: UIViewRepresentable {
 
     var command: MapCommand
     var speedKmh: Double = 0
+    /// 设备罗盘真北（0-360）。车头朝上模式下由它驱动镜头旋转，静止转手机也能跟随。
+    var heading: Double = 0
 
     /// 镜头俯角（度）。车道级导航一般在 50~60°。
     static let pitchDeg: CGFloat = 55
@@ -93,6 +86,7 @@ struct MapRepresentable: UIViewRepresentable {
     func updateUIView(_ uiView: MKMapView, context: Context) {
         let c = context.coordinator
         c.setSpeed(speedKmh, on: uiView)
+        c.setHeading(heading, on: uiView)
         guard c.lastTick != command.tick else { return }
         c.lastTick = command.tick
         switch command.action {
@@ -110,13 +104,12 @@ struct MapRepresentable: UIViewRepresentable {
         var lastTick = 0
         private weak var map: MKMapView?
         private var didZoomOnce = false
-        private var vehicle: VehicleAnnotation?
         private var speed: Double = 0
-        private var lastRotation: CGFloat = 0
 
         /// 镜头状态
         private var cameraDistance: CLLocationDistance = 240
         private var lastHeading: CLLocationDirection = 0
+        private var lastCoordinate: CLLocationCoordinate2D?
         /// 用户手动操作后，暂停自动跟随到这个时间点，避免被立刻拽回去
         private var pauseUntil: Date?
 
@@ -140,8 +133,12 @@ struct MapRepresentable: UIViewRepresentable {
             if !didZoomOnce { Diagnostics.shared.write("map: 首个定位，进车道级视角") }
             didZoomOnce = true
             cameraDistance = MapRepresentable.defaultDistance
-            var heading: CLLocationDirection = 0
-            if let loc = map.userLocation.location, loc.course >= 0 { heading = loc.course }
+            lastCoordinate = c
+            // 首个定位优先用设备罗盘真北，其次 GPS course，都没有就正北
+            var heading: CLLocationDirection = lastHeading
+            if let loc = map.userLocation.location, loc.course >= 0 {
+                heading = loc.course
+            }
             lastHeading = heading
             map.setCamera(camera(at: c, heading: heading), animated: true)
         }
@@ -156,11 +153,27 @@ struct MapRepresentable: UIViewRepresentable {
             cameraDistance = min(max(cameraDistance * factor, 60), 20000)
             guard let loc = map.userLocation.location, let c = validCoordinate(loc) else { return }
             pauseUntil = nil
+            lastCoordinate = c
             map.setCamera(camera(at: c, heading: lastHeading), animated: true)
         }
 
         func setSpeed(_ kmh: Double, on map: MKMapView) {
             speed = kmh
+        }
+
+        /// 由设备罗盘真北驱动镜头朝向（车头朝上）。静止转手机也会跟随。
+        func setHeading(_ heading: Double, on map: MKMapView) {
+            guard heading >= 0, heading < 360 else { return }
+            let target = heading
+            // 走最短角平滑，单次不超过 12°
+            let next = Coordinator.approach(from: lastHeading, to: target,
+                                             maxStep: MapRepresentable.maxHeadingStep)
+            guard abs(next - lastHeading) > 0.3 else { return }
+            lastHeading = next
+            guard let c = lastCoordinate ?? validCoordinate(map.userLocation.location) else { return }
+            // 罗盘转向只在"用户手势暂停期内"让位，其余情况总是跟随
+            if let until = pauseUntil, Date() < until { return }
+            map.setCamera(camera(at: c, heading: lastHeading), animated: true)
         }
 
         // MARK: 镜头
@@ -220,37 +233,12 @@ struct MapRepresentable: UIViewRepresentable {
         }
 
         // MARK: 车标
-
-        private func syncVehicle(_ map: MKMapView, _ loc: CLLocation) {
-            let c = loc.coordinate
-            if let v = vehicle {
-                v.coordinate = c
-            } else {
-                let v = VehicleAnnotation(c)
-                vehicle = v
-                map.addAnnotation(v)
-            }
-            rotateVehicle(map, loc)
-        }
-
-        private func rotateVehicle(_ map: MKMapView, _ loc: CLLocation) {
-            guard let v = vehicle,
-                  let view = map.view(for: v) as? MKAnnotationView else { return }
-            // 镜头已经跟着车头转，箭头只需抵消地图自身的朝向差
-            var deg: CGFloat = 0
-            if loc.course >= 0 {
-                deg = CGFloat(loc.course) - map.camera.heading
-            }
-            let rad = deg * .pi / 180
-            if abs(rad - lastRotation) > 0.01 {
-                lastRotation = rad
-                view.transform = CGAffineTransform(rotationAngle: rad)
-            }
-        }
+        // 车标不再作为地图 annotation：annotation 会随 pitch 投影漂到画面别处。
+        // 改为在 SwiftUI 层把箭头固定在屏幕中心（见 MapSurface），地图绕它转与移动。
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             if annotation is MKUserLocation {
-                // 用一个空视图顶掉系统蓝点（车标自己画）
+                // 顶掉系统蓝点，车标由 SwiftUI 固定层绘制
                 let id = "userHidden"
                 let v = mapView.dequeueReusableAnnotationView(withIdentifier: id)
                     ?? MKAnnotationView(annotation: annotation, reuseIdentifier: id)
@@ -260,73 +248,21 @@ struct MapRepresentable: UIViewRepresentable {
                 v.isEnabled = false
                 return v
             }
-            if let v = annotation as? VehicleAnnotation {
-                let id = "vehicle"
-                let view = mapView.dequeueReusableAnnotationView(withIdentifier: id)
-                    ?? MKAnnotationView(annotation: v, reuseIdentifier: id)
-                view.annotation = v
-                view.image = Coordinator.puck(size: 44)
-                view.canShowCallout = false
-                view.isEnabled = false
-                view.displayPriority = .required
-                view.centerOffset = .zero
-                return view
-            }
             return nil
-        }
-
-        private static var puckCache: UIImage?
-        static func puck(size: CGFloat) -> UIImage {
-            if let c = puckCache { return c }
-            let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { ctx in
-                let c = ctx.cgContext
-                let cx = size / 2, cy = size / 2
-                // 光晕
-                c.setFillColor(UIColor.black.withAlphaComponent(0.30).cgColor)
-                c.fillEllipse(in: CGRect(x: cx - size * 0.30, y: cy - size * 0.30,
-                                         width: size * 0.60, height: size * 0.60))
-                // 箭头
-                let p = UIBezierPath()
-                p.move(to: CGPoint(x: cx, y: cy - size * 0.30))
-                p.addLine(to: CGPoint(x: cx + size * 0.24, y: cy + size * 0.28))
-                p.addLine(to: CGPoint(x: cx, y: cy + size * 0.15))
-                p.addLine(to: CGPoint(x: cx - size * 0.24, y: cy + size * 0.28))
-                p.close()
-                UIColor(red: 0.17, green: 0.48, blue: 0.96, alpha: 1).setFill()
-                p.fill()
-                UIColor.white.setStroke()
-                p.lineWidth = size * 0.050
-                p.stroke()
-            }
-            puckCache = img
-            return img
         }
 
         // MARK: delegate
 
         func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
             guard let loc = userLocation.location, let c = validCoordinate(loc) else { return }
+            lastCoordinate = c
             if !didZoomOnce {
                 firstFix(mapView, c)
-                syncVehicle(mapView, loc)
                 return
             }
-            syncVehicle(mapView, loc)
-
             if shouldFollow(mapView, loc) {
-                // 低速/静止时方位角噪声大，只在跑起来后更新朝向，避免镜头抖
-                let course = loc.course
-                if course >= 0, speed > MapRepresentable.headingMinSpeed {
-                    lastHeading = Coordinator.approach(from: lastHeading, to: course,
-                                                       maxStep: MapRepresentable.maxHeadingStep)
-                }
+                // 朝向由设备罗盘（setHeading）驱动；这里只负责把镜头中心跟到当前位置
                 mapView.setCamera(camera(at: c, heading: lastHeading), animated: true)
-            }
-        }
-
-        func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
-            if let loc = mapView.userLocation.location, loc.horizontalAccuracy >= 0 {
-                rotateVehicle(mapView, loc)
             }
         }
 

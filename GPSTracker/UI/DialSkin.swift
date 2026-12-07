@@ -22,6 +22,12 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
     case neon       // 霓虹绿：黑 + 荧光绿
     case amber      // 琥珀黄：黑 + 暖黄
     case ivory      // 象牙白：浅盘 + 深灰
+    case cyber      // 科技风：深空蓝 + 电光青紫
+    case aurora     // 极光：墨绿 + 青绿渐变
+    case anime      // 动漫风：樱粉 + 梦幻紫
+    case carbon     // 碳纤：纯黑 + 金属银
+    case sunset     // 落日：暗紫 + 橙粉
+    case mint       // 薄荷：深灰绿 + 清新青
 
     var id: String { rawValue }
 
@@ -33,6 +39,12 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
         case .neon:    return "霓虹绿"
         case .amber:   return "琥珀黄"
         case .ivory:   return "象牙白"
+        case .cyber:   return "科技风"
+        case .aurora:  return "极光"
+        case .anime:   return "动漫风"
+        case .carbon:  return "碳纤"
+        case .sunset:  return "落日"
+        case .mint:    return "薄荷"
         }
     }
 
@@ -44,6 +56,12 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
         case .neon:    return "bolt.fill"
         case .amber:   return "sun.max.fill"
         case .ivory:   return "circle.fill"
+        case .cyber:   return "cpu.fill"
+        case .aurora:  return "sparkles"
+        case .anime:   return "heart.fill"
+        case .carbon:  return "square.grid.3x3.fill"
+        case .sunset:  return "sunrise.fill"
+        case .mint:    return "leaf.fill"
         }
     }
 
@@ -101,6 +119,59 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
                 needle: Color(red: 0.80, green: 0.18, blue: 0.20),
                 battery: Color(red: 0.85, green: 0.30, blue: 0.25),
                 cardBg: Color(white: 0.16), accent: Theme.blue)
+        case .cyber:
+            return SkinPalette(
+                bezel: Color(red: 0.04, green: 0.08, blue: 0.18), bezelGlow: Theme.cyan.opacity(0.45),
+                rim: Theme.cyan.opacity(0.55),
+                tick: Color(red: 0.55, green: 0.92, blue: 1.0), bigNum: .white,
+                unit: Color(red: 0.55, green: 0.75, blue: 1.0).opacity(0.9),
+                needle: Color(red: 0.20, green: 0.95, blue: 1.0),
+                battery: Theme.purple,
+                cardBg: Color(red: 0.03, green: 0.06, blue: 0.15), accent: Theme.cyan)
+        case .aurora:
+            return SkinPalette(
+                bezel: Color(red: 0.03, green: 0.12, blue: 0.11), bezelGlow: Theme.green.opacity(0.35),
+                rim: Color(red: 0.20, green: 0.95, blue: 0.72).opacity(0.5),
+                tick: Color(red: 0.72, green: 1.0, blue: 0.88), bigNum: .white,
+                unit: Color(red: 0.45, green: 0.90, blue: 0.78).opacity(0.9),
+                needle: Color(red: 0.25, green: 1.0, blue: 0.70),
+                battery: Color(red: 0.20, green: 0.85, blue: 0.95),
+                cardBg: Color(red: 0.02, green: 0.10, blue: 0.09), accent: Color(red: 0.30, green: 1.0, blue: 0.80))
+        case .anime:
+            return SkinPalette(
+                bezel: Color(red: 0.16, green: 0.07, blue: 0.16), bezelGlow: Color(red: 1, green: 0.45, blue: 0.75).opacity(0.4),
+                rim: Color(red: 1, green: 0.55, blue: 0.80).opacity(0.5),
+                tick: Color(red: 1, green: 0.88, blue: 0.95), bigNum: .white,
+                unit: Color(red: 1, green: 0.72, blue: 0.88).opacity(0.95),
+                needle: Color(red: 1, green: 0.35, blue: 0.65),
+                battery: Color(red: 0.75, green: 0.45, blue: 1.0),
+                cardBg: Color(red: 0.12, green: 0.05, blue: 0.12), accent: Color(red: 1, green: 0.45, blue: 0.75))
+        case .carbon:
+            return SkinPalette(
+                bezel: Color(white: 0.10), bezelGlow: .black,
+                rim: Color.white.opacity(0.28),
+                tick: Color(white: 0.92), bigNum: .white, unit: Color(white: 0.58),
+                needle: Color(white: 0.95),
+                battery: Color(white: 0.85),
+                cardBg: Color(white: 0.07), accent: Color(white: 0.80))
+        case .sunset:
+            return SkinPalette(
+                bezel: Color(red: 0.16, green: 0.07, blue: 0.14), bezelGlow: Theme.orange.opacity(0.35),
+                rim: Theme.orange.opacity(0.45),
+                tick: Color(red: 1, green: 0.90, blue: 0.82), bigNum: .white,
+                unit: Color(red: 1, green: 0.70, blue: 0.55).opacity(0.9),
+                needle: Color(red: 1, green: 0.45, blue: 0.35),
+                battery: Color(red: 1, green: 0.55, blue: 0.30),
+                cardBg: Color(red: 0.12, green: 0.05, blue: 0.10), accent: Theme.orange)
+        case .mint:
+            return SkinPalette(
+                bezel: Color(red: 0.06, green: 0.12, blue: 0.11), bezelGlow: .black,
+                rim: Color(red: 0.40, green: 0.95, blue: 0.85).opacity(0.4),
+                tick: Color(red: 0.85, green: 1.0, blue: 0.95), bigNum: .white,
+                unit: Color(red: 0.60, green: 0.90, blue: 0.82).opacity(0.9),
+                needle: Color(red: 0.30, green: 0.90, blue: 0.78),
+                battery: Color(red: 0.35, green: 0.85, blue: 0.72),
+                cardBg: Color(red: 0.04, green: 0.10, blue: 0.09), accent: Color(red: 0.40, green: 0.95, blue: 0.82))
         }
     }
 

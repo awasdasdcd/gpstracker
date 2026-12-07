@@ -11,7 +11,15 @@ struct MapSurface: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                MapRepresentable(command: MapCommand(), speedKmh: loc.speedKmh)
+                MapRepresentable(command: MapCommand(), speedKmh: loc.speedKmh,
+                                 heading: loc.heading)
+
+                // 车标固定在画面中心：不再随 pitch 投影漂移，地图绕它转
+                VehiclePuck()
+                    .frame(width: 44, height: 44)
+                    .position(x: geo.size.width / 2,
+                              y: geo.size.height * (1 - MapRepresentable.carOffsetFraction))
+                    .shadow(color: .black.opacity(0.6), radius: 6)
 
                 vignette(geo.size)
 
@@ -117,5 +125,35 @@ struct MapHeadingBar: View {
         if v < 0 { v += 360 }
         let idx = Int((v / 45).rounded()) % 8
         return names[idx]
+    }
+}
+
+/// 固定在屏幕上的车头箭头。车头朝上模式下永远指向上方，地图在它下面旋转移动。
+struct VehiclePuck: View {
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color.black.opacity(0.34))
+                .frame(width: 40, height: 40)
+            // 箭头（尖端朝上）
+            Path { p in
+                p.move(to: CGPoint(x: 22, y: 4))
+                p.addLine(to: CGPoint(x: 33, y: 38))
+                p.addLine(to: CGPoint(x: 22, y: 30))
+                p.addLine(to: CGPoint(x: 11, y: 38))
+                p.close()
+            }
+            .fill(Color(red: 0.17, green: 0.48, blue: 0.96))
+            .overlay(
+                Path { p in
+                    p.move(to: CGPoint(x: 22, y: 4))
+                    p.addLine(to: CGPoint(x: 33, y: 38))
+                    p.addLine(to: CGPoint(x: 22, y: 30))
+                    p.addLine(to: CGPoint(x: 11, y: 38))
+                    p.close()
+                }
+                .stroke(Color.white, lineWidth: 2)
+            )
+        }
     }
 }

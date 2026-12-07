@@ -151,6 +151,16 @@ struct SpeedDialView: View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor)
 
+            // 皮肤主题弧：随速度填充，让每套皮肤在速度盘上一眼可辨
+            if fraction > 0.001 {
+                RingArc(startDeg: DialG.tickStart,
+                        endDeg: DialG.tickStart + DialG.tickSweep * fraction,
+                        radius: r * 0.925)
+                    .stroke(palette.accent.opacity(0.85),
+                            style: StrokeStyle(lineWidth: max(2, r * 0.028), lineCap: .round))
+                    .shadow(color: palette.accent.opacity(0.6), radius: r * 0.05)
+            }
+
             TickDots(radius: r, count: DialG.tickCount, color: palette.tick)
 
             // 刻度数字（原版不随盘旋转）
@@ -186,9 +196,11 @@ struct SpeedDialView: View {
             .position(x: r, y: r + r * DialG.altDy)
 
             // 细指针（不落在圆心，从 0.54R 伸到 1.065R）
+            // 指针角度必须与刻度共用同一套角度定义（0 在 tickStart=45.5°，满量程在 314.5°）。
+            // 之前多写了 +90，导致静止时指向左下 60 附近，而不是右下的 0。
             Needle(center: CGPoint(x: r, y: r),
                    radius: r,
-                   deg: DialG.tickStart + DialG.tickSweep * fraction + 90,
+                   deg: DialG.tickStart + DialG.tickSweep * fraction,
                    color: palette.needle)
         }
         .frame(width: size, height: size)
@@ -292,44 +304,41 @@ struct MusicDialView: View {
 
     // MARK: 音乐卡（封面铺满 + 歌词 + 控制 + 进度，居中贴合圆盘）
 
-    /// 卡片略收窄、增大圆角，让矩形更像盘中的一枚"玻璃嵌片"
-    private var cardW: CGFloat { r * 1.16 }
-    private var cardH: CGFloat { r * 1.30 }
-    private var cardRadius: CGFloat { max(12, r * 0.20) }
-    /// 卡内左右留白
-    private var cardPad: CGFloat { r * 0.088 }
+    /// 圆形音乐卡：直径 r*1.56，正好嵌在盘内，不遮外圈小点(0.982r)与电量弧(1.094r)
+    private var cardD: CGFloat { r * 1.56 }
+    /// 圆内接安全宽度（约 0.707×直径），文字与按钮都收在里面
+    private var cardInner: CGFloat { cardD * 0.84 }
+    private var cardPad: CGFloat { r * 0.09 }
 
     private var musicColumn: some View {
-        cover.offset(x: r * 0.02, y: -r * 0.02)
+        cover
     }
 
     private var cover: some View {
-        ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+        ZStack {
+            Circle()
                 .fill(palette.cardBg)
 
             if let art = music.artwork {
                 Image(uiImage: art)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: cardW, height: cardH)
+                    .frame(width: cardD, height: cardD)
                     .clipped()
             } else {
-                ZStack {
-                    LinearGradient(colors: [palette.cardBg, palette.bezel.opacity(0.85)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Image(systemName: "music.note")
-                        .font(.system(size: max(20, r * 0.30), weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.85))
-                }
-                .frame(width: cardW, height: cardH)
+                Circle()
+                    .fill(LinearGradient(colors: [palette.cardBg, palette.bezel.opacity(0.9)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: "music.note")
+                    .font(.system(size: max(20, r * 0.30), weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.85))
             }
 
-            // 双层压暗：顶部轻、底部重，中间留一点让歌词透出来，保证文字可读又饱满
-            LinearGradient(stops: [.init(color: .black.opacity(0.12), location: 0),
-                                   .init(color: .black.opacity(0.22), location: 0.30),
-                                   .init(color: .black.opacity(0.55), location: 0.62),
-                                   .init(color: .black.opacity(0.90), location: 1)],
+            // 压暗渐变：上轻下重，保证圆内文字与歌词可读
+            LinearGradient(stops: [.init(color: .black.opacity(0.08), location: 0),
+                                   .init(color: .black.opacity(0.18), location: 0.38),
+                                   .init(color: .black.opacity(0.55), location: 0.68),
+                                   .init(color: .black.opacity(0.88), location: 1)],
                            startPoint: .top, endPoint: .bottom)
 
             if music.available {
@@ -343,81 +352,63 @@ struct MusicDialView: View {
                         .font(.system(size: max(11, r * 0.112), weight: .semibold))
                         .foregroundColor(.white.opacity(0.75))
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.bottom, r * 0.18)
             }
         }
-        .frame(width: cardW, height: cardH)
-        .clipShape(RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
-                .stroke(palette.rim.opacity(0.55), lineWidth: 1)
-        )
+        .frame(width: cardD, height: cardD)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(palette.rim.opacity(0.65), lineWidth: 1))
         .shadow(color: .black.opacity(0.55), radius: r * 0.10, y: r * 0.03)
     }
 
     private var infoOverlay: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // 曲目信息
-            HStack(alignment: .center, spacing: r * 0.03) {
-                VStack(alignment: .leading, spacing: r * 0.012) {
-                    Text(music.title.isEmpty ? "正在播放" : music.title)
-                        .font(.system(size: max(13, r * 0.128), weight: .heavy))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+        VStack(alignment: .center, spacing: 0) {
+            // 曲名 + 艺术家（居中，收在圆的安全宽度内）
+            VStack(spacing: r * 0.012) {
+                Text(music.title.isEmpty ? "正在播放" : music.title)
+                    .font(.system(size: max(12, r * 0.115), weight: .heavy))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
 
-                    Text(music.artist.isEmpty ? "未知艺术家" : music.artist)
-                        .font(.system(size: max(9, r * 0.096), weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.80))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                Spacer(minLength: 0)
-                if !music.source.isEmpty && music.source != "—" {
-                    Text(music.source)
-                        .font(.system(size: max(7, r * 0.075), weight: .semibold))
-                        .foregroundColor(palette.accent.opacity(0.9))
-                        .padding(.horizontal, r * 0.035)
-                        .padding(.vertical, r * 0.018)
-                        .background(Capsule().fill(Color.black.opacity(0.35)))
-                }
+                Text(music.artist.isEmpty ? "未知艺术家" : music.artist)
+                    .font(.system(size: max(8, r * 0.085), weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.80))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
 
             // 歌词区（跟随播放进度）
             if lyricsEnabled {
                 lyricBlock
-                    .padding(.top, r * 0.045)
+                    .padding(.top, r * 0.035)
             }
 
-            Spacer(minLength: r * 0.02)
+            Spacer(minLength: r * 0.015)
 
-            HStack(spacing: r * 0.125) {
-                iconButton("backward.fill", icon: r * 0.148) { music.previous() }
-                iconButton(music.playing ? "pause.fill" : "play.fill", icon: r * 0.198, big: true) { music.playPause() }
-                iconButton("forward.fill", icon: r * 0.148) { music.next() }
+            HStack(spacing: r * 0.07) {
+                iconButton("backward.fill", icon: r * 0.13) { music.previous() }
+                iconButton(music.playing ? "pause.fill" : "play.fill", icon: r * 0.17, big: true) { music.playPause() }
+                iconButton("forward.fill", icon: r * 0.13) { music.next() }
             }
-            .frame(maxWidth: .infinity, alignment: .center)
 
             progressLine
-                .padding(.top, r * 0.038)
+                .padding(.top, r * 0.028)
         }
-        .padding(.horizontal, cardPad)
-        .padding(.top, r * 0.070)
-        .padding(.bottom, r * 0.062)
-        .frame(width: cardW, height: cardH, alignment: .bottomLeading)
+        .frame(width: cardInner)
+        .padding(.vertical, cardD * 0.13)
     }
 
     /// 歌词：上一行 / 当前行(高亮) / 下一行；无歌词时显示提示
     private var lyricBlock: some View {
         let line = lyrics.line(at: music.elapsed)
-        return VStack(alignment: .leading, spacing: r * 0.022) {
+        return VStack(alignment: .center, spacing: r * 0.022) {
             if !line.prev.isEmpty {
                 Text(line.prev)
                     .font(.system(size: max(8, r * 0.082), weight: .regular))
                     .foregroundColor(.white.opacity(0.38))
                     .lineLimit(1)
+                    .multilineTextAlignment(.center)
             }
             if !line.cur.isEmpty {
                 Text(line.cur)
@@ -426,6 +417,7 @@ struct MusicDialView: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
                     .shadow(color: palette.accent.opacity(0.55), radius: 4, y: 0)
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .animation(.easeInOut(duration: 0.25), value: line.cur)
             } else if lyrics.lines.isEmpty {
@@ -439,9 +431,10 @@ struct MusicDialView: View {
                     .font(.system(size: max(8, r * 0.082), weight: .regular))
                     .foregroundColor(.white.opacity(0.38))
                     .lineLimit(1)
+                    .multilineTextAlignment(.center)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private var progressLine: some View {
@@ -450,7 +443,7 @@ struct MusicDialView: View {
                 Capsule().fill(Color.white.opacity(0.26))
                     .frame(height: max(2, r * 0.020))
                 Capsule().fill(palette.accent)
-                    .frame(width: max(0, cardW - cardPad * 2) * CGFloat(progressFraction),
+                    .frame(width: max(0, cardInner - cardPad * 2) * CGFloat(progressFraction),
                            height: max(2, r * 0.020))
             }
             HStack {
