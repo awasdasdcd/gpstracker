@@ -13,6 +13,7 @@ struct MapPageView: View {
             topBar
             if cruise.isOverSpeed { overSpeedBanner }
             Spacer(minLength: 0)
+            if let lane = cruise.laneText, !lane.isEmpty { laneHint(lane) }
             cruiseStats
             bottomBar
         }
@@ -60,7 +61,10 @@ struct MapPageView: View {
             if let limit = cruise.speedLimit {
                 Label("限速 \(limit)", systemImage: "speedometer")
             }
-            if !road.roadName.isEmpty {
+            if !cruise.currentRoad.isEmpty {
+                Label(cruise.currentRoad, systemImage: "location.north.line")
+                    .lineLimit(1)
+            } else if !road.roadName.isEmpty {
                 Label(road.roadName, systemImage: "location.north.line")
                     .lineLimit(1)
             }
@@ -119,6 +123,22 @@ struct MapPageView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    /// 高德采集到的车道建议（巡航模式多数版本不回调，有值时才出现）
+    private func laneHint(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.turn.up.forward")
+                .font(.system(size: 11, weight: .bold))
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundColor(Theme.cyan)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Color.black.opacity(0.55)))
+        .padding(.bottom, 4)
     }
 
     private var bottomBar: some View {

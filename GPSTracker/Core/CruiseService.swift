@@ -4,12 +4,22 @@ import Combine
 /// 应用配置（高德 Key 沿用原包里已内置的那个，Bundle ID 同为 luo.gpstracker 才有效）
 enum AppConfig {
     static let amapKey = "fb1398e23ca6745174ba99df1f958b33"
-    static let appVersion = "1.3.9 (歌词去重/实时速度/3D建筑)"
+    static let appVersion = "1.4.0 (高德数据采集/歌词去重/实时速度/3D建筑)"
 }
 
 struct CameraAlert: Equatable {
     var distance: Int      // 米
     var title: String
+}
+
+/// 一条采集到的高德设施记录（设置页与诊断日志里可回看）
+struct FacilityRecord: Identifiable, Equatable {
+    var id: String { String(format: "%.2f-%d-%d", time.timeIntervalSinceReferenceDate, type, distance) }
+    let time: Date
+    let title: String
+    let distance: Int
+    let speedLimit: Int
+    let type: Int
 }
 
 /// 高德智能巡航（电子狗）：只取数据做浮层，不渲染导航视图、不干扰地图。
@@ -27,6 +37,14 @@ final class CruiseService: NSObject, ObservableObject {
     @Published var congestionText: String?
     @Published var cruiseKm: Double = 0
     @Published var cruiseMinutes: Int = 0
+    /// 高德采集到的道路名（拿不到时由 RoadService 反查兜底）
+    @Published var currentRoad: String = ""
+    /// 车道建议（巡航模式通常不返回，有值时优先展示）
+    @Published var laneText: String?
+    /// 累计采集到的设施条数
+    @Published var facilityCount: Int = 0
+    /// 最近 30 条设施记录
+    @Published var records: [FacilityRecord] = []
 
     /// 实时车速（由地图页注入），用于超速判断
     var currentSpeedKmh: Double = 0
@@ -138,6 +156,7 @@ final class CruiseService: NSObject, ObservableObject {
         speedLimit = nil
         camera = nil
         congestionText = nil
+        laneText = nil
         clearTimer?.invalidate()
     }
 
@@ -212,7 +231,39 @@ extension CruiseService {
     }
 
     @objc func driveManager(_ dm: NSObject, updateNaviLocation location: NSObject) {
-        // 巡航车辆位置：地图使用系统定位，这里不重复处理
+        // 地图仍用系统定位，这里只采集高德匹配到的道路信息
+        var road = ""
+        for key in ["roadName", "road", "streetName", "street"] {
+            if let v = AMapBridge.getProperty(location, key) as? String, !v.isEmpty {
+                road = v
+                break
+            }
+        }
+        if !road.isEmpty {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.currentRoad != road else { return }
+                self.currentRoad = road
+                Diagnostics.shared.write("amap: road=\(road)")
+            }
+        }
+    }
+
+    /// 车道级提示。巡航模式多数版本不回调，拿不到就保持 nil，UI 自动隐藏。
+    @objc func driveManager(_ dm: NSObject, updateNaviLaneInfo laneInfo: NSObject) {
+        var parts: [String] = []
+        if let lanes = AMapBridge.getProperty(laneInfo, "lanes") as? [NSObject] {
+            for lane in lanes {
+                let text = (AMapBridge.getProperty(lane, "text") as? String)
+                    ?? (AMapBridge.getProperty(lane, "laneText") as? String)
+                    ?? ""
+                guard !text.isEmpty else { continue }
+                let recommended = (AMapBridge.intProperty(lane, "isRecommended") ?? 0) == 1
+                parts.append(recommended ? "【\(text)】" : text)
+            }
+        }
+        let joined = parts.joined(separator: " ")
+        guard !joined.isEmpty else { return }
+        DispatchQueue.main.async { [weak self] in self?.laneText = joined }
     }
 
     private func handleFacilities(_ list: [NSObject]) {
@@ -223,7 +274,23 @@ extension CruiseService {
         let distance = AMapBridge.intProperty(first, "distance") ?? 0
         let type = AMapBridge.intProperty(first, "type") ?? 0
         guard distance > 0 else { return }
+        let limit = AMapBridge.intProperty(first, "speedLimit")
+            ?? AMapBridge.intProperty(first, "limitSpeed") ?? 0
         camera = CameraAlert(distance: distance, title: Self.cameraName(type))
+
+        // 采集明细：保留最近 30 条，并写入诊断日志
+        facilityCount += list.count
+        for f in list {
+            let d = AMapBridge.intProperty(f, "distance") ?? 0
+            let t = AMapBridge.intProperty(f, "type") ?? 0
+            let sl = AMapBridge.intProperty(f, "speedLimit")
+                ?? AMapBridge.intProperty(f, "limitSpeed") ?? 0
+            let rec = FacilityRecord(time: Date(), title: Self.cameraName(t),
+                                     distance: d, speedLimit: sl, type: t)
+            records.insert(rec, at: 0)
+            if records.count > 30 { records.removeLast() }
+        }
+        Diagnostics.shared.write("amap: facility=\(Self.cameraName(type)) dist=\(distance) limit=\(limit) total=\(facilityCount)")
         scheduleClear()
     }
 

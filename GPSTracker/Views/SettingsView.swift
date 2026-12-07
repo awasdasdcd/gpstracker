@@ -148,6 +148,49 @@ struct SettingsView: View {
                     }
                 }
 
+                section("高德数据采集") {
+                    HStack {
+                        label("antenna.radiowaves.left.and.right", "已采集设施")
+                        Spacer()
+                        Text("\(cruise.facilityCount) 条")
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(Theme.cyan)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("location.north.line", "当前道路")
+                        Spacer()
+                        Text(cruise.currentRoad.isEmpty ? "等待 SDK 匹配" : cruise.currentRoad)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Theme.textDim)
+                            .lineLimit(1)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("square.on.circle", "车道建议")
+                        Spacer()
+                        Text(cruise.laneText ?? "巡航模式不提供")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Theme.textDim)
+                            .lineLimit(1)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    HStack {
+                        label("text.bubble", "最近设施")
+                        Spacer()
+                        Text(cruise.records.first.map { "\($0.title) \($0.distance)m" } ?? "暂无")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Theme.textDim)
+                            .lineLimit(1)
+                    }
+                }
+
                 section("后台音乐") {
                     HStack {
                         label("dot.radiowaves.left.and.right", "读取播放信息")

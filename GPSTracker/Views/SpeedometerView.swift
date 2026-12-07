@@ -26,7 +26,7 @@ struct SpeedometerView: View {
                               palette: settings.skin.palette,
                               skin: settings.skin,
                               style: settings.dialStyle,
-                              roadName: road.roadName)
+                              roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad)
                     .position(x: geo.size.width * 0.209, y: geo.size.height * 0.423)
 
                 MusicDialView(size: faceR * 2,
