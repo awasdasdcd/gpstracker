@@ -295,9 +295,18 @@ struct SettingsView: View {
         } label: {
             VStack(spacing: 6) {
                 ZStack {
-                    Circle()
-                        .fill(skin.faceColor)
-                        .frame(width: 54, height: 54)
+                    // AI 盘面皮肤显示真实纹理缩略图，纯色皮肤显示底色
+                    if let img = skin.faceImage {
+                        Image(img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 54, height: 54)
+                            .clipShape(Circle())
+                    } else {
+                        Circle()
+                            .fill(skin.faceColor)
+                            .frame(width: 54, height: 54)
+                    }
                     Circle()
                         .stroke(p.bezel, lineWidth: 4)
                         .frame(width: 54, height: 54)
