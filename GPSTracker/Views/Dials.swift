@@ -198,6 +198,12 @@ struct SpeedDialView: View {
             case .polar:
                 PolarDial(speed: speed, maxScale: maxScale, unit: unit,
                           roadName: roadName, size: size, palette: palette, skin: skin)
+            case .seg:
+                SegDial(speed: speed, maxScale: maxScale, unit: unit,
+                        roadName: roadName, size: size, palette: palette, skin: skin)
+            case .dual:
+                DualDial(speed: speed, maxScale: maxScale, unit: unit,
+                         roadName: roadName, size: size, palette: palette, skin: skin)
             }
         }
         .frame(width: size, height: size)
@@ -314,6 +320,7 @@ struct MusicDialView: View {
     var palette: SkinPalette
     var skin: DialSkin = .classic
     var lyricsEnabled: Bool = true
+    var face: MusicFace = .cover
 
     @ObservedObject private var music = NowPlayingService.shared
     @ObservedObject private var lyrics = LyricsService.shared
@@ -406,12 +413,8 @@ struct MusicDialView: View {
                     .frame(width: cardD, height: cardD)
                     .clipped()
             } else {
-                Circle()
-                    .fill(LinearGradient(colors: [palette.cardBg, palette.bezel.opacity(0.9)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "music.note")
-                    .font(.system(size: max(20, r * 0.30), weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.85))
+                // 无真实封面时，按音乐盘风格渲染装饰（移植自换肤预览台第③层）
+                coverDecoration
             }
 
             // 压暗渐变：上轻下重，保证圆内文字与歌词可读
@@ -438,6 +441,64 @@ struct MusicDialView: View {
         .clipShape(Circle())
         .overlay(Circle().stroke(palette.rim.opacity(0.65), lineWidth: 1))
         .shadow(color: .black.opacity(0.55), radius: r * 0.10, y: r * 0.03)
+    }
+
+    /// 无封面时的装饰：原生音符 / 黑胶唱片纹 / 全息声波柱
+    @ViewBuilder
+    private var coverDecoration: some View {
+        switch face {
+        case .cover:
+            Circle()
+                .fill(LinearGradient(colors: [palette.cardBg, palette.bezel.opacity(0.9)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            Image(systemName: "music.note")
+                .font(.system(size: max(20, r * 0.30), weight: .medium))
+                .foregroundColor(Color.white.opacity(0.85))
+        case .vinyl:
+            // 黑胶：底色 + 同心纹 + 中心标签 + 高光
+            ZStack {
+                Circle()
+                    .fill(LinearGradient(colors: [palette.cardBg, Color.black.opacity(0.95)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                ForEach(0..<9, id: \.self) { i in
+                    Circle()
+                        .stroke(Color.white.opacity(0.06), lineWidth: max(0.6, r * 0.008))
+                        .frame(width: cardD * (0.28 + 0.075 * CGFloat(i)),
+                               height: cardD * (0.28 + 0.075 * CGFloat(i)))
+                }
+                Circle()
+                    .fill(palette.accent.opacity(0.5))
+                    .frame(width: cardD * 0.22, height: cardD * 0.22)
+                Circle()
+                    .fill(Color.black.opacity(0.9))
+                    .frame(width: cardD * 0.045, height: cardD * 0.045)
+                // 唱片高光
+                Rectangle()
+                    .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.07), .clear],
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(width: cardD, height: cardD * 0.5)
+                    .rotationEffect(.degrees(-35))
+            }
+        case .wave:
+            // 全息声波：底部升起的柱阵 + 网格底纹
+            ZStack {
+                Circle()
+                    .fill(LinearGradient(colors: [palette.cardBg, Color.black.opacity(0.9)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                HStack(alignment: .center, spacing: max(2, r * 0.022)) {
+                    ForEach(0..<18, id: \.self) { i in
+                        let h = r * (0.24 + 0.42 * abs(sin(Double(i) * 0.9)))
+                        RoundedRectangle(cornerRadius: max(1, r * 0.008))
+                            .fill(LinearGradient(colors: [palette.accent, palette.accent.opacity(0.25)],
+                                                 startPoint: .top, endPoint: .bottom))
+                            .frame(width: max(2, r * 0.022), height: h)
+                    }
+                }
+                .frame(width: cardD * 0.82)
+                .offset(y: -r * 0.08)
+                .opacity(0.85)
+            }
+        }
     }
 
     private var infoOverlay: some View {

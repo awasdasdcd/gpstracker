@@ -10,6 +10,7 @@ struct SpeedometerView: View {
 
     @ObservedObject private var battery = BatteryMonitor.shared
     @ObservedObject private var road = RoadService.shared
+    @ObservedObject private var wallpaper = WallpaperManager.shared
 
     var body: some View {
         GeometryReader { geo in
@@ -17,6 +18,11 @@ struct SpeedometerView: View {
             let faceR = geo.size.width * 0.134
 
             ZStack {
+                // 氛围遮罩层：地图之上、双盘之下，中间开窗露地图（含自定义壁纸）
+                AtmosphereLayer(skin: settings.atmosphere, size: geo.size,
+                                wallpaper: wallpaper.image)
+                    .frame(width: geo.size.width, height: geo.size.height)
+
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
                               maxScale: settings.unit == .kmh ? 180 : 120,
                               unit: settings.unit.short,
@@ -34,7 +40,8 @@ struct SpeedometerView: View {
                               charging: battery.charging,
                               palette: settings.skin.palette,
                               skin: settings.skin,
-                              lyricsEnabled: true)
+                              lyricsEnabled: true,
+                              face: settings.musicFace)
                     .position(x: geo.size.width * 0.792, y: geo.size.height * 0.421)
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）

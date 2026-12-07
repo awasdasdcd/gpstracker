@@ -20,6 +20,29 @@ enum SpeedUnit: String, CaseIterable, Identifiable {
     var distanceUnit: String { self == .kmh ? "km" : "mi" }
 }
 
+/// 音乐盘封面风格（移植自换肤预览台第③层）
+enum MusicFace: String, CaseIterable, Identifiable, Equatable {
+    case cover   // 原生封面 / 音符
+    case vinyl   // 黑胶唱片纹
+    case wave    // 全息声波柱
+
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .cover: return "原生封面"
+        case .vinyl: return "黑胶唱片"
+        case .wave:  return "全息声波"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .cover: return "photo"
+        case .vinyl: return "record.circle"
+        case .wave:  return "waveform"
+        }
+    }
+}
+
 /// 全局设置：单位 / 屏幕常亮
 final class AppSettings: ObservableObject {
 
@@ -59,6 +82,20 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 氛围遮罩皮肤（持久化）：铺在地图之上、双盘之下的盘外暗区氛围
+    @Published var atmosphere: AtmosphereSkin {
+        didSet {
+            UserDefaults.standard.set(atmosphere.rawValue, forKey: "gpstracker.atmosphere")
+        }
+    }
+
+    /// 音乐盘封面风格（持久化）
+    @Published var musicFace: MusicFace {
+        didSet {
+            UserDefaults.standard.set(musicFace.rawValue, forKey: "gpstracker.musicFace")
+        }
+    }
+
     /// 3D 建筑（高楼）：iOS 16+ 用 realistic 渲染，老系统自动降级
     @Published var show3DBuildings: Bool {
         didSet {
@@ -93,6 +130,10 @@ final class AppSettings: ObservableObject {
         }
         let styleRaw = UserDefaults.standard.string(forKey: "gpstracker.dialStyle") ?? DialStyle.classic.rawValue
         dialStyle = DialStyle(rawValue: styleRaw) ?? .classic
+        let atmoRaw = UserDefaults.standard.string(forKey: "gpstracker.atmosphere") ?? AtmosphereSkin.none.rawValue
+        atmosphere = AtmosphereSkin(rawValue: atmoRaw) ?? .none
+        let faceRaw = UserDefaults.standard.string(forKey: "gpstracker.musicFace") ?? MusicFace.cover.rawValue
+        musicFace = MusicFace(rawValue: faceRaw) ?? .cover
         if let b = UserDefaults.standard.object(forKey: "gpstracker.buildings3d") as? Bool {
             show3DBuildings = b
         } else {
@@ -107,6 +148,41 @@ final class AppSettings: ObservableObject {
             showScale = s
         } else {
             showScale = false
+        }
+    }
+
+    /// 成套预设（移植自换肤预览台 PRESETS）：一键套用四层配色与形态
+    enum Preset: String, CaseIterable, Identifiable {
+        case cyber, classic, blossom, holo
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .cyber:   return "青蓝科技"
+            case .classic: return "暖金经典"
+            case .blossom: return "粉紫萌系"
+            case .holo:    return "紫蓝全息"
+            }
+        }
+        var swatch: Color {
+            switch self {
+            case .cyber:   return Color(red: 0.22, green: 0.88, blue: 0.84)
+            case .classic: return Color(red: 0.78, green: 0.64, blue: 0.35)
+            case .blossom: return Color(red: 1.0, green: 0.45, blue: 0.75)
+            case .holo:    return Color(red: 0.65, green: 0.55, blue: 0.98)
+            }
+        }
+    }
+
+    func applyPreset(_ p: Preset) {
+        switch p {
+        case .cyber:
+            skin = .cyber; dialStyle = .arc; atmosphere = .cyber; musicFace = .wave
+        case .classic:
+            skin = .amber; dialStyle = .classic; atmosphere = .amber; musicFace = .cover
+        case .blossom:
+            skin = .anime; dialStyle = .dual; atmosphere = .sakura; musicFace = .vinyl
+        case .holo:
+            skin = .neonGrid; dialStyle = .hud; atmosphere = .midnight; musicFace = .wave
         }
     }
 

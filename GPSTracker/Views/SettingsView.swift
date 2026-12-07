@@ -9,7 +9,10 @@ struct SettingsView: View {
     @EnvironmentObject var cruise: CruiseService
     @ObservedObject private var music = NowPlayingService.shared
     @ObservedObject private var road = RoadService.shared
+    @ObservedObject private var wallpaper = WallpaperManager.shared
     @State private var logText: String = ""
+    @State private var showWallpaperPicker = false
+    @State private var pickedWallpaper: UIImage? = nil
 
     var body: some View {
         ScrollView {
@@ -71,6 +74,94 @@ struct SettingsView: View {
                             .padding(.vertical, 2)
                         }
                         .frame(height: 68)
+                    }
+                }
+
+                // 成套预设：一键套用皮肤 + 形态 + 氛围 + 音乐风格
+                section("成套换肤") {
+                    HStack(spacing: 10) {
+                        ForEach(AppSettings.Preset.allCases) { preset in
+                            Button { settings.applyPreset(preset) } label: {
+                                VStack(spacing: 6) {
+                                    Circle()
+                                        .fill(preset.swatch)
+                                        .frame(width: 26, height: 26)
+                                        .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                                    Text(preset.name)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundColor(Theme.text)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                // 氛围遮罩：盘外暗区氛围（中间开窗露地图）
+                section("氛围遮罩") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(AtmosphereSkin.allCases) { atmo in
+                                atmoCard(atmo)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .frame(height: 62)
+
+                    Divider().background(Theme.stroke)
+
+                    // 自定义壁纸上传（只作用于背景遮罩）
+                    HStack {
+                        label("photo", "自定义壁纸")
+                        Spacer()
+                        if wallpaper.hasImage {
+                            Image(uiImage: wallpaper.image!)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 34, height: 34)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            Button {
+                                wallpaper.clear()
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(Theme.textDim)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Button {
+                            showWallpaperPicker = true
+                        } label: {
+                            Text(wallpaper.hasImage ? "更换" : "上传")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Theme.cyan)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Theme.cyan.opacity(0.14)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Text("壁纸仅铺在盘外暗区，中间地图开窗与表盘读数不受影响。")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.textFaint)
+                }
+                .sheet(isPresented: $showWallpaperPicker) {
+                    WallpaperPicker(pickedImage: $pickedWallpaper)
+                }
+                .onChange(of: pickedWallpaper) { newImg in
+                    if let img = newImg { wallpaper.save(img) }
+                }
+
+                // 音乐盘风格：原生封面 / 黑胶唱片 / 全息声波
+                section("音乐盘风格") {
+                    HStack(spacing: 10) {
+                        ForEach(MusicFace.allCases) { face in
+                            musicFaceCard(face)
+                        }
                     }
                 }
 
@@ -357,6 +448,87 @@ struct SettingsView: View {
         return "等待定位"
     }
 
+    /// 氛围皮肤预览卡
+    private func atmoCard(_ atmo: AtmosphereSkin) -> some View {
+        let p = atmo.palette
+        let selected = settings.atmosphere == atmo
+        return Button { settings.atmosphere = atmo } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(LinearGradient(colors: p.wash.isEmpty ? [Color(white: 0.15)] : p.wash,
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 40, height: 34)
+                    if atmo != .none {
+                        Circle()
+                            .stroke(p.glow.opacity(p.glowOpacity > 0 ? 1 : 0.5),
+                                    lineWidth: 2)
+                            .frame(width: 16, height: 16)
+                    } else {
+                        Image(systemName: "circle.slash")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                }
+                Text(atmo.name)
+                    .font(.system(size: 9, weight: selected ? .bold : .medium))
+                    .foregroundColor(selected ? Theme.cyan : Theme.textDim)
+                    .lineLimit(1)
+            }
+            .frame(width: 54)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 10).fill(selected ? Theme.cyan.opacity(0.14) : Color.white.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(selected ? Theme.cyan.opacity(0.7) : Theme.stroke, lineWidth: selected ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 音乐盘风格卡
+    private func musicFaceCard(_ face: MusicFace) -> some View {
+        let selected = settings.musicFace == face
+        let accent = settings.skin.palette.accent
+        return Button { settings.musicFace = face } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(Color.white.opacity(0.06))
+                        .frame(width: 36, height: 36)
+                    switch face {
+                    case .cover:
+                        Image(systemName: "photo").font(.system(size: 15)).foregroundColor(accent)
+                    case .vinyl:
+                        ZStack {
+                            Circle().stroke(accent.opacity(0.7), lineWidth: 1.5).frame(width: 24, height: 24)
+                            Circle().stroke(accent.opacity(0.4), lineWidth: 1).frame(width: 17, height: 17)
+                            Circle().fill(accent).frame(width: 5, height: 5)
+                        }
+                    case .wave:
+                        HStack(spacing: 1.5) {
+                            ForEach(0..<5, id: \.self) { i in
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(accent)
+                                    .frame(width: 2, height: i % 2 == 0 ? 16 : 9)
+                            }
+                        }
+                    }
+                }
+                Text(face.name)
+                    .font(.system(size: 10, weight: selected ? .bold : .medium))
+                    .foregroundColor(selected ? Theme.cyan : Theme.textDim)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 12).fill(selected ? Theme.cyan.opacity(0.14) : Color.white.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Theme.cyan.opacity(0.7) : Theme.stroke, lineWidth: selected ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     /// 皮肤预览卡
     private func skinCard(_ skin: DialSkin) -> some View {
         let p = skin.palette
@@ -517,6 +689,25 @@ struct SettingsView: View {
                     .frame(width: 14, height: 14)
             }
             .frame(width: 24, height: 24)
+        case .seg:
+            Text("8")
+                .font(.system(size: 17, weight: .bold, design: .monospaced))
+                .foregroundColor(color)
+        case .dual:
+            ZStack {
+                Circle()
+                    .trim(from: 0.125, to: 0.875)
+                    .stroke(color.opacity(0.22), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .frame(width: 22, height: 22).rotationEffect(.degrees(90))
+                Circle()
+                    .trim(from: 0.125, to: 0.6)
+                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .frame(width: 22, height: 22).rotationEffect(.degrees(90))
+                Circle()
+                    .trim(from: 0.125, to: 0.72)
+                    .stroke(color.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .frame(width: 14, height: 14).rotationEffect(.degrees(90))
+            }
         }
     }
 

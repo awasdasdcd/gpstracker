@@ -9,6 +9,8 @@ enum DialStyle: String, CaseIterable, Identifiable, Equatable {
     case arc       // 弧带仪表
     case wave      // 环形声波
     case polar     // 极坐标点阵
+    case seg       // 数码管（分段点亮）
+    case dual      // 运动双弧（外弧进度 + 内弧指针尾迹）
 
     var id: String { rawValue }
 
@@ -21,6 +23,8 @@ enum DialStyle: String, CaseIterable, Identifiable, Equatable {
         case .arc:     return "弧带"
         case .wave:    return "声波"
         case .polar:   return "点阵"
+        case .seg:     return "数码管"
+        case .dual:    return "双弧"
         }
     }
 
@@ -33,6 +37,8 @@ enum DialStyle: String, CaseIterable, Identifiable, Equatable {
         case .arc:     return "circle.lefthalf.filled"
         case .wave:    return "waveform.path"
         case .polar:   return "circle.grid.3x3.fill"
+        case .seg:     return "number"
+        case .dual:    return "circle.circle"
         }
     }
 
@@ -45,6 +51,8 @@ enum DialStyle: String, CaseIterable, Identifiable, Equatable {
         case .arc:     return "270° 弧带 + 弧头光点"
         case .wave:    return "环形声波随速度起伏"
         case .polar:   return "极坐标点阵扫描"
+        case .seg:     return "分段数码管逐格点亮"
+        case .dual:    return "双弧进度 + 内弧指针尾迹"
         }
     }
 }
@@ -542,6 +550,188 @@ struct PolarDial: View {
                     .minimumScaleFactor(0.6)
                     .frame(maxWidth: r * 0.58)
                     .padding(.top, r * 0.006)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - 数码管盘（移植自换肤预览台 seg 样式）
+
+/// 七段数码管风格：中央大数字用分段字形呈现，外圈分段弧逐格点亮。
+struct SegDial: View {
+    var speed: Double
+    var maxScale: Double
+    var unit: String
+    var roadName: String
+    var size: CGFloat
+    var palette: SkinPalette
+    var skin: DialSkin
+
+    private var r: CGFloat { size / 2 }
+    private var fraction: Double { max(0, min(1, speed / max(1, maxScale))) }
+    private let segments = 24
+
+    /// 七段数码管的一位数字绘制
+    private func sevenSeg(_ digit: Int, w: CGFloat, h: CGFloat, on: Color, off: Color) -> some View {
+        let onSet: [Int] = {
+            switch digit {
+            case 0: return [0,1,2,3,4,5]
+            case 1: return [1,2]
+            case 2: return [0,1,6,4,3]
+            case 3: return [0,1,6,2,3]
+            case 4: return [5,6,1,2]
+            case 5: return [0,5,6,2,3]
+            case 6: return [0,5,6,4,2,3]
+            case 7: return [0,1,2]
+            case 8: return [0,1,2,3,4,5,6]
+            default: return [0,1,5,6,2,3]
+            }
+        }()
+        // 段序：0上 1右上 2右下 3下 4左下 5左上 6中
+        let t = max(1.4, w * 0.13)
+        return ZStack {
+            // 横段
+            segRect(0, w, h, t, onSet.contains(0), on, off)
+            segRect(3, w, h, t, onSet.contains(3), on, off)
+            segRect(6, w, h, t, onSet.contains(6), on, off)
+            // 竖段
+            vSegRect(1, w, h, t, onSet.contains(1), on, off)
+            vSegRect(2, w, h, t, onSet.contains(2), on, off)
+            vSegRect(4, w, h, t, onSet.contains(4), on, off)
+            vSegRect(5, w, h, t, onSet.contains(5), on, off)
+        }
+        .frame(width: w, height: h)
+    }
+
+    private func segRect(_ which: Int, _ w: CGFloat, _ h: CGFloat, _ t: CGFloat,
+                         _ lit: Bool, _ on: Color, _ off: Color) -> some View {
+        let y: CGFloat = which == 0 ? -h/2 + t/2 : (which == 3 ? h/2 - t/2 : 0)
+        return RoundedRectangle(cornerRadius: t/2)
+            .fill(lit ? on : off.opacity(0.10))
+            .frame(width: w - t * 1.6, height: t)
+            .offset(y: y)
+            .shadow(color: lit ? on.opacity(0.55) : .clear, radius: lit ? t * 0.8 : 0)
+    }
+
+    private func vSegRect(_ which: Int, _ w: CGFloat, _ h: CGFloat, _ t: CGFloat,
+                          _ lit: Bool, _ on: Color, _ off: Color) -> some View {
+        let x: CGFloat = (which == 1 || which == 2) ? w/2 - t/2 : -w/2 + t/2
+        let y: CGFloat = (which == 1 || which == 5) ? -h/4 : h/4
+        return RoundedRectangle(cornerRadius: t/2)
+            .fill(lit ? on : off.opacity(0.10))
+            .frame(width: t, height: h/2 - t * 1.4)
+            .offset(x: x, y: y)
+            .shadow(color: lit ? on.opacity(0.55) : .clear, radius: lit ? t * 0.8 : 0)
+    }
+
+    var body: some View {
+        ZStack {
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+
+            // 外圈分段弧：逐格点亮
+            ForEach(0..<segments, id: \.self) { i in
+                let pos = Double(i) / Double(segments - 1)
+                let lit = pos <= fraction
+                RingArc(startDeg: DialG.tickStart + DialG.tickSweep * pos,
+                        endDeg: DialG.tickStart + DialG.tickSweep * pos + DialG.tickSweep / Double(segments) * 0.68,
+                        radius: r * 0.95)
+                    .stroke(lit ? palette.accent : palette.tick.opacity(0.16),
+                            style: StrokeStyle(lineWidth: max(2, r * 0.045), lineCap: .butt))
+                    .shadow(color: lit ? palette.accent.opacity(0.5) : .clear, radius: r * 0.02)
+            }
+
+            // 中央数码管读数（最多三位）
+            let digits = String(format: "%03.0f", min(999, speed)).map { Int(String($0)) ?? 0 }
+            let dw = r * 0.20
+            let dh = r * 0.44
+            HStack(spacing: r * 0.045) {
+                ForEach(Array(digits.enumerated()), id: \.offset) { _, d in
+                    sevenSeg(d, dw, dh, on: palette.accent, off: palette.tick)
+                }
+            }
+            .offset(y: -r * 0.06)
+
+            VStack(spacing: r * 0.014) {
+                Text(unit)
+                    .font(.system(size: max(8, r * 0.10), weight: .semibold))
+                    .foregroundColor(palette.unit)
+                Text(roadName.isEmpty ? "定位中…" : roadName)
+                    .font(.system(size: max(7, r * 0.080), weight: .medium))
+                    .foregroundColor(roadName.isEmpty ? palette.unit.opacity(0.45) : palette.unit.opacity(0.92))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: r * 0.62)
+            }
+            .offset(y: r * 0.36)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - 运动双弧盘（移植自换肤预览台 dual 样式）
+
+/// 外弧进度 + 内弧指针尾迹 + 中央数字，运动感更强。
+struct DualDial: View {
+    var speed: Double
+    var maxScale: Double
+    var unit: String
+    var roadName: String
+    var size: CGFloat
+    var palette: SkinPalette
+    var skin: DialSkin
+
+    private var r: CGFloat { size / 2 }
+    private var fraction: Double { max(0, min(1, speed / max(1, maxScale))) }
+
+    var body: some View {
+        ZStack {
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+
+            // 外弧轨道 + 进度
+            RingArc(startDeg: DialG.tickStart, endDeg: DialG.tickStart + DialG.tickSweep,
+                    radius: r * 0.99)
+                .stroke(palette.tick.opacity(0.14),
+                        style: StrokeStyle(lineWidth: max(2, r * 0.038), lineCap: .round))
+            if fraction > 0.001 {
+                RingArc(startDeg: DialG.tickStart,
+                        endDeg: DialG.tickStart + DialG.tickSweep * fraction,
+                        radius: r * 0.99)
+                    .stroke(palette.accent,
+                            style: StrokeStyle(lineWidth: max(2, r * 0.042), lineCap: .round))
+                    .shadow(color: palette.accent.opacity(0.6), radius: r * 0.05)
+            }
+
+            // 内弧尾迹（对比色，随速度生长）
+            RingArc(startDeg: DialG.tickStart, endDeg: DialG.tickStart + DialG.tickSweep,
+                    radius: r * 0.86)
+                .stroke(palette.needle.opacity(0.14),
+                        style: StrokeStyle(lineWidth: max(1.5, r * 0.018), lineCap: .round))
+            if fraction > 0.001 {
+                RingArc(startDeg: DialG.tickStart,
+                        endDeg: DialG.tickStart + DialG.tickSweep * fraction,
+                        radius: r * 0.86)
+                    .stroke(palette.needle,
+                            style: StrokeStyle(lineWidth: max(1.5, r * 0.020), lineCap: .round))
+            }
+
+            VStack(spacing: r * 0.012) {
+                Text(String(format: "%.0f", speed))
+                    .font(.system(size: max(18, r * 0.50), weight: .heavy))
+                    .monospacedDigit()
+                    .foregroundColor(palette.bigNum)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text(unit)
+                    .font(.system(size: max(7, r * 0.088), weight: .semibold))
+                    .foregroundColor(palette.unit)
+                Text(roadName.isEmpty ? "定位中…" : roadName)
+                    .font(.system(size: max(7, r * 0.076), weight: .medium))
+                    .foregroundColor(roadName.isEmpty ? palette.unit.opacity(0.45) : palette.accent.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: r * 0.60)
+                    .padding(.top, r * 0.010)
             }
         }
         .frame(width: size, height: size)
