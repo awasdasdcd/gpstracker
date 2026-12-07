@@ -5,11 +5,6 @@ on:
   push:
     branches: [ main, master ]
 
-# 同一分支连续推送时，自动取消排队中的旧构建，避免多个 run 互挤队列
-concurrency:
-  group: build-ipa-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: macos-14
