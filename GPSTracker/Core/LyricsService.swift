@@ -86,7 +86,7 @@ final class LyricsService: ObservableObject {
             }
             let parsed = self.parseLRC(text)
             guard !parsed.isEmpty else {
-                DispatchQueue.main.async { self?.lastKey = "" }
+                DispatchQueue.main.async { self.lastKey = "" }
                 return
             }
             self.cache[key] = parsed
