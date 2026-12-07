@@ -110,8 +110,8 @@ struct MapRepresentable: UIViewRepresentable {
         private var cameraDistance: CLLocationDistance = 240
         private var lastHeading: CLLocationDirection = 0
         private var lastCoordinate: CLLocationCoordinate2D?
-        /// 用户手动操作后，暂停自动跟随到这个时间点，避免被立刻拽回去
-        private var pauseUntil: Date?
+        /// 程序自己改镜头的时间窗：这段时间内的 regionDidChange 不当作"用户手势"处理
+        private var programmaticUntil = Date.distantPast
 
         func attach(_ map: MKMapView) {
             self.map = map
@@ -129,6 +129,17 @@ struct MapRepresentable: UIViewRepresentable {
             return c
         }
 
+        /// 所有镜头变更统一走这里。
+        /// 只有带动画的变更才开"程序触发"时间窗（避免动画结束的回调被当成用户手势）；
+        /// 高德跟随用的 animated:false 不开窗，否则会把用户捏合缩放误判成程序行为。
+        private func applyCamera(_ map: MKMapView,
+                                 at c: CLLocationCoordinate2D,
+                                 animated: Bool) {
+            if animated { programmaticUntil = Date().addingTimeInterval(1.0) }
+            map.setCamera(camera(at: c, heading: lastHeading), animated: animated)
+            MapController.shared.syncDistance(cameraDistance)
+        }
+
         private func firstFix(_ map: MKMapView, _ c: CLLocationCoordinate2D) {
             if !didZoomOnce { Diagnostics.shared.write("map: 首个定位，进车道级视角") }
             didZoomOnce = true
@@ -140,21 +151,22 @@ struct MapRepresentable: UIViewRepresentable {
                 heading = loc.course
             }
             lastHeading = heading
-            map.setCamera(camera(at: c, heading: heading), animated: true)
+            applyCamera(map, at: c, animated: true)
         }
 
         func recenter(_ map: MKMapView) {
             guard let c = validCoordinate(map.userLocation.location) else { return }
-            pauseUntil = nil
-            firstFix(map, c)
+            cameraDistance = MapRepresentable.defaultDistance
+            lastCoordinate = c
+            applyCamera(map, at: c, animated: true)
         }
 
         func zoom(_ map: MKMapView, factor: Double) {
             cameraDistance = min(max(cameraDistance * factor, 60), 20000)
             guard let loc = map.userLocation.location, let c = validCoordinate(loc) else { return }
-            pauseUntil = nil
             lastCoordinate = c
-            map.setCamera(camera(at: c, heading: lastHeading), animated: true)
+            // 直接到位：避免动画期间被下一次定位打断，看起来像"指针飘"
+            applyCamera(map, at: c, animated: false)
         }
 
         func setSpeed(_ kmh: Double, on map: MKMapView) {
@@ -164,16 +176,14 @@ struct MapRepresentable: UIViewRepresentable {
         /// 由设备罗盘真北驱动镜头朝向（车头朝上）。静止转手机也会跟随。
         func setHeading(_ heading: Double, on map: MKMapView) {
             guard heading >= 0, heading < 360 else { return }
-            let target = heading
-            // 走最短角平滑，单次不超过 12°
-            let next = Coordinator.approach(from: lastHeading, to: target,
+            let next = Coordinator.approach(from: lastHeading, to: heading,
                                              maxStep: MapRepresentable.maxHeadingStep)
             guard abs(next - lastHeading) > 0.3 else { return }
             lastHeading = next
+            // 手指正在操作地图时先不抢
+            guard !isUserInteracting(map) else { return }
             guard let c = lastCoordinate ?? validCoordinate(map.userLocation.location) else { return }
-            // 罗盘转向只在"用户手势暂停期内"让位，其余情况总是跟随
-            if let until = pauseUntil, Date() < until { return }
-            map.setCamera(camera(at: c, heading: lastHeading), animated: true)
+            applyCamera(map, at: c, animated: false)
         }
 
         // MARK: 镜头
@@ -219,19 +229,6 @@ struct MapRepresentable: UIViewRepresentable {
             return result
         }
 
-        private func shouldFollow(_ map: MKMapView, _ loc: CLLocation) -> Bool {
-            if let until = pauseUntil {
-                if Date() < until { return false }
-                pauseUntil = nil
-            }
-            // 跑起来就跟随；静止时只在车离开画面中心不远时接管，避免硬拽
-            if speed > 5 { return true }
-            let d = CLLocation(latitude: map.camera.centerCoordinate.latitude,
-                               longitude: map.camera.centerCoordinate.longitude)
-                .distance(from: loc)
-            return d > 400
-        }
-
         // MARK: 车标
         // 车标不再作为地图 annotation：annotation 会随 pitch 投影漂到画面别处。
         // 改为在 SwiftUI 层把箭头固定在屏幕中心（见 MapSurface），地图绕它转与移动。
@@ -260,25 +257,26 @@ struct MapRepresentable: UIViewRepresentable {
                 firstFix(mapView, c)
                 return
             }
-            if shouldFollow(mapView, loc) {
-                // 朝向由设备罗盘（setHeading）驱动；这里只负责把镜头中心跟到当前位置
-                mapView.setCamera(camera(at: c, heading: lastHeading), animated: true)
-            }
+            // 手指正在捏合/拖动时先让位，松手后 regionDidChange 会立即拉回车上
+            if isUserInteracting(mapView) { return }
+            // 常态跟随不做动画：定位每秒 1~5 次，动画会叠加成"慢半拍"的漂移感
+            applyCamera(mapView, at: c, animated: false)
         }
 
-        /// 手指一按就暂停自动跟随（否则镜头会被立刻抢回去）
-        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
-            if isUserInteracting(mapView) {
-                pauseUntil = Date().addingTimeInterval(8)
-            }
-        }
-
-        /// 手势结束：记住用户自己缩放到多远，恢复跟随时沿用
+        /// 手势结束：吸收用户缩放到的新距离，然后**立刻**把镜头拉回车上。
+        /// 之前这里会暂停跟随 8 秒，期间车在动、镜头不动，看起来就是"车标飘了/不跟 GPS"。
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            if let until = pauseUntil, Date() < until {
-                let d = mapView.camera.centerCoordinateDistance
-                if d > 30 { cameraDistance = min(max(d, 60), 20000) }
-            }
+            let d = mapView.camera.centerCoordinateDistance
+            MapController.shared.syncDistance(d)
+
+            // 程序自己触发的镜头变化（applyCamera）不算用户手势
+            if Date() < programmaticUntil { return }
+
+            if d > 40 { cameraDistance = min(max(d, 60), 20000) }
+            guard let loc = mapView.userLocation.location,
+                  let c = validCoordinate(loc) else { return }
+            lastCoordinate = c
+            applyCamera(mapView, at: c, animated: true)
         }
 
         /// 判断当前变化是不是手指引起的（MapKit 没有直接回调）

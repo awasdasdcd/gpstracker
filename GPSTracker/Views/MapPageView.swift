@@ -6,6 +6,7 @@ struct MapPageView: View {
     @EnvironmentObject var loc: LocationService
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var cruise: CruiseService
+    @ObservedObject private var road = RoadService.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,6 +19,11 @@ struct MapPageView: View {
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 50)
+        .overlay(alignment: .bottomTrailing) {
+            MapZoomControls(compact: true)
+                .padding(.trailing, 6)
+                .padding(.bottom, 104)
+        }
         .onAppear {
             cruise.configureIfNeeded()
             if !cruise.active { cruise.start() }
@@ -53,6 +59,10 @@ struct MapPageView: View {
             Label("\(cruise.cruiseMinutes) 分钟", systemImage: "clock")
             if let limit = cruise.speedLimit {
                 Label("限速 \(limit)", systemImage: "speedometer")
+            }
+            if !road.roadName.isEmpty {
+                Label(road.roadName, systemImage: "location.north.line")
+                    .lineLimit(1)
             }
             Spacer(minLength: 0)
         }

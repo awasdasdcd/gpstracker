@@ -135,6 +135,9 @@ struct SpeedDialView: View {
     var size: CGFloat            // 盘面直径
     var palette: SkinPalette
     var skin: DialSkin = .classic
+    var style: DialStyle = .classic
+    /// 当前道路名，供"仪表内车道级"显示
+    var roadName: String = ""
 
     private var r: CGFloat { size / 2 }
 
@@ -148,6 +151,25 @@ struct SpeedDialView: View {
     }
 
     var body: some View {
+        Group {
+            switch style {
+            case .classic:
+                classicDial
+            case .radar:
+                RadarDial(speed: speed, maxScale: maxScale, unit: unit,
+                          roadName: roadName, size: size, palette: palette, skin: skin)
+            case .hud:
+                HUDDial(speed: speed, maxScale: maxScale, unit: unit,
+                        roadName: roadName, size: size, palette: palette, skin: skin)
+            case .ring:
+                RingDial(speed: speed, maxScale: maxScale, unit: unit,
+                         roadName: roadName, size: size, palette: palette, skin: skin)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+
+    private var classicDial: some View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor)
 
@@ -184,7 +206,11 @@ struct SpeedDialView: View {
             Text(unit)
                 .font(.system(size: max(7, r * DialG.unitSize)))
                 .foregroundColor(palette.unit)
-                .position(x: r, y: r + r * DialG.unitDy)
+                .position(x: r, y: r + r * 0.285)
+
+            // 仪表内车道级：车道参考 + 道路名
+            laneGuide
+                .position(x: r, y: r + r * 0.445)
 
             HStack(spacing: r * 0.02) {
                 Image(systemName: "triangle.fill")
@@ -192,8 +218,8 @@ struct SpeedDialView: View {
                 Text(String(format: "%.1fm", altitude))
                     .font(.system(size: max(7, r * DialG.altSize)))
             }
-            .foregroundColor(palette.unit)
-            .position(x: r, y: r + r * DialG.altDy)
+            .foregroundColor(palette.unit.opacity(0.72))
+            .position(x: r, y: r + r * 0.625)
 
             // 细指针（不落在圆心，从 0.54R 伸到 1.065R）
             // 指针角度必须与刻度共用同一套角度定义（0 在 tickStart=45.5°，满量程在 314.5°）。
@@ -204,6 +230,26 @@ struct SpeedDialView: View {
                    color: palette.needle)
         }
         .frame(width: size, height: size)
+    }
+
+    /// 仪表内车道级：三车道参考（中间为主车道）+ 当前道路名
+    private var laneGuide: some View {
+        VStack(spacing: r * 0.020) {
+            HStack(spacing: r * 0.048) {
+                ForEach(0..<3, id: \.self) { i in
+                    Image(systemName: i == 1 ? "arrow.up" : "arrow.up")
+                        .font(.system(size: max(7, r * 0.088), weight: .bold))
+                        .foregroundColor(i == 1 ? palette.accent : palette.unit.opacity(0.30))
+                }
+            }
+            Text(roadName.isEmpty ? "定位中…" : roadName)
+                .font(.system(size: max(7, r * 0.082), weight: .semibold))
+                .foregroundColor(palette.unit.opacity(roadName.isEmpty ? 0.45 : 0.92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .frame(maxWidth: r * 0.72)
+        }
+        .frame(width: r * 0.82)
     }
 }
 
@@ -304,11 +350,11 @@ struct MusicDialView: View {
 
     // MARK: 音乐卡（封面铺满 + 歌词 + 控制 + 进度，居中贴合圆盘）
 
-    /// 圆形音乐卡：直径 r*1.56，正好嵌在盘内，不遮外圈小点(0.982r)与电量弧(1.094r)
-    private var cardD: CGFloat { r * 1.56 }
+    /// 圆形音乐卡：直径 r*1.74，比上一版再放大一圈，仍留在外圈小点(0.982r)以内
+    private var cardD: CGFloat { r * 1.74 }
     /// 圆内接安全宽度（约 0.707×直径），文字与按钮都收在里面
-    private var cardInner: CGFloat { cardD * 0.84 }
-    private var cardPad: CGFloat { r * 0.09 }
+    private var cardInner: CGFloat { cardD * 0.86 }
+    private var cardPad: CGFloat { r * 0.095 }
 
     private var musicColumn: some View {
         cover
@@ -363,78 +409,80 @@ struct MusicDialView: View {
     private var infoOverlay: some View {
         VStack(alignment: .center, spacing: 0) {
             // 曲名 + 艺术家（居中，收在圆的安全宽度内）
-            VStack(spacing: r * 0.012) {
+            VStack(spacing: r * 0.010) {
                 Text(music.title.isEmpty ? "正在播放" : music.title)
-                    .font(.system(size: max(12, r * 0.115), weight: .heavy))
+                    .font(.system(size: max(12, r * 0.122), weight: .heavy))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.55)
                     .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
 
                 Text(music.artist.isEmpty ? "未知艺术家" : music.artist)
-                    .font(.system(size: max(8, r * 0.085), weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.80))
+                    .font(.system(size: max(8, r * 0.088), weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.78))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
 
-            // 歌词区（跟随播放进度）
+            // 歌词区（跟随播放进度）：只保留当前行 + 下一行，歌名上方不再压歌词
             if lyricsEnabled {
                 lyricBlock
-                    .padding(.top, r * 0.035)
+                    .padding(.top, r * 0.030)
             }
 
-            Spacer(minLength: r * 0.015)
+            Spacer(minLength: r * 0.012)
 
-            HStack(spacing: r * 0.07) {
-                iconButton("backward.fill", icon: r * 0.13) { music.previous() }
-                iconButton(music.playing ? "pause.fill" : "play.fill", icon: r * 0.17, big: true) { music.playPause() }
-                iconButton("forward.fill", icon: r * 0.13) { music.next() }
+            HStack(spacing: r * 0.075) {
+                iconButton("backward.fill", icon: r * 0.14) { music.previous() }
+                iconButton(music.playing ? "pause.fill" : "play.fill", icon: r * 0.185, big: true) { music.playPause() }
+                iconButton("forward.fill", icon: r * 0.14) { music.next() }
             }
 
             progressLine
-                .padding(.top, r * 0.028)
+                .padding(.top, r * 0.030)
         }
         .frame(width: cardInner)
-        .padding(.vertical, cardD * 0.13)
+        .padding(.vertical, cardD * 0.105)
     }
 
-    /// 歌词：上一行 / 当前行(高亮) / 下一行；无歌词时显示提示
+    /// 歌词：当前行高亮 + 下一行淡出；去掉上一行，避免挤压歌名
     private var lyricBlock: some View {
         let line = lyrics.line(at: music.elapsed)
-        return VStack(alignment: .center, spacing: r * 0.022) {
-            if !line.prev.isEmpty {
-                Text(line.prev)
-                    .font(.system(size: max(8, r * 0.082), weight: .regular))
-                    .foregroundColor(.white.opacity(0.38))
-                    .lineLimit(1)
-                    .multilineTextAlignment(.center)
-            }
+        return VStack(spacing: r * 0.018) {
             if !line.cur.isEmpty {
                 Text(line.cur)
-                    .font(.system(size: max(10, r * 0.104), weight: .bold))
+                    .font(.system(size: max(10, r * 0.112), weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.75)
-                    .shadow(color: palette.accent.opacity(0.55), radius: 4, y: 0)
+                    .minimumScaleFactor(0.72)
                     .multilineTextAlignment(.center)
+                    .lineSpacing(r * 0.006)
+                    .shadow(color: palette.accent.opacity(0.55), radius: 4, y: 0)
                     .fixedSize(horizontal: false, vertical: true)
-                    .animation(.easeInOut(duration: 0.25), value: line.cur)
+                    .animation(.easeInOut(duration: 0.28), value: line.cur)
             } else if lyrics.lines.isEmpty {
                 Text("♪  歌词加载中…")
-                    .font(.system(size: max(8, r * 0.080), weight: .regular))
+                    .font(.system(size: max(8, r * 0.082), weight: .regular))
                     .foregroundColor(.white.opacity(0.45))
                     .lineLimit(1)
             }
+
             if !line.next.isEmpty {
                 Text(line.next)
-                    .font(.system(size: max(8, r * 0.082), weight: .regular))
-                    .foregroundColor(.white.opacity(0.38))
+                    .font(.system(size: max(8, r * 0.086), weight: .regular))
+                    .foregroundColor(.white.opacity(0.40))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
+        .mask(
+            LinearGradient(stops: [.init(color: .white, location: 0),
+                                   .init(color: .white, location: 0.74),
+                                   .init(color: .white.opacity(0.35), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        )
     }
 
     private var progressLine: some View {

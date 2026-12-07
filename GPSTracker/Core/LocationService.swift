@@ -83,6 +83,9 @@ extension LocationService: CLLocationManagerDelegate {
 
             let delta = self.consumeDeltaKm(current: loc)
             MotionStats.shared.ingest(speedKmh: self.smoothed, deltaKm: delta)
+
+            // 道路名反查（每 50m 一次），供仪表内车道级显示
+            RoadService.shared.update(loc)
         }
     }
 

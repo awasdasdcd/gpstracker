@@ -7,11 +7,17 @@ struct CompassView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let size = min(geo.size.width * 0.26, geo.size.height * 0.56) * 2
+            let landscape = geo.size.width > geo.size.height
+            // 横屏高度只有 500 左右，原来按宽度算会让罗盘撑到 560+，顶到状态栏和底栏。
+            // 改为以「高度」为主约束，横竖屏分开取系数。
+            let size = landscape
+                ? min(geo.size.width * 0.34, geo.size.height * 0.60)
+                : min(geo.size.width * 0.56, geo.size.height * 0.34)
 
             ZStack {
                 CompassDialView(heading: loc.heading, size: size)
-                    .position(x: geo.size.width / 2, y: geo.size.height * 0.44)
+                    .position(x: geo.size.width / 2,
+                              y: geo.size.height * (landscape ? 0.50 : 0.46))
 
                 VStack(spacing: 4) {
                     Text(directionText)
@@ -22,9 +28,8 @@ struct CompassView: View {
                         .font(.system(size: 11))
                         .foregroundColor(.white.opacity(0.7))
                 }
-                .padding(.top, 6)
+                .padding(.top, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.bottom, 70)
             }
         }
     }

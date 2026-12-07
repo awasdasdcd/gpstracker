@@ -9,6 +9,7 @@ struct SpeedometerView: View {
     @EnvironmentObject var cruise: CruiseService
 
     @ObservedObject private var battery = BatteryMonitor.shared
+    @ObservedObject private var road = RoadService.shared
 
     var body: some View {
         GeometryReader { geo in
@@ -23,7 +24,9 @@ struct SpeedometerView: View {
                               hasFix: loc.hasFix,
                               size: faceR * 2,
                               palette: settings.skin.palette,
-                              skin: settings.skin)
+                              skin: settings.skin,
+                              style: settings.dialStyle,
+                              roadName: road.roadName)
                     .position(x: geo.size.width * 0.209, y: geo.size.height * 0.423)
 
                 MusicDialView(size: faceR * 2,
@@ -33,6 +36,10 @@ struct SpeedometerView: View {
                               skin: settings.skin,
                               lyricsEnabled: settings.lyricsEnabled)
                     .position(x: geo.size.width * 0.792, y: geo.size.height * 0.421)
+
+                // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
+                MapZoomControls(compact: true)
+                    .position(x: geo.size.width * 0.545, y: geo.size.height * 0.655)
 
                 TopStatusBar(duration: stats.duration,
                              distanceText: String(format: "%.3f公里", settings.unit.distance(fromKm: stats.distanceKm)),

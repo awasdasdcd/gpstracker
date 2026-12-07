@@ -51,6 +51,29 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
+                    // 表盘形态：同一配色可切换刻度盘 / 雷达 / 数字屏 / 光环
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.on.circle")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Theme.cyan)
+                            Text("表盘形态")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Theme.textDim)
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(DialStyle.allCases) { s in
+                                    styleCard(s)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .frame(height: 68)
+                    }
+
+                    Divider().background(Theme.stroke)
+
                     HStack {
                         label("text.bubble", "歌词显示")
                         Spacer()
@@ -304,6 +327,80 @@ struct SettingsView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    /// 表盘形态预览卡
+    private func styleCard(_ style: DialStyle) -> some View {
+        let selected = settings.dialStyle == style
+        let p = settings.skin.palette
+        return Button {
+            settings.dialStyle = style
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(settings.skin.faceColor)
+                        .frame(width: 34, height: 34)
+                    styleGlyph(style, color: p.accent)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(style.name)
+                        .font(.system(size: 11, weight: selected ? .bold : .medium))
+                        .foregroundColor(selected ? Theme.cyan : Theme.text)
+                    Text(style.desc)
+                        .font(.system(size: 8))
+                        .foregroundColor(Theme.textFaint)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(selected ? Theme.cyan.opacity(0.14) : Color.white.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(selected ? Theme.cyan.opacity(0.7) : Theme.stroke, lineWidth: selected ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func styleGlyph(_ style: DialStyle, color: Color) -> some View {
+        switch style {
+        case .classic:
+            Image(systemName: "speedometer")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(color)
+        case .radar:
+            ZStack {
+                Circle().stroke(color.opacity(0.55), lineWidth: 1).frame(width: 22, height: 22)
+                Circle().stroke(color.opacity(0.35), lineWidth: 1).frame(width: 13, height: 13)
+                Rectangle().fill(color).frame(width: 1, height: 11).offset(y: -5)
+            }
+        case .hud:
+            VStack(spacing: 2) {
+                HStack(spacing: 2) {
+                    ForEach(0..<5, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(i < 3 ? color : color.opacity(0.2))
+                            .frame(width: 3, height: 4)
+                    }
+                }
+                RoundedRectangle(cornerRadius: 1).fill(color.opacity(0.5)).frame(width: 20, height: 2)
+            }
+        case .ring:
+            ZStack {
+                Circle().stroke(color.opacity(0.22), lineWidth: 3).frame(width: 22, height: 22)
+                Circle()
+                    .trim(from: 0, to: 0.62)
+                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .frame(width: 22, height: 22)
+                    .rotationEffect(.degrees(-90))
+            }
+        }
     }
 
     private func label(_ icon: String, _ title: String) -> some View {

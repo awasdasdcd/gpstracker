@@ -52,6 +52,13 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 表盘形态：经典 / 雷达 / 数字屏 / 光环（持久化）
+    @Published var dialStyle: DialStyle {
+        didSet {
+            UserDefaults.standard.set(dialStyle.rawValue, forKey: "gpstracker.dialStyle")
+        }
+    }
+
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
         unit = SpeedUnit(rawValue: raw) ?? .kmh
@@ -63,6 +70,8 @@ final class AppSettings: ObservableObject {
         } else {
             lyricsEnabled = true
         }
+        let styleRaw = UserDefaults.standard.string(forKey: "gpstracker.dialStyle") ?? DialStyle.classic.rawValue
+        dialStyle = DialStyle(rawValue: styleRaw) ?? .classic
     }
 
     func speedText(_ kmh: Double) -> String {

@@ -5,13 +5,15 @@ import CoreLocation
 struct MapSurface: View {
 
     var bottomInset: CGFloat = 0
+    var showsZoomControls: Bool = false
 
     @EnvironmentObject private var loc: LocationService
+    @ObservedObject private var mapCtl = MapController.shared
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                MapRepresentable(command: MapCommand(), speedKmh: loc.speedKmh,
+                MapRepresentable(command: mapCtl.command, speedKmh: loc.speedKmh,
                                  heading: loc.heading)
 
                 // 车标固定在画面中心：不再随 pitch 投影漂移，地图绕它转
@@ -26,6 +28,13 @@ struct MapSurface: View {
                 MapHeadingBar(heading: loc.heading)
                     .padding(.bottom, bottomInset + 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+
+                if showsZoomControls {
+                    MapZoomControls(compact: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .padding(.trailing, 14)
+                        .padding(.bottom, bottomInset + 56)
+                }
             }
             .clipped()
         }
