@@ -386,14 +386,20 @@ struct MusicDialView: View {
     private func iconButton(_ name: String, icon: CGFloat, big: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             ZStack {
+                // 三个键都给柔底，保证任意封面颜色上都清晰可点
+                Circle().fill(Color.black.opacity(big ? 0.30 : 0.22))
+                    .frame(width: icon * (big ? 1.95 : 1.70),
+                           height: icon * (big ? 1.95 : 1.70))
                 if big {
-                    Circle().fill(Color.white.opacity(0.18))
+                    Circle().stroke(Color.white.opacity(0.55), lineWidth: max(1, r * 0.012))
                         .frame(width: icon * 1.95, height: icon * 1.95)
                 }
                 Image(systemName: name)
                     .font(.system(size: icon, weight: .semibold))
                     .foregroundColor(.white)
+                    .shadow(color: .black.opacity(0.6), radius: 2, y: 1)
             }
+            .frame(width: max(34, icon * 2.1), height: max(34, icon * 2.1))  // 保证触摸热区
         }
         .buttonStyle(.plain)
     }

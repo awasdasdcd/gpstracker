@@ -29,7 +29,7 @@ struct MapSurface: View {
             LinearGradient(stops: [.init(color: .black, location: 0),
                                    .init(color: .black.opacity(0), location: 1)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: s.height * 0.32)
+                .frame(height: s.height * 0.26)
                 .frame(maxHeight: .infinity, alignment: .top)
 
             LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),

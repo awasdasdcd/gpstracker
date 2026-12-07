@@ -4,7 +4,7 @@ import Combine
 /// 应用配置（高德 Key 沿用原包里已内置的那个，Bundle ID 同为 luo.gpstracker 才有效）
 enum AppConfig {
     static let amapKey = "fb1398e23ca6745174ba99df1f958b33"
-    static let appVersion = "1.3.3 (车道级视角)"
+    static let appVersion = "1.3.4 (巡航HUD/车标平滑/播放控制修复)"
 }
 
 struct CameraAlert: Equatable {
@@ -27,6 +27,14 @@ final class CruiseService: NSObject, ObservableObject {
     @Published var congestionText: String?
     @Published var cruiseKm: Double = 0
     @Published var cruiseMinutes: Int = 0
+
+    /// 实时车速（由地图页注入），用于超速判断
+    var currentSpeedKmh: Double = 0
+    /// 是否超速（限速 +5 的容差）
+    var isOverSpeed: Bool {
+        guard active, let limit = speedLimit, limit > 0 else { return false }
+        return currentSpeedKmh > Double(limit) + 5
+    }
 
     private var manager: NSObject?
     private var configured = false

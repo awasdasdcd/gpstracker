@@ -251,11 +251,12 @@ final class NowPlayingService: ObservableObject {
         source = "系统"
     }
 
-    // MARK: - 控制（0 播放 / 1 暂停 / 2 切换 / 4 下一首 / 5 上一首）
+    // MARK: - 控制（MediaRemote 命令：0 播放 / 1 暂停 / 2 切换 / 4 下一首 / 5 上一首）
 
     func playPause() {
-        send(2)
-        playing.toggle()
+        // 用明确命令而不是盲发 toggle：playing 来自信息源，连点也不会状态漂移
+        send(playing ? 1 : 0)
+        playing.toggle()                       // 立即给 UI 反馈，稍后由信息源校正
     }
 
     func next() { send(4) }
@@ -263,17 +264,31 @@ final class NowPlayingService: ObservableObject {
     func previous() { send(5) }
 
     private func send(_ cmd: Int32) {
+        var sent = false
         if let fn = sendCmdFn {
-            _ = fn(cmd, nil)
-        } else {
+            sent = fn(cmd, nil)
+        }
+        Diagnostics.shared.write("music: send cmd=\(cmd) mediaRemote=\(sent)")
+
+        if !sent {
+            // MediaRemote 被系统拒绝时退回系统播放器（至少能控制本机 Apple Music）
             switch cmd {
-            case 4: systemPlayer.skipToNextItem()
-            case 5: systemPlayer.skipToPreviousItem()
-            default:
+            case 0: systemPlayer.play()
+            case 1: systemPlayer.pause()
+            case 2:
                 if systemPlayer.playbackState == .playing { systemPlayer.pause() }
                 else { systemPlayer.play() }
+            case 4: systemPlayer.skipToNextItem()
+            case 5: systemPlayer.skipToPreviousItem()
+            default: break
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.fetch() }
+
+        // 命令后回到信息源取真值，修正乐观更新（多次尝试，覆盖通知延迟）
+        for delay in [0.25, 0.6, 1.2] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.fetch()
+            }
+        }
     }
 }

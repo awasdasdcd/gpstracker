@@ -36,6 +36,12 @@ struct MapRepresentable: UIViewRepresentable {
     static let pitchDeg: CGFloat = 55
     /// 默认视距（米）：约等于地面 200m 的视野
     static let defaultDistance: CLLocationDistance = 240
+    /// 车在画面里的位置：镜头中心沿车头前移该比例视距，值越大车越靠下
+    static let carOffsetFraction: Double = 0.30
+    /// 转向平滑：单次镜头朝向最多变化这么多度，避免过弯时镜头猛甩
+    static let maxHeadingStep: Double = 12
+    /// 低于该速度不更新镜头朝向，避免静止时 GPS 方位噪声导致抖动
+    static let headingMinSpeed: Double = 4
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
@@ -162,7 +168,7 @@ struct MapRepresentable: UIViewRepresentable {
         /// 车道级构图：中心点沿车头方向前移，车就落在屏幕下方 60% 左右
         private func camera(at c: CLLocationCoordinate2D,
                             heading: CLLocationDirection) -> MKMapCamera {
-            let ahead = cameraDistance * 0.30
+            let ahead = cameraDistance * MapRepresentable.carOffsetFraction
             let center = offset(c, meters: ahead, heading: heading)
             return MKMapCamera(lookingAtCenter: center,
                                fromDistance: cameraDistance,
@@ -184,6 +190,20 @@ struct MapRepresentable: UIViewRepresentable {
                                     cos(d) - sin(lat1) * sin(lat2))
             return CLLocationCoordinate2D(latitude: lat2 * 180 / .pi,
                                           longitude: lon2 * 180 / .pi)
+        }
+
+        /// 从当前朝向向目标朝向平滑逼近，单次不超过 maxStep，且走最短角（跨 0/360 也正确）
+        static func approach(from current: CLLocationDirection,
+                             to target: CLLocationDirection,
+                             maxStep: Double) -> CLLocationDirection {
+            var diff = (target - current).truncatingRemainder(dividingBy: 360)
+            if diff > 180 { diff -= 360 }
+            if diff < -180 { diff += 360 }
+            let clamped = max(-maxStep, min(maxStep, diff))
+            var result = current + clamped
+            result = result.truncatingRemainder(dividingBy: 360)
+            if result < 0 { result += 360 }
+            return result
         }
 
         private func shouldFollow(_ map: MKMapView, _ loc: CLLocation) -> Bool {
@@ -296,9 +316,9 @@ struct MapRepresentable: UIViewRepresentable {
             if shouldFollow(mapView, loc) {
                 // 低速/静止时方位角噪声大，只在跑起来后更新朝向，避免镜头抖
                 let course = loc.course
-                if course >= 0, speed > 4 {
-                    let delta = abs(course - lastHeading)
-                    if delta > 2 && delta < 358 { lastHeading = course }
+                if course >= 0, speed > MapRepresentable.headingMinSpeed {
+                    lastHeading = Coordinator.approach(from: lastHeading, to: course,
+                                                       maxStep: MapRepresentable.maxHeadingStep)
                 }
                 mapView.setCamera(camera(at: c, heading: lastHeading), animated: true)
             }

@@ -10,7 +10,9 @@ struct MapPageView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
+            if cruise.isOverSpeed { overSpeedBanner }
             Spacer(minLength: 0)
+            cruiseStats
             bottomBar
         }
         .padding(.horizontal, 16)
@@ -19,7 +21,48 @@ struct MapPageView: View {
         .onAppear {
             cruise.configureIfNeeded()
             if !cruise.active { cruise.start() }
+            cruise.currentSpeedKmh = loc.speedKmh
         }
+        .onChange(of: loc.speedKmh) { newValue in
+            cruise.currentSpeedKmh = newValue
+        }
+    }
+
+    /// 超速警告：贴在地图顶部，限速圈下方
+    private var overSpeedBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 15, weight: .bold))
+            Text("超速 \(Int(loc.speedKmh)) · 限速 \(cruise.speedLimit ?? 0)")
+                .font(.system(size: 15, weight: .heavy))
+                .monospacedDigit()
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Capsule().fill(Theme.red.opacity(0.92)))
+        .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
+        .padding(.top, 8)
+        .transition(.opacity)
+    }
+
+    /// 巡航里程 / 时长：常驻在电子眼提示上方，让巡航数据一直可见
+    private var cruiseStats: some View {
+        HStack(spacing: 14) {
+            Label(String(format: "%.1f km", cruise.cruiseKm), systemImage: "road.lanes")
+            Label("\(cruise.cruiseMinutes) 分钟", systemImage: "clock")
+            if let limit = cruise.speedLimit {
+                Label("限速 \(limit)", systemImage: "speedometer")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 11.5, weight: .semibold))
+        .foregroundColor(.white.opacity(0.82))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Capsule().fill(Color.black.opacity(0.42)))
+        .padding(.bottom, 4)
+        .opacity(cruise.active ? 1 : 0)
     }
 
     private var topBar: some View {
