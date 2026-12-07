@@ -16,18 +16,22 @@ struct MapSurface: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                MapRepresentable(command: mapCtl.command, speedKmh: loc.speedKmh,
-                                 heading: loc.heading,
-                                 show3DBuildings: show3DBuildings,
-                                 showTraffic: showTraffic,
-                                 showScale: showScale)
-
-                // 车标固定在画面中心：不再随 pitch 投影漂移，地图绕它转
-                VehiclePuck()
-                    .frame(width: 44, height: 44)
-                    .position(x: geo.size.width / 2,
-                              y: geo.size.height * MapRepresentable.anchorY)
-                    .shadow(color: .black.opacity(0.6), radius: 6)
+                if AMapBridge.hasClass("MAMapView") {
+                    // 高德底图：车标由 SDK 原生绘制（贴路、车头朝上、缩放不飘）
+                    AMapMapRepresentable(command: mapCtl.command, speedKmh: loc.speedKmh,
+                                         heading: loc.heading,
+                                         show3DBuildings: show3DBuildings,
+                                         showTraffic: showTraffic,
+                                         showScale: showScale)
+                } else {
+                    // Apple 地图降级时才用 SwiftUI 固定车标
+                    mapKitLayer
+                    VehiclePuck()
+                        .frame(width: 44, height: 44)
+                        .position(x: geo.size.width / 2,
+                                  y: geo.size.height * MapRepresentable.anchorY)
+                        .shadow(color: .black.opacity(0.6), radius: 6)
+                }
 
                 vignette(geo.size)
 
@@ -44,6 +48,15 @@ struct MapSurface: View {
             }
             .clipped()
         }
+    }
+
+    /// Apple 地图降级层（高德 SDK 不可用时）
+    private var mapKitLayer: some View {
+        MapRepresentable(command: mapCtl.command, speedKmh: loc.speedKmh,
+                         heading: loc.heading,
+                         show3DBuildings: show3DBuildings,
+                         showTraffic: showTraffic,
+                         showScale: showScale)
     }
 
     /// 四周压暗：上/下强、左右弱，让地图只从表盘之间的中间"开窗"透出来

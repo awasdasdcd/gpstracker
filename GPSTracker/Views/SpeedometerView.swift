@@ -34,7 +34,7 @@ struct SpeedometerView: View {
                               charging: battery.charging,
                               palette: settings.skin.palette,
                               skin: settings.skin,
-                              lyricsEnabled: settings.lyricsEnabled)
+                              lyricsEnabled: true)
                     .position(x: geo.size.width * 0.792, y: geo.size.height * 0.421)
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）

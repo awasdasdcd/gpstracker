@@ -8,6 +8,7 @@ struct SettingsView: View {
     @EnvironmentObject var stats: MotionStats
     @EnvironmentObject var cruise: CruiseService
     @ObservedObject private var music = NowPlayingService.shared
+    @ObservedObject private var road = RoadService.shared
     @State private var logText: String = ""
 
     var body: some View {
@@ -70,16 +71,6 @@ struct SettingsView: View {
                             .padding(.vertical, 2)
                         }
                         .frame(height: 68)
-                    }
-
-                    Divider().background(Theme.stroke)
-
-                    HStack {
-                        label("text.bubble", "歌词显示")
-                        Spacer()
-                        Toggle("", isOn: $settings.lyricsEnabled)
-                            .labelsHidden()
-                            .tint(Theme.cyan)
                     }
                 }
 
@@ -162,7 +153,7 @@ struct SettingsView: View {
                     HStack {
                         label("location.north.line", "当前道路")
                         Spacer()
-                        Text(cruise.currentRoad.isEmpty ? "等待 SDK 匹配" : cruise.currentRoad)
+                        Text(Self.roadText(cruise: cruise, road: road))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(Theme.textDim)
                             .lineLimit(1)
@@ -341,7 +332,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("仪表盘 + 系统地图 + 高德智能巡航，无导航、无广告。")
+                Text("仪表盘 + 高德地图 + 高德智能巡航，无导航、无广告。")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.textFaint)
                     .padding(.top, 4)
@@ -357,6 +348,13 @@ struct SettingsView: View {
         let k = AppConfig.amapKey
         guard k.count > 10 else { return k }
         return String(k.prefix(6)) + "…" + String(k.suffix(4))
+    }
+
+    /// 道路名：优先高德 SDK 匹配结果，其次系统地理编码反查（巡航模式未必回调道路名）
+    private static func roadText(cruise: CruiseService, road: RoadService) -> String {
+        if !cruise.currentRoad.isEmpty { return cruise.currentRoad }
+        if !road.roadName.isEmpty { return road.roadName }
+        return "等待定位"
     }
 
     /// 皮肤预览卡
