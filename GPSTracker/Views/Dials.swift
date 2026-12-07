@@ -100,14 +100,14 @@ struct DialBackdrop: View {
     var size: CGFloat          // 盘面直径
     var palette: SkinPalette = DialSkin.classic.palette
     var face: Color = .black
+    /// AI 绘制的盘面纹理资源名；非空且资源存在时替代纯色盘面
+    var faceImage: String? = nil
 
     private var r: CGFloat { size / 2 }
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(face)
-                .frame(width: size, height: size)
+            faceLayer
                 .shadow(color: palette.bezelGlow.opacity(0.95), radius: r * 0.24)
 
             Circle()
@@ -119,6 +119,31 @@ struct DialBackdrop: View {
                 .stroke(palette.bezel, lineWidth: r * DialG.bezelW)
                 .frame(width: size * DialG.bezelR, height: size * DialG.bezelR)
                 .shadow(color: palette.bezelGlow.opacity(0.9), radius: r * 0.18)
+        }
+    }
+
+    @ViewBuilder
+    private var faceLayer: some View {
+        if let name = faceImage, UIImage(named: name) != nil {
+            Image(name)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                // 纹理上压一层暗罩 + 中心径向压暗，保证刻度与中央数字始终可读
+                .overlay(Circle().fill(Color.black.opacity(0.30)))
+                .overlay(
+                    RadialGradient(colors: [Color.black.opacity(0.55),
+                                            Color.black.opacity(0.10)],
+                                   center: .center,
+                                   startRadius: 0,
+                                   endRadius: size * 0.40)
+                        .clipShape(Circle())
+                )
+        } else {
+            Circle()
+                .fill(face)
+                .frame(width: size, height: size)
         }
     }
 }
@@ -164,6 +189,15 @@ struct SpeedDialView: View {
             case .ring:
                 RingDial(speed: speed, maxScale: maxScale, unit: unit,
                          roadName: roadName, size: size, palette: palette, skin: skin)
+            case .arc:
+                ArcDial(speed: speed, maxScale: maxScale, unit: unit,
+                        roadName: roadName, size: size, palette: palette, skin: skin)
+            case .wave:
+                WaveDial(speed: speed, maxScale: maxScale, unit: unit,
+                         roadName: roadName, size: size, palette: palette, skin: skin)
+            case .polar:
+                PolarDial(speed: speed, maxScale: maxScale, unit: unit,
+                          roadName: roadName, size: size, palette: palette, skin: skin)
             }
         }
         .frame(width: size, height: size)
@@ -171,7 +205,7 @@ struct SpeedDialView: View {
 
     private var classicDial: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
 
             // 皮肤主题弧：随速度填充，让每套皮肤在速度盘上一眼可辨
             if fraction > 0.001 {
@@ -289,7 +323,7 @@ struct MusicDialView: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
 
             // 外圈小点
             ForEach(0..<DialG.dotN, id: \.self) { i in

@@ -20,7 +20,7 @@ struct MapSurface: View {
                 VehiclePuck()
                     .frame(width: 44, height: 44)
                     .position(x: geo.size.width / 2,
-                              y: geo.size.height * (1 - MapRepresentable.carOffsetFraction))
+                              y: geo.size.height * MapRepresentable.anchorY)
                     .shadow(color: .black.opacity(0.6), radius: 6)
 
                 vignette(geo.size)

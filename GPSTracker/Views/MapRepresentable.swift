@@ -29,8 +29,9 @@ struct MapRepresentable: UIViewRepresentable {
     static let pitchDeg: CGFloat = 55
     /// 默认视距（米）：约等于地面 200m 的视野
     static let defaultDistance: CLLocationDistance = 240
-    /// 车在画面里的位置：镜头中心沿车头前移该比例视距，值越大车越靠下
-    static let carOffsetFraction: Double = 0.30
+    /// 车在画面里的位置比例（0.5 = 正中心）。
+    /// 车标画在屏幕哪个比例上，镜头中心就必须和车坐标严格重合，否则箭头会离开道路。
+    static let anchorY: CGFloat = 0.5
     /// 转向平滑：单次镜头朝向最多变化这么多度，避免过弯时镜头猛甩
     static let maxHeadingStep: Double = 12
     /// 低于该速度不更新镜头朝向，避免静止时 GPS 方位噪声导致抖动
@@ -115,17 +116,22 @@ struct MapRepresentable: UIViewRepresentable {
 
         func attach(_ map: MKMapView) {
             self.map = map
-            if let c = validCoordinate(map.userLocation.location) {
+            if let c = displayCoordinate(map) {
                 firstFix(map, c)
             }
         }
 
-        private func validCoordinate(_ loc: CLLocation?) -> CLLocationCoordinate2D? {
-            guard let loc = loc else { return nil }
-            let c = loc.coordinate
-            guard CLLocationCoordinate2DIsValid(c),
-                  abs(c.latitude) > 0.0001, abs(c.longitude) > 0.0001,
+        /// 取"地图显示坐标"。
+        ///
+        /// 国内地图瓦片是 GCJ-02，而 CLLocationManager 给的是 WGS-84，两者差几百米。
+        /// 直接拿 `loc.coordinate` 去定镜头、画车标，整体就会偏出道路——表现就是"箭头不在路上"。
+        /// `MKUserLocation.coordinate` 是 MapKit 把定位投影到自己底图之后的坐标，与瓦片严格一致。
+        private func displayCoordinate(_ map: MKMapView) -> CLLocationCoordinate2D? {
+            guard let loc = map.userLocation.location,
                   loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 500 else { return nil }
+            let c = map.userLocation.coordinate
+            guard CLLocationCoordinate2DIsValid(c),
+                  abs(c.latitude) > 0.0001, abs(c.longitude) > 0.0001 else { return nil }
             return c
         }
 
@@ -155,7 +161,7 @@ struct MapRepresentable: UIViewRepresentable {
         }
 
         func recenter(_ map: MKMapView) {
-            guard let c = validCoordinate(map.userLocation.location) else { return }
+            guard let c = displayCoordinate(map) else { return }
             cameraDistance = MapRepresentable.defaultDistance
             lastCoordinate = c
             applyCamera(map, at: c, animated: true)
@@ -163,7 +169,7 @@ struct MapRepresentable: UIViewRepresentable {
 
         func zoom(_ map: MKMapView, factor: Double) {
             cameraDistance = min(max(cameraDistance * factor, 60), 20000)
-            guard let loc = map.userLocation.location, let c = validCoordinate(loc) else { return }
+            guard let c = displayCoordinate(map) else { return }
             lastCoordinate = c
             // 直接到位：避免动画期间被下一次定位打断，看起来像"指针飘"
             applyCamera(map, at: c, animated: false)
@@ -182,37 +188,21 @@ struct MapRepresentable: UIViewRepresentable {
             lastHeading = next
             // 手指正在操作地图时先不抢
             guard !isUserInteracting(map) else { return }
-            guard let c = lastCoordinate ?? validCoordinate(map.userLocation.location) else { return }
+            guard let c = lastCoordinate ?? displayCoordinate(map) else { return }
             applyCamera(map, at: c, animated: false)
         }
 
         // MARK: 镜头
 
-        /// 车道级构图：中心点沿车头方向前移，车就落在屏幕下方 60% 左右
+        /// 车道级构图：**镜头中心就是车本身**。
+        /// 车标在 SwiftUI 层固定在画面中心（见 MapSurface），中心与车坐标重合，
+        /// 箭头才会始终压在路的中心线上；一旦把中心往前挪，箭头就成了"漂在别处"的贴纸。
         private func camera(at c: CLLocationCoordinate2D,
                             heading: CLLocationDirection) -> MKMapCamera {
-            let ahead = cameraDistance * MapRepresentable.carOffsetFraction
-            let center = offset(c, meters: ahead, heading: heading)
-            return MKMapCamera(lookingAtCenter: center,
-                               fromDistance: cameraDistance,
-                               pitch: MapRepresentable.pitchDeg,
-                               heading: heading)
-        }
-
-        /// 沿方位角平移一段距离（球面公式，短距离足够准）
-        private func offset(_ c: CLLocationCoordinate2D,
-                            meters: Double,
-                            heading: CLLocationDirection) -> CLLocationCoordinate2D {
-            let R = 6_378_137.0
-            let brg = heading * .pi / 180
-            let lat1 = c.latitude * .pi / 180
-            let lon1 = c.longitude * .pi / 180
-            let d = meters / R
-            let lat2 = asin(sin(lat1) * cos(d) + cos(lat1) * sin(d) * cos(brg))
-            let lon2 = lon1 + atan2(sin(brg) * sin(d) * cos(lat1),
-                                    cos(d) - sin(lat1) * sin(lat2))
-            return CLLocationCoordinate2D(latitude: lat2 * 180 / .pi,
-                                          longitude: lon2 * 180 / .pi)
+            MKMapCamera(lookingAtCenter: c,
+                        fromDistance: cameraDistance,
+                        pitch: MapRepresentable.pitchDeg,
+                        heading: heading)
         }
 
         /// 从当前朝向向目标朝向平滑逼近，单次不超过 maxStep，且走最短角（跨 0/360 也正确）
@@ -251,7 +241,7 @@ struct MapRepresentable: UIViewRepresentable {
         // MARK: delegate
 
         func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
-            guard let loc = userLocation.location, let c = validCoordinate(loc) else { return }
+            guard let c = displayCoordinate(mapView) else { return }
             lastCoordinate = c
             if !didZoomOnce {
                 firstFix(mapView, c)
@@ -273,8 +263,7 @@ struct MapRepresentable: UIViewRepresentable {
             if Date() < programmaticUntil { return }
 
             if d > 40 { cameraDistance = min(max(d, 60), 20000) }
-            guard let loc = mapView.userLocation.location,
-                  let c = validCoordinate(loc) else { return }
+            guard let c = displayCoordinate(mapView) else { return }
             lastCoordinate = c
             applyCamera(mapView, at: c, animated: true)
         }

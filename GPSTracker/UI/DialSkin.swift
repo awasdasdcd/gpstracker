@@ -28,6 +28,9 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
     case carbon     // 碳纤：纯黑 + 金属银
     case sunset     // 落日：暗紫 + 橙粉
     case mint       // 薄荷：深灰绿 + 清新青
+    case neonGrid   // 赛博网格：AI 盘面 + 电光青
+    case mechaCore  // 机甲核心：AI 盘面 + 熔金橙
+    case sakuraMist // 樱花薄雾：AI 盘面 + 樱粉
 
     var id: String { rawValue }
 
@@ -45,6 +48,9 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
         case .carbon:  return "碳纤"
         case .sunset:  return "落日"
         case .mint:    return "薄荷"
+        case .neonGrid:   return "赛博网格"
+        case .mechaCore:  return "机甲核心"
+        case .sakuraMist: return "樱花薄雾"
         }
     }
 
@@ -62,6 +68,9 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
         case .carbon:  return "square.grid.3x3.fill"
         case .sunset:  return "sunrise.fill"
         case .mint:    return "leaf.fill"
+        case .neonGrid:   return "circle.hexagongrid.fill"
+        case .mechaCore:  return "gearshape.2.fill"
+        case .sakuraMist: return "heart.circle.fill"
         }
     }
 
@@ -172,6 +181,43 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
                 needle: Color(red: 0.30, green: 0.90, blue: 0.78),
                 battery: Color(red: 0.35, green: 0.85, blue: 0.72),
                 cardBg: Color(red: 0.04, green: 0.10, blue: 0.09), accent: Color(red: 0.40, green: 0.95, blue: 0.82))
+        case .neonGrid:
+            return SkinPalette(
+                bezel: Color(red: 0.03, green: 0.07, blue: 0.16), bezelGlow: Theme.cyan.opacity(0.55),
+                rim: Theme.cyan.opacity(0.62),
+                tick: Color(red: 0.62, green: 0.95, blue: 1.0), bigNum: .white,
+                unit: Color(red: 0.58, green: 0.80, blue: 1.0).opacity(0.92),
+                needle: Color(red: 0.30, green: 1.0, blue: 0.95),
+                battery: Theme.purple,
+                cardBg: Color(red: 0.02, green: 0.05, blue: 0.13), accent: Theme.cyan)
+        case .mechaCore:
+            return SkinPalette(
+                bezel: Color(red: 0.11, green: 0.09, blue: 0.07), bezelGlow: Theme.orange.opacity(0.45),
+                rim: Color(red: 1.0, green: 0.66, blue: 0.25).opacity(0.55),
+                tick: Color(red: 1.0, green: 0.92, blue: 0.80), bigNum: .white,
+                unit: Color(red: 1.0, green: 0.76, blue: 0.45).opacity(0.92),
+                needle: Color(red: 1.0, green: 0.56, blue: 0.16),
+                battery: Color(red: 1.0, green: 0.72, blue: 0.22),
+                cardBg: Color(red: 0.10, green: 0.08, blue: 0.06), accent: Theme.orange)
+        case .sakuraMist:
+            return SkinPalette(
+                bezel: Color(red: 0.13, green: 0.07, blue: 0.14), bezelGlow: Color(red: 1, green: 0.45, blue: 0.72).opacity(0.45),
+                rim: Color(red: 1, green: 0.62, blue: 0.82).opacity(0.55),
+                tick: Color(red: 1, green: 0.90, blue: 0.96), bigNum: .white,
+                unit: Color(red: 1, green: 0.74, blue: 0.88).opacity(0.95),
+                needle: Color(red: 1, green: 0.42, blue: 0.68),
+                battery: Color(red: 0.82, green: 0.52, blue: 1.0),
+                cardBg: Color(red: 0.10, green: 0.05, blue: 0.11), accent: Color(red: 1, green: 0.50, blue: 0.76))
+        }
+    }
+
+    /// AI 绘制的盘面纹理资源名（nil 表示纯色盘面）
+    var faceImage: String? {
+        switch self {
+        case .neonGrid:   return "dial_neongrid"
+        case .mechaCore:  return "dial_mecha"
+        case .sakuraMist: return "dial_sakura"
+        default:          return nil
         }
     }
 

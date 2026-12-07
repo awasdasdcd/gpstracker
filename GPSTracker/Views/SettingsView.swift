@@ -400,6 +400,43 @@ struct SettingsView: View {
                     .frame(width: 22, height: 22)
                     .rotationEffect(.degrees(-90))
             }
+        case .arc:
+            ZStack {
+                Circle()
+                    .trim(from: 0.125, to: 0.875)
+                    .stroke(color.opacity(0.25), style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+                    .frame(width: 22, height: 22)
+                    .rotationEffect(.degrees(90))
+                Circle()
+                    .trim(from: 0.125, to: 0.52)
+                    .stroke(color, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+                    .frame(width: 22, height: 22)
+                    .rotationEffect(.degrees(90))
+            }
+        case .wave:
+            HStack(alignment: .center, spacing: 1.6) {
+                ForEach(0..<7, id: \.self) { i in
+                    let tall = i % 2 == 0
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(color.opacity(tall ? 0.95 : 0.45))
+                        .frame(width: 2.2, height: tall ? 18 : 10)
+                }
+            }
+            .frame(height: 22)
+        case .polar:
+            ZStack {
+                ForEach(0..<8, id: \.self) { i in
+                    Circle()
+                        .fill(color.opacity(i < 5 ? 0.95 : 0.20))
+                        .frame(width: 3, height: 3)
+                        .offset(y: -10)
+                        .rotationEffect(.degrees(Double(i) * 45))
+                }
+                Circle()
+                    .stroke(color.opacity(0.18), lineWidth: 1)
+                    .frame(width: 14, height: 14)
+            }
+            .frame(width: 24, height: 24)
         }
     }
 

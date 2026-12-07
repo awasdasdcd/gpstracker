@@ -31,45 +31,41 @@ final class MapController: ObservableObject {
 }
 
 /// 悬浮缩放控件：＋ / － / 回中
+///
+/// 注意：以前这里是一个 VStack + 一块通栏背景，里面的分隔线用了不限宽的 `Rectangle()`，
+/// 结果 VStack 被撑到满屏宽，背景 RoundedRectangle 也跟着拉成一条横跨全屏的横幅。
+/// 现在改成三个独立的圆形玻璃钮，容器本身没有背景，宽度只由按钮决定。
 struct MapZoomControls: View {
 
     @ObservedObject private var ctl = MapController.shared
 
     var compact: Bool = false
 
+    private var d: CGFloat { compact ? 32 : 36 }
+
     var body: some View {
-        VStack(spacing: 0) {
-            button("plus", size: compact ? 34 : 38) { ctl.zoomIn() }
-            divider
-            button("minus", size: compact ? 34 : 38) { ctl.zoomOut() }
-            divider
-            button("location.fill", size: compact ? 34 : 38, tint: Theme.cyan) { ctl.recenter() }
+        VStack(spacing: compact ? 7 : 9) {
+            circleButton("plus", tint: .white) { ctl.zoomIn() }
+            circleButton("minus", tint: .white) { ctl.zoomOut() }
+            circleButton("location.fill", tint: Theme.cyan) { ctl.recenter() }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.black.opacity(0.55))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.14), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.5), radius: 8, y: 3)
+        .fixedSize()
     }
 
-    private var divider: some View {
-        Rectangle()
-            .fill(Color.white.opacity(0.10))
-            .frame(height: 1)
-            .padding(.horizontal, 6)
-    }
-
-    private func button(_ icon: String, size: CGFloat, tint: Color = .white, action: @escaping () -> Void) -> some View {
+    private func circleButton(_ icon: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: size * 0.40, weight: .semibold))
-                .foregroundColor(tint.opacity(0.92))
-                .frame(width: size, height: size)
-                .contentShape(Rectangle())
+            ZStack {
+                Circle()
+                    .fill(Color.black.opacity(0.50))
+                Circle()
+                    .stroke(Color.white.opacity(0.15), lineWidth: 0.8)
+                Image(systemName: icon)
+                    .font(.system(size: d * 0.42, weight: .semibold))
+                    .foregroundColor(tint.opacity(0.92))
+            }
+            .frame(width: d, height: d)
+            .shadow(color: .black.opacity(0.45), radius: 5, y: 2)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
     }

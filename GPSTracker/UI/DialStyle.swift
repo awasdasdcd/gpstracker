@@ -6,6 +6,9 @@ enum DialStyle: String, CaseIterable, Identifiable, Equatable {
     case radar     // 雷达扫描
     case hud       // 数字 HUD + LED 条
     case ring      // 环形 LED
+    case arc       // 弧带仪表
+    case wave      // 环形声波
+    case polar     // 极坐标点阵
 
     var id: String { rawValue }
 
@@ -15,6 +18,9 @@ enum DialStyle: String, CaseIterable, Identifiable, Equatable {
         case .radar:   return "雷达"
         case .hud:     return "数字屏"
         case .ring:    return "光环"
+        case .arc:     return "弧带"
+        case .wave:    return "声波"
+        case .polar:   return "点阵"
         }
     }
 
@@ -24,6 +30,9 @@ enum DialStyle: String, CaseIterable, Identifiable, Equatable {
         case .radar:   return "dot.radiowaves.left.and.right"
         case .hud:     return "rectangle.grid.1x2.fill"
         case .ring:    return "circle.dashed"
+        case .arc:     return "circle.lefthalf.filled"
+        case .wave:    return "waveform.path"
+        case .polar:   return "circle.grid.3x3.fill"
         }
     }
 
@@ -33,6 +42,9 @@ enum DialStyle: String, CaseIterable, Identifiable, Equatable {
         case .radar:   return "同心圆 + 扫描扇形"
         case .hud:     return "网格 + 分段灯带"
         case .ring:    return "环形灯珠随速度点亮"
+        case .arc:     return "270° 弧带 + 弧头光点"
+        case .wave:    return "环形声波随速度起伏"
+        case .polar:   return "极坐标点阵扫描"
         }
     }
 }
@@ -57,7 +69,7 @@ struct RadarDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
 
             // 同心距离环
             ForEach(1..<4, id: \.self) { i in
@@ -187,7 +199,7 @@ struct HUDDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
 
             // 网格背景
             Canvas { ctx, sz in
@@ -274,7 +286,7 @@ struct RingDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
 
             // 内圈细线
             Circle()
@@ -312,6 +324,224 @@ struct RingDial: View {
                     .minimumScaleFactor(0.6)
                     .frame(maxWidth: r * 0.64)
                     .padding(.top, r * 0.008)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - 弧带盘（270° 弧 + 弧头光点）
+
+struct ArcDial: View {
+
+    var speed: Double
+    var maxScale: Double
+    var unit: String
+    var roadName: String
+    var size: CGFloat
+    var palette: SkinPalette
+    var skin: DialSkin
+
+    private var r: CGFloat { size / 2 }
+    private var fraction: Double { max(0, min(1, speed / max(1, maxScale))) }
+
+    /// 开口朝下的 270° 弧：0 在左下 135°，满量程在 405°（= 右下 45°）
+    private let startDeg: Double = 135
+    private let sweep: Double = 270
+
+    private var headDeg: Double { startDeg + sweep * fraction }
+    private var arcR: CGFloat { r * 0.855 }
+    private var arcW: CGFloat { max(5, r * 0.078) }
+
+    var body: some View {
+        ZStack {
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+
+            // 底弧（全量程）
+            RingArc(startDeg: startDeg, endDeg: startDeg + sweep, radius: arcR)
+                .stroke(palette.tick.opacity(0.15),
+                        style: StrokeStyle(lineWidth: arcW, lineCap: .round))
+                .frame(width: size, height: size)
+
+            // 速度弧
+            if fraction > 0.002 {
+                RingArc(startDeg: startDeg, endDeg: headDeg, radius: arcR)
+                    .stroke(palette.accent,
+                            style: StrokeStyle(lineWidth: arcW, lineCap: .round))
+                    .frame(width: size, height: size)
+                    .shadow(color: palette.accent.opacity(0.55), radius: r * 0.07)
+            }
+
+            // 刻度短线，11 根沿半径方向
+            ForEach(0..<11, id: \.self) { i in
+                let deg = startDeg + sweep * Double(i) / 10.0
+                let major = i % 5 == 0
+                Rectangle()
+                    .fill(palette.tick.opacity(major ? 0.70 : 0.28))
+                    .frame(width: max(1, r * 0.011), height: r * (major ? 0.072 : 0.042))
+                    .offset(y: -r * 0.745)
+                    .rotationEffect(.degrees(deg + 90))
+            }
+
+            // 弧头光点
+            Circle()
+                .fill(palette.accent)
+                .frame(width: max(6, r * 0.082), height: max(6, r * 0.082))
+                .offset(x: arcR * CGFloat(cos(headDeg * .pi / 180)),
+                        y: arcR * CGFloat(sin(headDeg * .pi / 180)))
+                .shadow(color: palette.accent.opacity(0.9), radius: r * 0.06)
+
+            // 三点锚：0 / 半程 / 满程
+            ForEach(Array([0.0, 0.5, 1.0].enumerated()), id: \.offset) { pair in
+                let deg = startDeg + sweep * pair.element
+                Text(String(format: "%.0f", maxScale * pair.element))
+                    .font(.system(size: max(7, r * 0.090), weight: .semibold))
+                    .foregroundColor(palette.tick.opacity(0.85))
+                    .position(x: r + r * 0.615 * CGFloat(cos(deg * .pi / 180)),
+                              y: r + r * 0.615 * CGFloat(sin(deg * .pi / 180)))
+            }
+
+            VStack(spacing: r * 0.014) {
+                Text(String(format: "%.0f", speed))
+                    .font(.system(size: max(20, r * 0.54), weight: .heavy))
+                    .monospacedDigit()
+                    .foregroundColor(palette.bigNum)
+                    .minimumScaleFactor(0.45)
+                    .lineLimit(1)
+                Text(unit)
+                    .font(.system(size: max(7, r * 0.086), weight: .semibold))
+                    .foregroundColor(palette.unit)
+                Text(roadName.isEmpty ? "定位中…" : roadName)
+                    .font(.system(size: max(7, r * 0.080), weight: .medium))
+                    .foregroundColor(roadName.isEmpty ? palette.unit.opacity(0.45) : palette.accent.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: r * 0.70)
+                    .padding(.top, r * 0.006)
+            }
+            .offset(y: r * 0.02)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - 环形声波盘
+
+struct WaveDial: View {
+
+    var speed: Double
+    var maxScale: Double
+    var unit: String
+    var roadName: String
+    var size: CGFloat
+    var palette: SkinPalette
+    var skin: DialSkin
+
+    private var r: CGFloat { size / 2 }
+    private var fraction: Double { max(0, min(1, speed / max(1, maxScale))) }
+    private let bars = 72
+
+    var body: some View {
+        ZStack {
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+
+            Circle()
+                .stroke(palette.tick.opacity(0.10), lineWidth: 0.8)
+                .frame(width: size * 0.60, height: size * 0.60)
+
+            // 环绕声波：已点亮区按正弦起伏，未点亮区是一圈矮条
+            ForEach(0..<bars, id: \.self) { i in
+                let pos = Double(i) / Double(bars)
+                let on = pos <= fraction + 0.0001
+                let wave = 0.42 + 0.58 * abs(sin(pos * .pi * 9))
+                let h: CGFloat = on ? r * CGFloat(0.050 + 0.105 * wave) : r * 0.028
+                RoundedRectangle(cornerRadius: r * 0.012)
+                    .fill(on ? palette.accent.opacity(0.55 + 0.45 * wave)
+                             : palette.tick.opacity(0.13))
+                    .frame(width: max(1.2, r * 0.020), height: h)
+                    .offset(y: -(r * 0.695 + h / 2))
+                    .rotationEffect(.degrees(pos * 360))
+                    .shadow(color: on ? palette.accent.opacity(0.45) : .clear, radius: r * 0.02)
+            }
+
+            VStack(spacing: r * 0.010) {
+                Text(String(format: "%.0f", speed))
+                    .font(.system(size: max(18, r * 0.50), weight: .bold))
+                    .monospacedDigit()
+                    .foregroundColor(palette.bigNum)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text(unit)
+                    .font(.system(size: max(7, r * 0.082), weight: .semibold))
+                    .foregroundColor(palette.unit)
+                Text(roadName.isEmpty ? "定位中…" : roadName)
+                    .font(.system(size: max(7, r * 0.078), weight: .medium))
+                    .foregroundColor(roadName.isEmpty ? palette.unit.opacity(0.45) : palette.accent.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: r * 0.64)
+                    .padding(.top, r * 0.008)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - 极坐标点阵盘
+
+struct PolarDial: View {
+
+    var speed: Double
+    var maxScale: Double
+    var unit: String
+    var roadName: String
+    var size: CGFloat
+    var palette: SkinPalette
+    var skin: DialSkin
+
+    private var r: CGFloat { size / 2 }
+    private var fraction: Double { max(0, min(1, speed / max(1, maxScale))) }
+    private let rings = 4
+    private let perRing = 40
+
+    var body: some View {
+        ZStack {
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+
+            // 四圈点阵：从 12 点方向顺时针铺满，已走过的角度点亮
+            ForEach(0..<rings, id: \.self) { ring in
+                let rr = r * (0.34 + 0.155 * CGFloat(ring))
+                ForEach(0..<perRing, id: \.self) { k in
+                    let pos = Double(k) / Double(perRing)
+                    let on = pos <= fraction
+                    let deg = pos * 360 - 90
+                    Circle()
+                        .fill(on ? palette.accent.opacity(0.92) : palette.tick.opacity(0.15))
+                        .frame(width: max(1.4, r * (on ? 0.026 : 0.016)),
+                               height: max(1.4, r * (on ? 0.026 : 0.016)))
+                        .offset(x: rr * CGFloat(cos(deg * .pi / 180)),
+                                y: rr * CGFloat(sin(deg * .pi / 180)))
+                        .shadow(color: on ? palette.accent.opacity(0.5) : .clear, radius: r * 0.015)
+                }
+            }
+
+            VStack(spacing: r * 0.010) {
+                Text(String(format: "%.0f", speed))
+                    .font(.system(size: max(18, r * 0.46), weight: .bold))
+                    .monospacedDigit()
+                    .foregroundColor(palette.bigNum)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text(unit)
+                    .font(.system(size: max(7, r * 0.078), weight: .semibold))
+                    .foregroundColor(palette.unit)
+                Text(roadName.isEmpty ? "定位中…" : roadName)
+                    .font(.system(size: max(7, r * 0.074), weight: .medium))
+                    .foregroundColor(roadName.isEmpty ? palette.unit.opacity(0.45) : palette.accent.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: r * 0.58)
+                    .padding(.top, r * 0.006)
             }
         }
         .frame(width: size, height: size)
