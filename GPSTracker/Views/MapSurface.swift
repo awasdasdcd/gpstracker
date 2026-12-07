@@ -141,7 +141,7 @@ struct VehiclePuck: View {
                 p.addLine(to: CGPoint(x: 33, y: 38))
                 p.addLine(to: CGPoint(x: 22, y: 30))
                 p.addLine(to: CGPoint(x: 11, y: 38))
-                p.close()
+                p.closeSubpath()
             }
             .fill(Color(red: 0.17, green: 0.48, blue: 0.96))
             .overlay(
@@ -150,7 +150,7 @@ struct VehiclePuck: View {
                     p.addLine(to: CGPoint(x: 33, y: 38))
                     p.addLine(to: CGPoint(x: 22, y: 30))
                     p.addLine(to: CGPoint(x: 11, y: 38))
-                    p.close()
+                    p.closeSubpath()
                 }
                 .stroke(Color.white, lineWidth: 2)
             )
