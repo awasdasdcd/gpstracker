@@ -42,6 +42,10 @@ enum AMapBridge {
         (getProperty(obj, key) as? NSNumber)?.intValue
     }
 
+    static func stringProperty(_ obj: NSObject, _ key: String) -> String? {
+        getProperty(obj, key) as? String
+    }
+
     static func doubleProperty(_ obj: NSObject, _ key: String) -> Double? {
         (getProperty(obj, key) as? NSNumber)?.doubleValue
     }

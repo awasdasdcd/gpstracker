@@ -6,7 +6,7 @@ enum AppConfig {
     static let amapKey = "fb1398e23ca6745174ba99df1f958b33"
     /// 天地图 key：仅用于「目的地关键字搜索」与坐标获取（不含红绿灯数据）
     static let tiandituKey = "f7cb41f77a011c2bd024e7074152a960"
-    static let appVersion = "1.6.0 (驾车导航 · 目的地搜索 · 官方导航视图)"
+    static let appVersion = "1.7.0 (车道级引导 · 实时道路 · 红绿灯)"
 }
 
 struct CameraAlert: Equatable {

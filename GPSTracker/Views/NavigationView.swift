@@ -17,38 +17,100 @@ struct NaviPageView: View {
 
             content
 
-            VStack(spacing: 0) {
-                topBar
-                Spacer(minLength: 0)
-            }
-
             if navi.phase == .navigating {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Button {
-                            navi.stopNavi()
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "xmark.octagon.fill")
-                                Text("结束导航")
-                                    .font(.system(size: 14, weight: .bold))
-                            }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 12)
-                            .background(Capsule().fill(Theme.red.opacity(0.92)))
-                            .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 30)
+                naviOverlay
+            } else {
+                VStack(spacing: 0) {
+                    topBar
+                    Spacer(minLength: 0)
                 }
             }
         }
         .onAppear { navi.configure() }
+    }
+
+    // MARK: - 导航中 HUD（当前道路 + 剩余 + 车道条）
+
+    private var naviOverlay: some View {
+        VStack(spacing: 0) {
+            // 顶部：当前道路 / 剩余里程 / 剩余红绿灯数
+            HStack(alignment: .center, spacing: 11) {
+                Button {
+                    navi.stopNavi()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Color.white.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(navi.currentRoad.isEmpty ? "行驶中" : navi.currentRoad)
+                        .font(.system(size: 15, weight: .heavy))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    HStack(spacing: 11) {
+                        Label(navi.naviRemainText,
+                              systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                        Label(navi.naviTimeText, systemImage: "clock")
+                        if navi.remainLightCount > 0 {
+                            Label("\(navi.remainLightCount)", systemImage: "trafficlight")
+                        }
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(Theme.textDim)
+                    .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.black.opacity(0.62))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Theme.stroke, lineWidth: 1)
+                    )
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+
+            Spacer(minLength: 0)
+
+            // 车道级引导
+            if navi.laneVisible, !navi.laneBack.isEmpty {
+                LaneGuideBar(back: navi.laneBack, select: navi.laneSelect)
+                    .padding(.bottom, 12)
+            }
+
+            // 结束导航
+            HStack {
+                Spacer()
+                Button {
+                    navi.stopNavi()
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "xmark.octagon.fill")
+                        Text("结束导航")
+                            .font(.system(size: 14, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(Capsule().fill(Theme.red.opacity(0.92)))
+                    .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 26)
+        }
     }
 
     // MARK: - 主体

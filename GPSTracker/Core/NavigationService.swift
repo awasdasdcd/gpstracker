@@ -32,6 +32,17 @@ final class NavigationService: NSObject, ObservableObject {
     @Published var destName: String = ""
     @Published var trafficLightEnabled = false
 
+    // MARK: 导航中实时数据（来自 updateNaviInfo / 车道回调）
+    @Published var currentRoad: String = ""
+    @Published var nextRoad: String = ""
+    @Published var remainDistance: Int = 0      // 米
+    @Published var remainSeconds: Int = 0
+    @Published var remainLightCount: Int = 0    // 当前路径剩余红绿灯数
+    @Published var laneBack: String = ""        // 例如 "1|0|0|4"
+    @Published var laneSelect: String = ""      // 例如 "255|0|0|0"
+    @Published var laneVisible = false
+    @Published var laneKey: Int = 0             // 用于判断车道是否变化，避免无谓重绘
+
     private var manager: NSObject?
     private var driveView: NSObject?
     private var configured = false
@@ -55,6 +66,8 @@ final class NavigationService: NSObject, ObservableObject {
 
         // 用 addEventListener 而不是 delegate，避免把 CruiseService 的代理顶掉
         AMapBridge.callInstanceObject(m, "addEventListener:", self)
+        // 注册为"数据代表"，才能收到车道信息 / 导航信息 / 路况等实时数据
+        AMapBridge.callInstanceObject(m, "addDataRepresentative:", self)
         AMapBridge.setProperty(m, "updateTrafficInfo", true)
         AMapBridge.setProperty(m, "allowsBackgroundLocationUpdates", false)
 
@@ -178,6 +191,23 @@ final class NavigationService: NSObject, ObservableObject {
         }
         return "\(mins) 分钟"
     }
+
+    /// 导航中的剩余距离
+    var naviRemainText: String {
+        if remainDistance >= 1000 {
+            return String(format: "%.1f 公里", Double(remainDistance) / 1000.0)
+        }
+        return "\(max(0, remainDistance)) 米"
+    }
+
+    /// 导航中的剩余时间
+    var naviTimeText: String {
+        let mins = max(0, remainSeconds / 60)
+        if mins >= 60 {
+            return "\(mins / 60) 小时 \(mins % 60) 分"
+        }
+        return "\(mins) 分钟"
+    }
 }
 
 // MARK: - 高德回调（选择器必须与 SDK 完全一致）
@@ -227,6 +257,50 @@ extension NavigationService {
     @objc func driveManagerOnArrivedDestination(_ dm: NSObject) {
         DispatchQueue.main.async { [weak self] in
             self?.phase = .ready
+        }
+    }
+
+    // MARK: - 实时导航数据（AMapNaviDriveDataRepresentable）
+
+    /// 导航信息：当前道路 / 下条道路 / 剩余距离时间 / 剩余红绿灯数
+    /// 注意：SDK 声明该参数 nullable，必须用可选类型接，否则传 nil 会崩
+    @objc func driveManager(_ dm: NSObject, updateNaviInfo info: NSObject?) {
+        guard let info = info else { return }
+        let road = AMapBridge.stringProperty(info, "currentRoadName") ?? ""
+        let next = AMapBridge.stringProperty(info, "nextRoadName") ?? ""
+        let dist = AMapBridge.intProperty(info, "routeRemainDistance") ?? 0
+        let secs = AMapBridge.intProperty(info, "routeRemainTime") ?? 0
+        let lights = AMapBridge.intProperty(info, "routeRemainTrafficLightCount") ?? 0
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            // 逐个比对，值没变就不赋值，避免每秒多次重绘把 DriveView 拖卡
+            if self.currentRoad != road { self.currentRoad = road }
+            if self.nextRoad != next { self.nextRoad = next }
+            if self.remainDistance != dist { self.remainDistance = dist }
+            if self.remainSeconds != secs { self.remainSeconds = secs }
+            if self.remainLightCount != lights { self.remainLightCount = lights }
+        }
+    }
+
+    /// 车道信息：laneBackInfo "1|0|0|4"，laneSelectInfo "255|0|0|0"
+    @objc func driveManager(_ dm: NSObject, showLaneBackInfo back: String?, laneSelectInfo sel: String?) {
+        guard let back = back, let sel = sel else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.laneBack != back || self.laneSelect != sel {
+                self.laneBack = back
+                self.laneSelect = sel
+                self.laneKey &+= 1
+            }
+            if !self.laneVisible { self.laneVisible = true }
+        }
+    }
+
+    @objc func driveManagerHideLaneInfo(_ dm: NSObject) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.laneVisible { self.laneVisible = false }
         }
     }
 }
