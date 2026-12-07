@@ -5,6 +5,11 @@ on:
   push:
     branches: [ main, master ]
 
+# 同一分支连续推送时，自动取消排队中的旧构建，避免多个 run 互挤队列
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-15
@@ -16,16 +21,30 @@ jobs:
       - name: 显示 Xcode 版本
         run: xcodebuild -version
 
-      - name: 安装 XcodeGen
-        run: brew install xcodegen
+      # 缓存 CocoaPods 索引 + 已下载的 Pods，命中后 pod install 大幅提速
+      - name: 缓存 CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cocoapods
+            Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('Podfile') }}
+          restore-keys: |
+            pods-${{ runner.os }}-
+
+      - name: 安装 XcodeGen（已装则跳过）
+        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
 
       - name: 生成 Xcode 工程
         run: xcodegen generate
 
+      # 去掉 --repo-update：不再每次强制刷新整个索引（最大耗时项）
       - name: 拉取高德 SDK（可失败降级）
         id: pods
         continue-on-error: true
-        run: pod install --repo-update
+        env:
+          COCOAPODS_DISABLE_STATS: "true"
+        run: pod install --no-repo-update
 
       - name: 编译（无签名）
         run: |
