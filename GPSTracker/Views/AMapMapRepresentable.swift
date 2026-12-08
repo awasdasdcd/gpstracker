@@ -29,23 +29,21 @@ struct AMapMapRepresentable: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         ensureKey()
 
-        // 【闪退修复 v1.9.4】必须用 initWithFrame: 正规初始化 MAMapView。
-        // 旧的 makeInstance 是 class_createInstance + 裸调 init，对象内部的 delegate /
-        // weak 引用相关 ivar 没初始化完整；紧接着 KVC 设 cameraDegree 触发高德
-        // updateInternalMapStatus → objc_initWeak 对未初始化对象建 weak → _objc_fatal 崩溃。
-        // 崩溃栈：MapHeadingBar.body → makeUIView → setValue:forKey → MAMapView → objc_initWeak。
-        let map: UIView
-        if let v = AMapBridge.makeView("MAMapView", frame: UIScreen.main.bounds) as? UIView {
-            map = v
-        } else if let v = AMapBridge.makeInstance("MAMapView") as? UIView {
-            // 极端降级：makeView 不可用才退回旧方式（此时跳过会触发崩溃的 cameraDegree）
-            map = v
-            context.coordinator.skipCamera = true
-        } else {
+        // 【闪退根治 v2.0.0】必须用 Swift 标准 `NSClassFromString as? UIView.Type + init(frame:)`
+        // 走 Objective-C 完整的 alloc + initWithFrame:，让 MAMapView 内部所有 ivar
+        // （_locationManager、delegate weak 等）正确初始化。
+        // 之前 v1.9.4 用的 AMapBridge.makeView/makeInstance 都是 class_createInstance 裸创建 +
+        // 手动调 IMP，绕过了 alloc，内部 ivar 是野指针：
+        //   - 设 showsUserLocation → 内部对野指针 ivar 发 startUpdatingLocation → SIGSEGV
+        //     （x0=.str.86 字符串地址，证实 ivar 非对象）  ← 本次崩溃
+        //   - 设 cameraDegree → objc_initWeak 对未初始化 weak ivar → _objc_fatal SIGABRT
+        // 只有正规 init(frame:) 才能彻底解决，不要再退回 class_createInstance 裸创建方式。
+        guard let mapClass = NSClassFromString("MAMapView") as? UIView.Type else {
             let fallback = UIView()
             fallback.backgroundColor = .black
             return fallback
         }
+        let map = mapClass.init(frame: UIScreen.main.bounds)
 
         AMapBridge.setProperty(map, "showsUserLocation", true)
         AMapBridge.setProperty(map, "showTraffic", showTraffic)
@@ -74,9 +72,7 @@ struct AMapMapRepresentable: UIViewRepresentable {
             c.cameraApplied = true
             // 车头朝上 + 连续跟随（高德内部完成 GCJ-02 转换与旋转）
             AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
-            if !c.skipCamera {
-                setNumber(uiView, "cameraDegree", 55)
-            }
+            setNumber(uiView, "cameraDegree", 55)
             setNumber(uiView, "zoomLevel", Self.defaultZoom)
         }
         // 时间跨越白天/夜晚时自动切换底图（例如 18:00 到点、清晨 6:00 到点）
