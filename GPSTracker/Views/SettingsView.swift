@@ -17,7 +17,29 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                settingsDisplay
+                settingsStyleMap
+                settingsCruise
+                settingsSystem
+                settingsFooter
+            }
+            .padding(18)
+            .padding(.bottom, 74)
+            .frame(maxWidth: 620)
+        }
+        .background(Color.black.opacity(0.55).ignoresSafeArea())
+    }
 
+    @ViewBuilder
+    private var settingsFooter: some View {
+                Text("仪表盘 + 高德地图 + 高德智能巡航，无导航、无广告。")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.textFaint)
+                    .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private var settingsDisplay: some View {
                 section("显示") {
                     HStack {
                         label("arrow.left.arrow.right", "速度单位")
@@ -78,6 +100,7 @@ struct SettingsView: View {
                 }
 
                 // 成套预设：一键套用皮肤 + 形态 + 氛围 + 音乐风格
+
                 section("成套换肤") {
                     HStack(spacing: 10) {
                         ForEach(AppSettings.Preset.allCases) { preset in
@@ -101,6 +124,7 @@ struct SettingsView: View {
                 }
 
                 // 氛围遮罩：盘外暗区氛围（中间开窗露地图）
+
                 section("氛围遮罩") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
@@ -157,6 +181,10 @@ struct SettingsView: View {
                 }
 
                 // 音乐盘风格：原生封面 / 黑胶唱片 / 全息声波
+    }
+
+    @ViewBuilder
+    private var settingsStyleMap: some View {
                 section("音乐盘风格") {
                     HStack(spacing: 10) {
                         ForEach(MusicFace.allCases) { face in
@@ -194,7 +222,10 @@ struct SettingsView: View {
                             .tint(Theme.cyan)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var settingsCruise: some View {
                 section("巡航电子狗") {
                     HStack {
                         label("car.fill", "巡航开关")
@@ -272,7 +303,10 @@ struct SettingsView: View {
                             .lineLimit(1)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var settingsSystem: some View {
                 section("后台音乐") {
                     HStack {
                         label("dot.radiowaves.left.and.right", "读取播放信息")
@@ -422,17 +456,6 @@ struct SettingsView: View {
                             .foregroundColor(loc.hasFix ? Theme.green : Theme.orange)
                     }
                 }
-
-                Text("仪表盘 + 高德地图 + 高德智能巡航，无导航、无广告。")
-                    .font(.system(size: 11))
-                    .foregroundColor(Theme.textFaint)
-                    .padding(.top, 4)
-            }
-            .padding(18)
-            .padding(.bottom, 74)
-            .frame(maxWidth: 620)
-        }
-        .background(Color.black.opacity(0.55).ignoresSafeArea())
     }
 
     private var maskedKey: String {

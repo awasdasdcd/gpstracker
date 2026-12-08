@@ -625,45 +625,53 @@ struct SegDial: View {
             .shadow(color: lit ? on.opacity(0.55) : .clear, radius: lit ? t * 0.8 : 0)
     }
 
+    // 拆成小视图，避免 body 表达式过复杂导致编译器超时
+    private var segmentRings: some View {
+        ForEach(0..<segments, id: \.self) { i in
+            let pos = Double(i) / Double(segments - 1)
+            let lit = pos <= fraction
+            RingArc(startDeg: DialG.tickStart + DialG.tickSweep * pos,
+                    endDeg: DialG.tickStart + DialG.tickSweep * pos + DialG.tickSweep / Double(segments) * 0.68,
+                    radius: r * 0.95)
+                .stroke(lit ? palette.accent : palette.tick.opacity(0.16),
+                        style: StrokeStyle(lineWidth: max(2, r * 0.045), lineCap: .butt))
+                .shadow(color: lit ? palette.accent.opacity(0.5) : .clear, radius: r * 0.02)
+        }
+    }
+
+    private var digitReadout: some View {
+        let digits = String(format: "%03.0f", min(999, speed)).map { Int(String($0)) ?? 0 }
+        let dw = r * 0.20
+        let dh = r * 0.44
+        return HStack(spacing: r * 0.045) {
+            ForEach(Array(digits.enumerated()), id: \.offset) { _, d in
+                sevenSeg(d, dw, dh, on: palette.accent, off: palette.tick)
+            }
+        }
+        .offset(y: -r * 0.06)
+    }
+
+    private var roadReadout: some View {
+        VStack(spacing: r * 0.014) {
+            Text(unit)
+                .font(.system(size: max(8, r * 0.10), weight: .semibold))
+                .foregroundColor(palette.unit)
+            Text(roadName.isEmpty ? "定位中…" : roadName)
+                .font(.system(size: max(7, r * 0.080), weight: .medium))
+                .foregroundColor(roadName.isEmpty ? palette.unit.opacity(0.45) : palette.unit.opacity(0.92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: r * 0.62)
+        }
+        .offset(y: r * 0.36)
+    }
+
     var body: some View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
-
-            // 外圈分段弧：逐格点亮
-            ForEach(0..<segments, id: \.self) { i in
-                let pos = Double(i) / Double(segments - 1)
-                let lit = pos <= fraction
-                RingArc(startDeg: DialG.tickStart + DialG.tickSweep * pos,
-                        endDeg: DialG.tickStart + DialG.tickSweep * pos + DialG.tickSweep / Double(segments) * 0.68,
-                        radius: r * 0.95)
-                    .stroke(lit ? palette.accent : palette.tick.opacity(0.16),
-                            style: StrokeStyle(lineWidth: max(2, r * 0.045), lineCap: .butt))
-                    .shadow(color: lit ? palette.accent.opacity(0.5) : .clear, radius: r * 0.02)
-            }
-
-            // 中央数码管读数（最多三位）
-            let digits = String(format: "%03.0f", min(999, speed)).map { Int(String($0)) ?? 0 }
-            let dw = r * 0.20
-            let dh = r * 0.44
-            HStack(spacing: r * 0.045) {
-                ForEach(Array(digits.enumerated()), id: \.offset) { _, d in
-                    sevenSeg(d, dw, dh, on: palette.accent, off: palette.tick)
-                }
-            }
-            .offset(y: -r * 0.06)
-
-            VStack(spacing: r * 0.014) {
-                Text(unit)
-                    .font(.system(size: max(8, r * 0.10), weight: .semibold))
-                    .foregroundColor(palette.unit)
-                Text(roadName.isEmpty ? "定位中…" : roadName)
-                    .font(.system(size: max(7, r * 0.080), weight: .medium))
-                    .foregroundColor(roadName.isEmpty ? palette.unit.opacity(0.45) : palette.unit.opacity(0.92))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .frame(maxWidth: r * 0.62)
-            }
-            .offset(y: r * 0.36)
+            segmentRings
+            digitReadout
+            roadReadout
         }
         .frame(width: size, height: size)
     }
