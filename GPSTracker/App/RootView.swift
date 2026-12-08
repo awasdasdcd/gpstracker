@@ -217,7 +217,8 @@ struct RootView: View {
             .padding(.bottom, barHeight + 12)
             .allowsHitTesting(true)
         }
-        .allowsHitTesting(false)   // 空白区透传交互，仅 HUD 卡片与按钮接收点击
+        // 注意：不要在外层加 allowsHitTesting(false) —— 它会连带禁用内部按钮的点击，
+        // 导致「结束导航」点了没反应。透明 VStack/Spacer 本身不拦截触摸，空白区天然透传。
     }
 
     /// 悬浮导航入口（车速表/地图/指南针页共用）
@@ -245,7 +246,8 @@ struct RootView: View {
             }
             Spacer()
         }
-        .allowsHitTesting(false)   // 空白区不拦截底图/表盘交互，按钮自身已单独开启
+        // 不要在最外层加 allowsHitTesting(false)：父级 false 会让内部「导航」按钮也点不动。
+        // 透明容器 + Spacer 不拦截触摸，空白区仍可透传到底图/表盘。
     }
 
     private var permissionBanner: some View {
