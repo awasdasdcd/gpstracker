@@ -108,7 +108,7 @@ struct DialBackdrop: View {
     private var r: CGFloat { size / 2 }
     /// 当前生效形状：优先显式指定，否则读当前皮肤（内置/网址）
     private var effectiveShape: SkinShape { shape ?? AppSettings.shared.currentShape }
-    /// squircle 圆角矩形的圆角率（占半径比例），连续圆角≈iOS 原生 squircle
+    /// squircle 圆角矩形的圆角（iOS 15 用旧初始化器，无 .continuous）
     private var corner: CGFloat { r * 0.46 }
 
     var body: some View {
@@ -117,11 +117,11 @@ struct DialBackdrop: View {
                 .shadow(color: palette.bezelGlow.opacity(0.95), radius: r * 0.24)
 
             if effectiveShape == .squircle {
-                RoundedRectangle(cornerRadius: corner * DialG.rimR, style: .continuous)
+                RoundedRectangle(cornerRadius: corner * DialG.rimR)
                     .stroke(palette.rim, lineWidth: max(0.6, r * DialG.rimW))
                     .frame(width: size * DialG.rimR, height: size * DialG.rimR)
 
-                RoundedRectangle(cornerRadius: corner * DialG.bezelR, style: .continuous)
+                RoundedRectangle(cornerRadius: corner * DialG.bezelR)
                     .stroke(palette.bezel, lineWidth: r * DialG.bezelW)
                     .frame(width: size * DialG.bezelR, height: size * DialG.bezelR)
                     .shadow(color: palette.bezelGlow.opacity(0.9), radius: r * 0.18)
@@ -138,35 +138,44 @@ struct DialBackdrop: View {
         }
     }
 
+    /// 盘面内容：按形状拆成两个完整分支，避开 iOS16 的 AnyShape
     @ViewBuilder
     private var faceLayer: some View {
-        if let name = faceImage, UIImage(named: name) != nil {
-            Image(name)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(faceClipShape)
-                .overlay(faceClipShape.fill(Color.black.opacity(0.30)))
-                .overlay(
-                    RadialGradient(colors: [Color.black.opacity(0.55),
-                                            Color.black.opacity(0.10)],
-                                   center: .center,
-                                   startRadius: 0,
-                                   endRadius: size * 0.40)
-                        .clipShape(faceClipShape)
-                )
+        if effectiveShape == .squircle {
+            squareFace
         } else {
-            faceClipShape.fill(face)
-                .frame(width: size, height: size)
+            roundFace
         }
     }
 
-    /// 盘面裁剪形状（随皮肤外形切换），用 AnyShape 抹平类型
-    private var faceClipShape: AnyShape {
-        if effectiveShape == .squircle {
-            return AnyShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+    @ViewBuilder
+    private var roundFace: some View {
+        if let name = faceImage, UIImage(named: name) != nil {
+            Image(name).resizable().scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .overlay(Circle().fill(Color.black.opacity(0.30)))
+                .overlay(RadialGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(0.10)],
+                                        center: .center, startRadius: 0, endRadius: size * 0.40)
+                    .clipShape(Circle()))
         } else {
-            return AnyShape(Circle())
+            Circle().fill(face).frame(width: size, height: size)
+        }
+    }
+
+    @ViewBuilder
+    private var squareFace: some View {
+        let sq = RoundedRectangle(cornerRadius: corner)
+        if let name = faceImage, UIImage(named: name) != nil {
+            Image(name).resizable().scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(sq)
+                .overlay(sq.fill(Color.black.opacity(0.30)))
+                .overlay(RadialGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(0.10)],
+                                        center: .center, startRadius: 0, endRadius: size * 0.40)
+                    .clipShape(sq))
+        } else {
+            sq.fill(face).frame(width: size, height: size)
         }
     }
 }

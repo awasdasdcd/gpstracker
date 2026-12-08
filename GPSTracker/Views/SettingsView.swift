@@ -44,12 +44,14 @@ struct SettingsView: View {
                     .padding(.top, 4)
     }
 
-    /// 皮肤色块形状：圆盘=圆形，方盘=圆角方（v2.0.5 形状可视化）
-    private func presetSwatch(_ p: SkinPreset) -> AnyShape {
+    /// 皮肤色块形状：圆盘=圆形，方盘=圆角方（v2.0.5 形状可视化，iOS15 兼容不用 AnyShape）
+    @ViewBuilder
+    private func presetSwatch(_ p: SkinPreset) -> some View {
         if p.shape == .squircle {
-            return AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            RoundedRectangle(cornerRadius: 8).fill(SafeColor.make(p.accent, fallback: Theme.cyan))
+        } else {
+            Circle().fill(SafeColor.make(p.accent, fallback: Theme.cyan))
         }
-        return AnyShape(Circle())
     }
 
     /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
@@ -79,12 +81,16 @@ struct SettingsView: View {
                                 ZStack {
                                     // 圆盘=圆形色块 / 方盘=圆角方色块，直观区分形状（v2.0.5）
                                     presetSwatch(preset)
-                                        .fill(SafeColor.make(preset.accent, fallback: Theme.cyan))
                                         .frame(width: 30, height: 30)
                                     if selected {
-                                        presetSwatch(preset)
-                                            .stroke(Color.white, lineWidth: 2)
-                                            .frame(width: 38, height: 38)
+                                        Group {
+                                            if preset.shape == .squircle {
+                                                RoundedRectangle(cornerRadius: 11).stroke(Color.white, lineWidth: 2)
+                                            } else {
+                                                Circle().stroke(Color.white, lineWidth: 2)
+                                            }
+                                        }
+                                        .frame(width: 38, height: 38)
                                     }
                                 }
                                 Text(preset.name)
