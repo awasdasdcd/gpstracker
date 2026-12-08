@@ -26,6 +26,8 @@ struct CustomSkin: Equatable {
     // 背景遮罩
     var wash: [String] = []
     var background: String = ""
+    /// 背景壁纸文件名（Bundle 内，如 mecha.jpg）；空=纯色渐变（v2.1.0）
+    var wallpaper: String = ""
     // 音乐盘
     var musicCard: [String] = []
     var musicTitle: String = ""
@@ -142,7 +144,7 @@ final class CustomSkinManager: ObservableObject {
             "name": s.name, "accent": s.accent,
             "dialArc": s.dialArc, "dialTick": s.dialTick, "dialBig": s.dialBig,
             "dialUnit": s.dialUnit, "needle": s.needle, "dialFace": s.dialFace,
-            "wash": s.wash, "background": s.background,
+            "wash": s.wash, "background": s.background, "wallpaper": s.wallpaper,
             "musicCard": s.musicCard, "musicTitle": s.musicTitle, "musicSub": s.musicSub,
             "shape": s.shape, "winShape": s.winShape
         ]
@@ -159,6 +161,7 @@ final class CustomSkinManager: ObservableObject {
         s.dialFace = d["dialFace"] as? [String] ?? []
         s.wash = d["wash"] as? [String] ?? []
         s.background = d["background"] as? String ?? ""
+        s.wallpaper = d["wallpaper"] as? String ?? ""
         s.musicCard = d["musicCard"] as? [String] ?? []
         s.musicTitle = d["musicTitle"] as? String ?? ""
         s.musicSub = d["musicSub"] as? String ?? ""
@@ -274,6 +277,10 @@ final class CustomSkinManager: ObservableObject {
         s.dialFace = SkinJSParser.array(d, key: "face")
         s.wash = SkinJSParser.array(m, key: "wash")
         s.background = s.wash.first ?? ""
+        // 背景壁纸：从 MASK_SKINS.imgSrc 取文件名（v2.1.0）
+        if let src = SkinJSParser.string(m, key: "imgSrc"), src.contains("assets/") {
+            s.wallpaper = (src as NSString).lastPathComponent
+        }
         s.musicCard = SkinJSParser.array(mu, key: "card")
         s.musicTitle = SkinJSParser.string(mu, key: "title") ?? ""
         s.musicSub = SkinJSParser.string(mu, key: "sub") ?? ""

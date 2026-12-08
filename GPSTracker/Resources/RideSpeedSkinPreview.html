@@ -1,0 +1,2377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RideSpeed 皮肤换肤预览台</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#070b0f; --panel:#0e151b; --line:#1d2a33; --txt:#e6eef6; --dim:#7d93a3;
+    --accent:#38e1d6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--txt);
+    font-family:system-ui,"Noto Sans CJK SC",ui-monospace,Menlo,monospace;
+    min-height:100vh; padding:18px;
+  }
+  h1{font-size:17px;font-weight:700;letter-spacing:.5px}
+  .sub{color:var(--dim);font-size:12.5px;margin-top:5px;margin-bottom:14px;line-height:1.7}
+  .stage{display:flex;justify-content:center;position:sticky;top:0;z-index:50;background:var(--bg);padding:10px 0 12px;box-shadow:0 12px 26px rgba(0,0,0,.45)}
+  .frame{width:min(1040px,100%);border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  svg.dash{display:block;width:100%;height:auto}
+
+  /* ===== 皮肤选择面板 ===== */
+  .panel{margin-top:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media(max-width:820px){.panel{grid-template-columns:1fr}}
+  .group{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .group h2{font-size:13px;font-weight:600;margin-bottom:3px}
+  .group .gd{color:var(--dim);font-size:11.5px;margin-bottom:11px}
+  .opts{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{
+    border:1px solid var(--line);background:#0a1116;color:#c6d8e2;
+    border-radius:9px;padding:8px 11px;font-size:12px;cursor:pointer;
+    display:flex;align-items:center;gap:7px;transition:all .15s;
+  }
+  .chip .dot{width:11px;height:11px;border-radius:50%;flex:0 0 auto;border:1px solid rgba(255,255,255,.2)}
+  .chip:hover{border-color:#33505f}
+  .chip.on{border-color:var(--accent);background:#102327;color:#fff}
+  .combo{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .combo .tag{font-size:11.5px;color:var(--dim)}
+  .preset{
+    border:1px solid var(--line);background:#0a1116;color:#c6d8e2;border-radius:9px;
+    padding:8px 12px;font-size:12px;cursor:pointer;
+  }
+  .preset.on{border-color:var(--accent);background:#102327;color:#fff}
+  .editor{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .editor summary{cursor:pointer;list-style:none;font-size:13px;font-weight:600;color:#e6f1f6;display:flex;align-items:center;gap:8px;flex-wrap:wrap;user-select:none}
+  .editor summary::-webkit-details-marker{display:none}
+  .editor>summary .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+  .editor .title{flex:1}
+  .editor .hint{font-size:11px;color:var(--dim);font-weight:400}
+  @media(max-width:560px){
+    .editor summary .title{flex:1 1 100%}
+    .editor summary .hint{margin-left:24px}
+  }
+  .edgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px 26px;margin-top:12px}
+  .edgroup{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+  .edgroup:first-child{border-top:none;padding-top:0;margin-top:4px}
+  .edgroup h4{font-size:11.5px;color:var(--accent);margin:0 0 8px;font-weight:600;letter-spacing:.5px}
+  .sl{margin:9px 0}
+  .sl label{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim);margin-bottom:3px}
+  .sl label b{color:#dcebf2;font-weight:600;font-variant-numeric:tabular-nums}
+  .sl input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;height:22px}
+  .edbtns{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .edbtn{border:1px solid var(--line);background:#0a1116;color:#c6d8e2;border-radius:9px;padding:8px 14px;font-size:12px;cursor:pointer}
+  .edbtn.primary{border-color:var(--accent);background:#102327;color:#fff}
+  .edbtn:active{transform:translateY(1px)}
+  footer{margin-top:16px;color:var(--dim);font-size:11.5px;line-height:1.8}
+</style>
+</head>
+<body>
+  <h1>RideSpeed · 仪表盘皮肤换肤预览台</h1>
+  <div class="sub">
+    画布基准 852 × 393（横屏车机）。三层独立换肤：<b>① 背景遮罩</b>（盘外暗区氛围底色 / 动漫素材 / 暗角，不影响盘面刻度与地图路网）、
+    <b>② 速度仪表盘</b>（左盘刻度 / 进度弧 / 指针 / 数字）、<b>③ 音乐盘</b>（右盘封面 / 进度 / 控制 / 电量）。
+    中间地图始终为主显示区，左右盘悬浮其上。
+  </div>
+
+  <div class="stage">
+    <div class="frame">
+      <svg class="dash" id="dash" viewBox="0 0 852 393" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+  </div>
+
+  <div class="editor" id="editor"></div>
+
+  <div class="panel" id="panel"></div>
+
+  <div class="combo">
+    <span class="tag">成套预设：</span>
+    <span id="presetRow" style="display:inline-flex;flex-wrap:wrap;gap:8px"></span>
+  </div>
+
+  <footer>
+    说明：车速 / 音乐 / 电量均为演示数据；地图路网为矢量示意。选定皮肤后，可把对应配色与结构拆成独立 SVG / CSS 变量接入正式工程。
+  </footer>
+
+<script>
+/* ============================================================
+ * 皮肤定义：三类各 4 套。每套给出配色与渲染开关，渲染器按参数画。
+ * 坐标沿用参考稿：左盘心 (178,166) 右盘心 (675,166)，外半径 124.7，盘面 114。
+ * ============================================================ */
+
+/* ---------- ① 背景遮罩皮肤：铺在地图之上、圆盘之下的氛围层（黄色圈出的盘外暗区），可叠动漫素材；不碰盘面刻度与地图路网 ---------- */
+const IMG = ""; // 壁纸已全部本地化到 ./assets，运行时无需联网
+const MASK_SKINS = {
+  cyber: {
+    name:"青黑暗角", accent:"#38e1d6",
+    wash:["#12303c","#081318"], imgSrc:null, imgOpacity:0,
+    tint:"#08131a", tintOp:.16, vignette:.4,
+    ring:"#1f303d", ringW:9.7, spread:9, glow:"#38e1d6", glowOp:0
+  },
+  classic: {
+    name:"极简深色", accent:"#c8a25a",
+    wash:["#231f18","#0d0b08"], imgSrc:null, imgOpacity:0,
+    tint:"#0d0b08", tintOp:.18, vignette:.4,
+    ring:"#2c271f", ringW:7, spread:12, glow:"#c8a25a", glowOp:0
+  },
+  mecha: {
+    name:"机甲夜景", accent:"#6f96e6",
+    wash:["#16243f","#0a1020"], imgSrc:"assets/mecha.jpg", imgOpacity:.5,
+    tint:"#0a1322", tintOp:.18, vignette:.38,
+    ring:"#26385a", ringW:9.7, spread:10, glow:"#6f96e6", glowOp:.22
+  },
+  cute: {
+    name:"萌系云朵", accent:"#ffb3d9",
+    wash:["#2a1d30","#120b16"], imgSrc:"assets/cute.jpg", imgOpacity:.46,
+    tint:"#160d1c", tintOp:.18, vignette:.38,
+    ring:"#3a2e44", ringW:9.7, spread:10, glow:"#ffb3d9", glowOp:.22
+  },
+  pixel: {
+    name:"像素夜景", accent:"#ffb03a",
+    wash:["#241a12","#0d0906"], imgSrc:"assets/pixel.jpg", imgOpacity:.48,
+    tint:"#160d06", tintOp:.18, vignette:.38,
+    ring:"#3a2c18", ringW:9.7, spread:10, glow:"#ffb03a", glowOp:.22
+  },
+  city: {
+    name:"幻想都市", accent:"#4dd0e6",
+    wash:["#132a30","#081315"], imgSrc:"assets/city.jpg", imgOpacity:.48,
+    tint:"#0a1618", tintOp:.18, vignette:.38,
+    ring:"#26404a", ringW:9.7, spread:10, glow:"#4dd0e6", glowOp:.22
+  },
+  galaxy: {
+    name:"星河银河", accent:"#8ab4ff",
+    wash:["#0e1a33","#05080f"], imgSrc:"assets/galaxy.jpg", imgOpacity:.5,
+    tint:"#060b18", tintOp:.24, vignette:.44,
+    ring:"#2c3f66", ringW:9.7, spread:10, glow:"#7fb0ff", glowOp:.2
+  },
+  nebula: {
+    name:"星盘融合", accent:"#9db8ff",
+    wash:["#0b1328","#04060d"], imgSrc:"assets/nebula.jpg", imgOpacity:.58,
+    tint:"#050a16", tintOp:.18, vignette:.48,
+    ring:"#33456e", ringW:9.7, spread:10, glow:"#8fb0ff", glowOp:.22,
+    blendDial:true
+  },
+  /* ===== 原创动漫 / 卡通插画图层（AI 生成，无版权角色，仅个人预览） ===== */
+  animeStar: {
+    name:"动漫·星夜云海", accent:"#9db8ff",
+    wash:["#101633","#05070f"], imgSrc:"assets/animeStar.jpg", imgOpacity:.6,
+    tint:"#070b1c", tintOp:.2, vignette:.46,
+    ring:"#33406e", ringW:9.7, spread:10, glow:"#8fb0ff", glowOp:.22,
+    blendDial:true
+  },
+  animeCity: {
+    name:"卡通·霓虹都市", accent:"#4de8e0",
+    wash:["#121a30","#070a16"], imgSrc:"assets/animeCity.jpg", imgOpacity:.55,
+    tint:"#080d1c", tintOp:.3, vignette:.44,
+    ring:"#2a3a5e", ringW:9.7, spread:10, glow:"#4de8e0", glowOp:.24,
+    blendDial:true
+  },
+  animeDusk: {
+    name:"动漫·黄昏天空", accent:"#ffb27a",
+    wash:["#2e1c2e","#120a14"], imgSrc:"assets/animeDusk.jpg", imgOpacity:.5,
+    tint:"#1a0e18", tintOp:.42, vignette:.5,
+    ring:"#4a2e3e", ringW:9.7, spread:10, glow:"#ff9a6a", glowOp:.2,
+    blendDial:true
+  },
+  /* ===== 车机壁纸榜 TOP10（参考公开榜单热门风格原创演绎，AI 生成无版权角色） ===== */
+  top10_neon: {
+    name:"榜1·霓虹雨夜", accent:"#35e0e6",
+    wash:["#0c1426","#05070f"], imgSrc:"assets/top10_neon.jpg", imgOpacity:.62,
+    tint:"#070d1c", tintOp:.26, vignette:.5,
+    ring:"#27405e", ringW:9.7, spread:10, glow:"#35e0e6", glowOp:.24, blendDial:true
+  },
+  top10_aurora: {
+    name:"榜2·极光雪原", accent:"#46e6a8",
+    wash:["#0a1a22","#040a10"], imgSrc:"assets/top10_aurora.jpg", imgOpacity:.6,
+    tint:"#06121a", tintOp:.22, vignette:.48,
+    ring:"#1f4a44", ringW:9.7, spread:10, glow:"#46e6a8", glowOp:.22, blendDial:true
+  },
+  top10_space: {
+    name:"榜3·星际漂移", accent:"#7aa8ff",
+    wash:["#0d1030","#05060f"], imgSrc:"assets/top10_space.jpg", imgOpacity:.62,
+    tint:"#070a1c", tintOp:.22, vignette:.5,
+    ring:"#2c3566", ringW:9.7, spread:10, glow:"#7aa8ff", glowOp:.24, blendDial:true
+  },
+  top10_coast: {
+    name:"榜4·落日海岸", accent:"#ff9a5a",
+    wash:["#2e1826","#120810"], imgSrc:"assets/top10_coast.jpg", imgOpacity:.55,
+    tint:"#1c0e18", tintOp:.4, vignette:.52,
+    ring:"#4a2c38", ringW:9.7, spread:10, glow:"#ff9a5a", glowOp:.22, blendDial:true
+  },
+  top10_desert: {
+    name:"榜5·破晓沙海", accent:"#ffb454",
+    wash:["#2c1c10","#120a05"], imgSrc:"assets/top10_desert.jpg", imgOpacity:.55,
+    tint:"#1a1006", tintOp:.38, vignette:.5,
+    ring:"#4a341c", ringW:9.7, spread:10, glow:"#ffb454", glowOp:.22, blendDial:true
+  },
+  top10_gold: {
+    name:"榜6·鎏金暗夜", accent:"#e6c168",
+    wash:["#14120c","#070604"], imgSrc:"assets/top10_gold.jpg", imgOpacity:.6,
+    tint:"#0c0a05", tintOp:.24, vignette:.52,
+    ring:"#3a3018", ringW:9.7, spread:10, glow:"#e6c168", glowOp:.26, blendDial:true
+  },
+  top10_forest: {
+    name:"榜7·雾林秘境", accent:"#7fd6b0",
+    wash:["#0e201c","#06100d"], imgSrc:"assets/top10_forest.jpg", imgOpacity:.6,
+    tint:"#081612", tintOp:.24, vignette:.48,
+    ring:"#24463c", ringW:9.7, spread:10, glow:"#7fd6b0", glowOp:.2, blendDial:true
+  },
+  top10_guofeng: {
+    name:"榜8·国潮山水", accent:"#e8c878",
+    wash:["#0e2420","#061210"], imgSrc:"assets/top10_guofeng.jpg", imgOpacity:.6,
+    tint:"#081612", tintOp:.24, vignette:.5,
+    ring:"#2c4a44", ringW:9.7, spread:10, glow:"#e8c878", glowOp:.22, blendDial:true, motion:"guofeng"
+  },
+  top10_cloud: {
+    name:"榜9·动漫云海", accent:"#f0a8d0",
+    wash:["#2a1a30","#100814"], imgSrc:"assets/top10_cloud.jpg", imgOpacity:.55,
+    tint:"#1a0e20", tintOp:.38, vignette:.52,
+    ring:"#462c50", ringW:9.7, spread:10, glow:"#f0a8d0", glowOp:.22, blendDial:true
+  },
+  top10_flow: {
+    name:"榜10·极简流光", accent:"#5aa8ff",
+    wash:["#0a1226","#04060e"], imgSrc:"assets/top10_flow.jpg", imgOpacity:.62,
+    tint:"#060c1a", tintOp:.2, vignette:.5,
+    ring:"#243a66", ringW:9.7, spread:10, glow:"#5aa8ff", glowOp:.24, blendDial:true
+  },
+  /* ===== 青绿系（用户点名保留） ===== */
+  aurora: {
+    name:"极光青绿", accent:"#4de8c0",
+    wash:["#0f2a26","#071414"], imgSrc:null, imgOpacity:0,
+    tint:"#081412", tintOp:.16, vignette:.38,
+    ring:"#1f443c", ringW:9.7, spread:10, glow:"#4de8c0", glowOp:.2,
+    deco:"diag", decoColor:"#4de8c0",
+    spots:[{cx:130,cy:150,r:160,color:"#1f7a66",op:.26},{cx:730,cy:250,r:160,color:"#1a5a7a",op:.22}]
+  },
+  /* ===== 品牌风格主题（仿大众/宝马/奥迪/小米/理想） ===== */
+  vw: {
+    name:"大众·数字座舱", accent:"#2e9bff",
+    wash:["#151c26","#0a0e15"], imgSrc:null, imgOpacity:0,
+    tint:"#0a0f17", tintOp:.16, vignette:.4,
+    ring:"#28344a", ringW:9.7, spread:10, glow:"#2e9bff", glowOp:.16,
+    deco:"grid", decoColor:"#5fa8e8",
+    spots:[{cx:130,cy:120,r:150,color:"#1c4a7a",op:.26},{cx:720,cy:270,r:150,color:"#1a3a66",op:.2}]
+  },
+  bmw: {
+    name:"宝马·M运动", accent:"#ff2d3f",
+    wash:["#1c0d10","#080506"], imgSrc:null, imgOpacity:0,
+    tint:"#0e0608", tintOp:.18, vignette:.42,
+    ring:"#3d1a20", ringW:9.7, spread:10, glow:"#ff2d3f", glowOp:.24,
+    deco:"diag", decoColor:"#ff2d3f",
+    spots:[{cx:120,cy:250,r:150,color:"#7a1420",op:.3},{cx:740,cy:120,r:150,color:"#2a2a7a",op:.22}]
+  },
+  audi: {
+    name:"奥迪·虚拟座舱", accent:"#e0303e",
+    wash:["#171014","#0a0709"], imgSrc:null, imgOpacity:0,
+    tint:"#0d080a", tintOp:.18, vignette:.4,
+    ring:"#331a20", ringW:9.7, spread:10, glow:"#e0303e", glowOp:.18,
+    deco:null,
+    spots:[{cx:140,cy:130,r:150,color:"#5a1420",op:.28},{cx:720,cy:260,r:150,color:"#3a1420",op:.2}]
+  },
+  xiaomi: {
+    name:"小米·HyperOS", accent:"#ff6a00",
+    wash:["#1d1510","#0c0907"], imgSrc:null, imgOpacity:0,
+    tint:"#110b06", tintOp:.16, vignette:.38,
+    ring:"#3a2a1c", ringW:9.7, spread:10, glow:"#ff6a00", glowOp:.2,
+    deco:null,
+    spots:[{cx:140,cy:200,r:160,color:"#7a3a10",op:.26},{cx:720,cy:180,r:150,color:"#5a2a0c",op:.2}]
+  },
+  li: {
+    name:"理想·家庭座舱", accent:"#2fd07a",
+    wash:["#121a16","#080d0a"], imgSrc:null, imgOpacity:0,
+    tint:"#0a120d", tintOp:.16, vignette:.38,
+    ring:"#22332a", ringW:9.7, spread:10, glow:"#2fd07a", glowOp:.18,
+    deco:null,
+    spots:[{cx:140,cy:240,r:160,color:"#1a5a36",op:.26},{cx:720,cy:140,r:150,color:"#1a4a3a",op:.2}]
+  },
+  /* ===== 六大 IP 风格原创演绎（AI 生成原创角色/场景，不含版权形象，仅个人预览） ===== */
+  ip_funny: {
+    name:"日漫·搞笑乐园", accent:"#ffb454",
+    wash:["#2c2438","#120e1c"], imgSrc:"assets/ip_funny.jpg", imgOpacity:.52,
+    tint:"#1a1220", tintOp:.34, vignette:.5,
+    ring:"#4a3a52", ringW:9.7, spread:10, glow:"#ffb454", glowOp:.22,
+    blendDial:true, motion:"cloudpink"
+  },
+  ip_pirate: {
+    name:"航海·热血冒险", accent:"#ff9a3c",
+    wash:["#12243c","#070d1a"], imgSrc:"assets/ip_pirate.jpg", imgOpacity:.7,
+    tint:"#081426", tintOp:.16, vignette:.44,
+    ring:"#2c4666", ringW:9.7, spread:10, glow:"#ff9a3c", glowOp:.24,
+    blendDial:true, motion:"coast"
+  },
+  ip_ocean: {
+    name:"海底·卡通世界", accent:"#46e0d8",
+    wash:["#0c2a38","#04121a"], imgSrc:"assets/ip_ocean.jpg", imgOpacity:.55,
+    tint:"#061820", tintOp:.3, vignette:.5,
+    ring:"#1f4a52", ringW:9.7, spread:10, glow:"#46e0d8", glowOp:.22,
+    blendDial:true, motion:"aurora"
+  },
+  ip_wuxia: {
+    name:"国漫·武侠江湖", accent:"#d8b878",
+    wash:["#16241f","#08100d"], imgSrc:"assets/ip_wuxia.jpg", imgOpacity:.72,
+    tint:"#0a1612", tintOp:.14, vignette:.44,
+    ring:"#2c4a40", ringW:9.7, spread:10, glow:"#d8b878", glowOp:.2,
+    blendDial:true, motion:"guofeng"
+  },
+  ip_xianxia: {
+    name:"仙侠·修真云海", accent:"#a8c0ff",
+    wash:["#141438","#07071a"], imgSrc:"assets/ip_xianxia.jpg", imgOpacity:.7,
+    tint:"#0a0a20", tintOp:.16, vignette:.44,
+    ring:"#343a6e", ringW:9.7, spread:10, glow:"#a8c0ff", glowOp:.24,
+    blendDial:true, motion:"flow"
+  },
+  ip_darkwuxia: {
+    name:"暗黑·雨夜江湖", accent:"#d8a050",
+    wash:["#23272f","#0d0f14"], imgSrc:"assets/ip_darkwuxia.jpg", imgOpacity:.82,
+    tint:"#0a0c10", tintOp:.1, vignette:.4,
+    ring:"#33383f", ringW:9.7, spread:10, glow:"#d8a050", glowOp:.2,
+    blendDial:true, motion:"rain"
+  },
+  /* ===== 仙逆 / 剑来 意境原创全套（原创场景与剪影，不含版权角色/标志，仅个人预览） ===== */
+  ip_jianlai: {
+    name:"剑来·浩然剑气", accent:"#7fe0d0",
+    wash:["#12303a","#07141c"], imgSrc:"assets/ip_jianlai.jpg", imgOpacity:.72,
+    tint:"#081820", tintOp:.24, vignette:.55,
+    ring:"#2c5a5e", ringW:9.7, spread:10, glow:"#7fe0d0", glowOp:.24,
+    blendDial:true, motion:"flow"
+  },
+  ip_xianni: {
+    name:"仙逆·逆天紫雷", accent:"#b478ff",
+    wash:["#1c1030","#0a0616"], imgSrc:"assets/ip_xianni.jpg", imgOpacity:.74,
+    tint:"#120820", tintOp:.22, vignette:.5,
+    ring:"#3a2a66", ringW:9.7, spread:10, glow:"#b478ff", glowOp:.26,
+    blendDial:true, motion:"neon"
+  },
+  ip_jianxin: {
+    name:"剑来·山水剑心", accent:"#8fd8a8",
+    wash:["#16302a","#0a1814"], imgSrc:"assets/ip_jianxin.jpg", imgOpacity:.6,
+    tint:"#0a1a14", tintOp:.32, vignette:.55,
+    ring:"#2c5244", ringW:9.7, spread:10, glow:"#8fd8a8", glowOp:.22,
+    blendDial:true, motion:"forest"
+  }
+};
+
+/* ---------- 动态风格映射：每款遮罩按其视觉风格匹配一套循环动效（国潮款在皮肤内自带 motion:"guofeng"） ---------- */
+const MOTION_MAP = {
+  cyber:"neon", classic:"golddust",
+  mecha:"neon", cute:"cloudpink", pixel:"neon", city:"neon",
+  galaxy:"stars", nebula:"stars", animeStar:"stars", animeCity:"neon", animeDusk:"dusk",
+  top10_neon:"rain", top10_aurora:"aurora", top10_space:"stars", top10_coast:"coast",
+  top10_desert:"sand", top10_gold:"gold", top10_forest:"forest", top10_cloud:"cloud",
+  top10_flow:"flow",
+  aurora:"aurora", vw:"brand", bmw:"brand", audi:"brand", xiaomi:"brand", li:"brand"
+};
+
+/* ---------- ② 仪表盘皮肤 ---------- */
+const DIAL_SKINS = {
+  cyber: {
+    name:"赛博数字", accent:"#38e1d6", arc:"#38e1d6", arcTrack:"#1f303d",
+    tick:"#cfe3f0", tickText:"#a9c0d2", big:"#f4f9ff", unit:"#8ecfdb",
+    style:"arc", glow:true, needle:"#ff4d5e", face:["#16232e","#070c11"]
+  },
+  classic: {
+    name:"机械指针", accent:"#c8a25a", arc:"#c8a25a", arcTrack:"#2c271f",
+    tick:"#e8d9b8", tickText:"#c9b486", big:"#fbf3e2", unit:"#b89a62",
+    style:"needle", glow:false, needle:"#e0483a", face:["#1c1914","#0b0a08"]
+  },
+  sport: {
+    name:"运动双弧", accent:"#ff5c7a", arc:"#ff5c7a", arcTrack:"#33161c",
+    tick:"#ffd6dc", tickText:"#e79aa6", big:"#fff0f2", unit:"#ff9aa8",
+    style:"dual", glow:true, needle:"#ffd23a", face:["#221016","#0c0709"]
+  },
+  seg: {
+    name:"数码管", accent:"#fbbf24", arc:"#fbbf24", arcTrack:"#2e2714",
+    tick:"#ffe9b0", tickText:"#d9b866", big:"#fff4d6", unit:"#d9b866",
+    style:"seg", glow:true, needle:"#fbbf24", face:["#1d1808","#0a0803"]
+  },
+  /* ===== 品牌风格表盘 ===== */
+  vw: {
+    name:"大众·蓝白仪表", accent:"#2e9bff", arc:"#2e9bff", arcTrack:"#1c2836",
+    tick:"#e6eef7", tickText:"#9fb4c8", big:"#ffffff", unit:"#7fb4e0",
+    style:"arc", glow:true, needle:"#2e9bff", face:["#18222e","#0a0f16"]
+  },
+  bmw: {
+    name:"宝马·M红针", accent:"#ff2d3f", arc:"#ff2d3f", arcTrack:"#33141a",
+    tick:"#ffd9dd", tickText:"#e79aa6", big:"#ffffff", unit:"#ff8a96",
+    style:"needle", glow:true, needle:"#ff2d3f", face:["#1c0e12","#0a0507"]
+  },
+  audi: {
+    name:"奥迪·红环仪表", accent:"#e0303e", arc:"#e0303e", arcTrack:"#2e161c",
+    tick:"#f2e4e7", tickText:"#c99aa2", big:"#ffffff", unit:"#e08a94",
+    style:"arc", glow:false, needle:"#e0303e", face:["#171014","#0a0709"]
+  },
+  xiaomi: {
+    name:"小米·橙光数码", accent:"#ff6a00", arc:"#ff6a00", arcTrack:"#2e1c10",
+    tick:"#ffe6d0", tickText:"#d9a878", big:"#ffffff", unit:"#ffb070",
+    style:"seg", glow:true, needle:"#ff6a00", face:["#1d140c","#0a0705"]
+  },
+  li: {
+    name:"理想·柔绿仪表", accent:"#2fd07a", arc:"#2fd07a", arcTrack:"#16281e",
+    tick:"#dff5e8", tickText:"#93c8a8", big:"#ffffff", unit:"#7fd8a4",
+    style:"arc", glow:false, needle:"#2fd07a", face:["#121a16","#080d0a"]
+  },
+  /* ===== 机甲 / 科幻 / 未来 / 赛道 风格表盘 ===== */
+  mecha: {
+    name:"机甲·重装仪表", accent:"#ff8a2a", arc:"#ff8a2a", arcTrack:"#2a1c10",
+    tick:"#d8e0e8", tickText:"#9aa8b4", big:"#f2f6fa", unit:"#ffb066",
+    style:"needle", glow:true, needle:"#ff5a1f", face:["#2a3038","#0c0f13"]
+  },
+  holo: {
+    name:"科幻·全息仪表", accent:"#46e6ff", arc:"#46e6ff", arcTrack:"#12303e",
+    tick:"#c8f6ff", tickText:"#7fc8dc", big:"#eafcff", unit:"#6fd8f0",
+    style:"arc", glow:true, needle:"#7ff0ff", face:["#0e2a3a","#060e18"]
+  },
+  future: {
+    name:"未来·极简仪表", accent:"#8ab4ff", arc:"#8ab4ff", arcTrack:"#1a2438",
+    tick:"#e6eeff", tickText:"#9fb2d8", big:"#ffffff", unit:"#a9c2ff",
+    style:"arc", glow:true, needle:"#cfe0ff", face:["#1c2640","#0a0f1e"]
+  },
+  carbon: {
+    name:"赛道·碳纤仪表", accent:"#ff2d3f", arc:"#ff2d3f", arcTrack:"#2a1014",
+    tick:"#e8e8ec", tickText:"#a8a8b4", big:"#ffffff", unit:"#ff8a96",
+    style:"dual", glow:true, needle:"#ffd23a", face:["#1e1e24","#08080c"]
+  },
+  /* ===== IP 主题专属表盘：搞笑日漫 / 热血航海 / 海底卡通 ===== */
+  funny: {
+    name:"日漫·糖果卡通表", accent:"#ff7ab8", arc:"#ff7ab8", arcTrack:"#3a2238",
+    tick:"#ffe9a8", tickText:"#f0b8d8", big:"#fff6fb", unit:"#ffb0d4",
+    style:"dual", glow:true, needle:"#ffd23a", face:["#3a2440","#170e1e"], deco:"funny"
+  },
+  pirate: {
+    name:"航海·黄铜罗盘表", accent:"#e0b25e", arc:"#e0b25e", arcTrack:"#2c2414",
+    tick:"#f0dcae", tickText:"#c8a868", big:"#fbf2dc", unit:"#d8b46a",
+    style:"needle", glow:false, needle:"#e8503a", face:["#18283e","#0a1220"], deco:"pirate"
+  },
+  ocean: {
+    name:"海底·气泡通透表", accent:"#46e6ff", arc:"#46e6ff", arcTrack:"#0e3040",
+    tick:"#c8f6ff", tickText:"#7fc8dc", big:"#eafcff", unit:"#6fd8f0",
+    style:"arc", glow:true, needle:"#ff9a6a", face:["#0a2c3e","#04121c"], deco:"ocean"
+  },
+  /* ===== 仙逆 / 剑来 意境专属表盘 ===== */
+  jianlai: {
+    name:"剑来·浩然剑表", accent:"#7fe0d0", arc:"#7fe0d0", arcTrack:"#16383c",
+    tick:"#d8f6ee", tickText:"#8fc8c0", big:"#f2fffb", unit:"#8fe0d0",
+    style:"arc", glow:true, needle:"#e8c878", face:["#0e2c30","#051418"], deco:"jianlai"
+  },
+  xianni: {
+    name:"仙逆·紫雷逆表", accent:"#b478ff", arc:"#b478ff", arcTrack:"#2a1840",
+    tick:"#ecdfff", tickText:"#b89ae0", big:"#f8f2ff", unit:"#c8a4ff",
+    style:"dual", glow:true, needle:"#ff5a6a", face:["#241238","#0c0618"], deco:"xianni"
+  },
+  jianxin: {
+    name:"剑心·山水青表", accent:"#8fd8a8", arc:"#8fd8a8", arcTrack:"#1c382c",
+    tick:"#e4f6e8", tickText:"#9cc8a8", big:"#f4fcf6", unit:"#a8d8b4",
+    style:"needle", glow:false, needle:"#e8c878", face:["#143028","#081410"], deco:"jianxin"
+  }
+};
+
+/* ---------- 动漫封面素材位（占位卡；换正式图时把 imgSrc 指向你本地授权/CC0 图片） ----------
+ * 注意：蜡笔小新、海贼王等角色受版权保护，仅供个人本地测试；随 App 公开发布需自有授权或改用 CC0 素材。 */
+const ANIME_COVERS = {
+  none:   {name:"原生封面", tag:"", c1:"#183440", c2:"#091419", imgSrc:null},
+  c1:     {name:"角色 A · 黄", tag:"角色A", c1:"#f5c518", c2:"#5a3d08", imgSrc:null},
+  c2:     {name:"角色 B · 红", tag:"角色B", c1:"#e23b3b", c2:"#4a0f14", imgSrc:null},
+  c3:     {name:"角色 C · 蓝", tag:"角色C", c1:"#2f6fd6", c2:"#0d254a", imgSrc:null},
+  c4:     {name:"角色 D · 粉", tag:"角色D", c1:"#ff77bb", c2:"#4a1630", imgSrc:null}
+};
+
+/* ---------- ③ 音乐盘皮肤 ---------- */
+const MUSIC_SKINS = {
+  cyber: {
+    name:"黑胶霓虹", accent:"#38e1d6", ring:"#38e1d6",
+    cover:["#2f6076","#1a3a4a","#0b1a22"], card:["#183440","#091419"],
+    title:"#ffffff", sub:"#7fd8cf", sub2:"#8fa6b8", prog:"#38e1d6",
+    style:"vinyl", glow:true, battery:"#38e1d6"
+  },
+  classic: {
+    name:"卡片专辑", accent:"#c8a25a", ring:"#c8a25a",
+    cover:["#3a3222","#241f14","#120f08"], card:["#241f14","#0d0b07"],
+    title:"#fbf3e2", sub:"#c9b486", sub2:"#8f8266", prog:"#c8a25a",
+    style:"card", glow:false, battery:"#c8a25a"
+  },
+  anime: {
+    name:"日系粉樱", accent:"#ff77bb", ring:"#ff77bb",
+    cover:["#5a2440","#3a1830","#180a16"], card:["#3a1830","#140810"],
+    title:"#fff0f7", sub:"#ff9ecb", sub2:"#c98aa6", prog:"#ff77bb",
+    style:"vinyl", glow:true, battery:"#ff77bb"
+  },
+  holo: {
+    name:"全息声波", accent:"#44ddff", ring:"#44ddff",
+    cover:["#1c3a5a","#12243a","#08121e"], card:["#12243a","#070d16"],
+    title:"#eafcff", sub:"#7fdcff", sub2:"#86a8b8", prog:"#44ddff",
+    style:"wave", glow:true, battery:"#44ddff"
+  },
+  /* ===== 品牌风格音乐盘 ===== */
+  vw: {
+    name:"大众·蓝调音乐", accent:"#2e9bff", ring:"#2e9bff",
+    cover:["#1f4a72","#14304a","#0a1a28"], card:["#16283a","#0a121c"],
+    title:"#ffffff", sub:"#8fc4ee", sub2:"#8fa6b8", prog:"#2e9bff",
+    style:"vinyl", glow:true, battery:"#2e9bff"
+  },
+  bmw: {
+    name:"宝马·M音乐", accent:"#ff2d3f", ring:"#ff2d3f",
+    cover:["#5a1a24","#3a1018","#18060a"], card:["#2a1016","#12060a"],
+    title:"#ffffff", sub:"#ff9aa6", sub2:"#c98a96", prog:"#ff2d3f",
+    style:"vinyl", glow:true, battery:"#ff2d3f"
+  },
+  audi: {
+    name:"奥迪·红卡音乐", accent:"#e0303e", ring:"#e0303e",
+    cover:["#4a1a22","#2e1016","#14060a"], card:["#241016","#0e0608"],
+    title:"#ffffff", sub:"#e79aa6", sub2:"#a88a92", prog:"#e0303e",
+    style:"card", glow:false, battery:"#e0303e"
+  },
+  xiaomi: {
+    name:"小米·橙卡音乐", accent:"#ff6a00", ring:"#ff6a00",
+    cover:["#5a3210","#3a2008","#1a1004"], card:["#2a1c10","#120c06"],
+    title:"#ffffff", sub:"#ffb070", sub2:"#b89a82", prog:"#ff6a00",
+    style:"card", glow:true, battery:"#ff6a00"
+  },
+  li: {
+    name:"理想·绿波音乐", accent:"#2fd07a", ring:"#2fd07a",
+    cover:["#1a4a30","#103020","#081810"], card:["#12281c","#08120c"],
+    title:"#ffffff", sub:"#8fe0b4", sub2:"#8aa898", prog:"#2fd07a",
+    style:"wave", glow:false, battery:"#2fd07a"
+  },
+  /* ===== 机甲 / 科幻 / 未来 / 赛道 音乐盘 ===== */
+  mecha: {
+    name:"机甲·能量音乐", accent:"#ff8a2a", ring:"#ff8a2a",
+    cover:["#3a2a16","#241808","#120c04"], card:["#241c12","#0e0a06"],
+    title:"#fff4e6", sub:"#ffb066", sub2:"#b8906a", prog:"#ff8a2a",
+    style:"vinyl", glow:true, battery:"#ff8a2a"
+  },
+  holo: {
+    name:"科幻·全息音乐", accent:"#46e6ff", ring:"#46e6ff",
+    cover:["#123a4a","#0c2434","#06121c"], card:["#0e2434","#07101a"],
+    title:"#eafcff", sub:"#7fdcff", sub2:"#7fa8b8", prog:"#46e6ff",
+    style:"wave", glow:true, battery:"#46e6ff"
+  },
+  future: {
+    name:"未来·悬浮音乐", accent:"#8ab4ff", ring:"#8ab4ff",
+    cover:["#22304e","#16203a","#0a1020"], card:["#16203a","#0a0f1c"],
+    title:"#ffffff", sub:"#a9c2ff", sub2:"#8fa0c8", prog:"#8ab4ff",
+    style:"vinyl", glow:true, battery:"#8ab4ff"
+  },
+  carbon: {
+    name:"赛道·碳纤音乐", accent:"#ff2d3f", ring:"#ff2d3f",
+    cover:["#3a1418","#240c10","#100406"], card:["#220e12","#0e0608"],
+    title:"#ffffff", sub:"#ff8a96", sub2:"#c88a92", prog:"#ff2d3f",
+    style:"card", glow:true, battery:"#ff2d3f"
+  },
+  /* ===== IP 主题专属音乐盘 ===== */
+  funny: {
+    name:"日漫·糖果音乐", accent:"#ff7ab8", ring:"#ff7ab8",
+    cover:["#5a2a48","#3a1830","#1a0a18"], card:["#3a1c34","#160a14"],
+    title:"#fff0f7", sub:"#ff9ecb", sub2:"#d08aa8", prog:"#ff7ab8",
+    style:"wave", glow:true, battery:"#ff7ab8", deco:"funny"
+  },
+  pirate: {
+    name:"航海·罗盘音乐", accent:"#e0b25e", ring:"#e0b25e",
+    cover:["#3a2e16","#241c0c","#120e04"], card:["#241c10","#0e0a04"],
+    title:"#fbf2dc", sub:"#e0b25e", sub2:"#b89868", prog:"#e0b25e",
+    style:"vinyl", glow:false, battery:"#e0b25e", deco:"pirate"
+  },
+  ocean: {
+    name:"海底·气泡音乐", accent:"#46e6ff", ring:"#46e6ff",
+    cover:["#123a4a","#0c2434","#06121c"], card:["#0e2838","#07141e"],
+    title:"#eafcff", sub:"#7fdcff", sub2:"#7fa8b8", prog:"#46e6ff",
+    style:"wave", glow:true, battery:"#46e6ff", deco:"ocean"
+  },
+  /* ===== 仙逆 / 剑来 意境专属音乐盘 ===== */
+  jianlai: {
+    name:"剑来·剑气音乐", accent:"#7fe0d0", ring:"#7fe0d0",
+    cover:["#1c4a48","#12302e","#081818"], card:["#12302e","#081414"],
+    title:"#f2fffb", sub:"#8fe0d0", sub2:"#7fa8a0", prog:"#7fe0d0",
+    style:"vinyl", glow:true, battery:"#e8c878", deco:"jianlai"
+  },
+  xianni: {
+    name:"仙逆·雷龙音乐", accent:"#b478ff", ring:"#b478ff",
+    cover:["#3a1e5a","#241238","#100820"], card:["#241238","#0e0618"],
+    title:"#f8f2ff", sub:"#c8a4ff", sub2:"#9a80c0", prog:"#b478ff",
+    style:"wave", glow:true, battery:"#ff5a6a", deco:"xianni"
+  },
+  jianxin: {
+    name:"剑心·山水音乐", accent:"#8fd8a8", ring:"#8fd8a8",
+    cover:["#244838","#163024","#0a1812"], card:["#163024","#0a140e"],
+    title:"#f4fcf6", sub:"#a8d8b4", sub2:"#88a890", prog:"#8fd8a8",
+    style:"vinyl", glow:false, battery:"#e8c878", deco:"jianxin"
+  }
+};
+
+/* ---------- 成套预设（同色系配对：遮罩 / 表盘 / 音乐盘主色协调） ---------- */
+const PRESETS = {
+  cyber:  {name:"青蓝科技", mask:"cyber",  dial:"cyber",  music:"cyber"},
+  classic:{name:"暖金经典", mask:"classic",dial:"classic",music:"classic"},
+  blossom:{name:"粉紫萌系", mask:"cute",   dial:"sport",  music:"anime"},
+  brand_vw:    {name:"大众", mask:"vw",    dial:"vw",    music:"vw",    shape:"circle",   winShape:"arc"},
+  brand_bmw:   {name:"宝马", mask:"bmw",   dial:"bmw",   music:"bmw",   shape:"circle",   winShape:"arc"},
+  brand_audi:  {name:"奥迪", mask:"audi",  dial:"audi",  music:"audi",  shape:"circle",   winShape:"arc"},
+  brand_xiaomi:{name:"小米", mask:"xiaomi",dial:"xiaomi",music:"xiaomi",shape:"squircle", winShape:"round"},
+  brand_li:    {name:"理想", mask:"li",    dial:"li",    music:"li",    shape:"squircle", winShape:"round"},
+  galaxy:      {name:"星河银河", mask:"galaxy", dial:"cyber", music:"cyber", shape:"circle",   winShape:"arc"},
+  nebula:      {name:"星盘融合", mask:"nebula", dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  anime_star:  {name:"星夜云海", mask:"animeStar", dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  anime_city:  {name:"霓虹都市", mask:"animeCity", dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  anime_dusk:  {name:"黄昏天空", mask:"animeDusk", dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_neon:   {name:"榜1·霓虹雨夜", mask:"top10_neon",   dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_aurora: {name:"榜2·极光雪原", mask:"top10_aurora", dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_space: {name:"榜3·星际漂移", mask:"top10_space",  dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_coast:  {name:"榜4·落日海岸", mask:"top10_coast",  dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_desert: {name:"榜5·破晓沙海", mask:"top10_desert", dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_gold:   {name:"榜6·鎏金暗夜", mask:"top10_gold",   dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_forest: {name:"榜7·雾林秘境", mask:"top10_forest", dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_guofeng:{name:"榜8·国潮山水", mask:"top10_guofeng",dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_cloud:  {name:"榜9·动漫云海", mask:"top10_cloud",  dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  top10_flow:   {name:"榜10·极简流光",mask:"top10_flow",   dial:"cyber", music:"cyber", shape:"squircle", winShape:"square"},
+  /* ===== 春夏秋冬成套主题（季节背景层 + 联动配色皮肤） ===== */
+  season_spring:{name:"春·樱语", season:"spring", mask:"cute",          dial:"sport",   music:"anime",   shape:"squircle", winShape:"square"},
+  season_summer:{name:"夏·晴海", season:"summer", mask:"top10_coast",   dial:"cyber",   music:"cyber",   shape:"squircle", winShape:"square"},
+  season_autumn:{name:"秋·枫语", season:"autumn", mask:"top10_desert",  dial:"classic", music:"classic", shape:"squircle", winShape:"square"},
+  season_winter:{name:"冬·雪境", season:"winter", mask:"top10_aurora",  dial:"vw",      music:"vw",      shape:"squircle", winShape:"square"},
+  /* ===== 融入式套系：表盘去边框、融入背景，联动指针/边框/律动/季节/天气 ===== */
+  imm_star:   {name:"套系·星穹沉浸", immersive:"flush", mask:"top10_space",  dial:"cyber",   music:"cyber",   needle:"glow",   bezel:"glow",   rhythm:"beat", season:"none",    weather:"night", shape:"squircle", winShape:"square"},
+  imm_spring: {name:"套系·樱语漫舞", immersive:"flush", mask:"cute",         dial:"sport",   music:"anime",   needle:"slim",   bezel:"glass",  rhythm:"soft", season:"spring",  weather:"sunny", shape:"squircle", winShape:"square"},
+  imm_aurora: {name:"套系·极光幻境", immersive:"flush", mask:"top10_aurora",  dial:"cyber",   music:"cyber",   needle:"glow",   bezel:"glow",   rhythm:"soft", season:"none",    weather:"night", shape:"squircle", winShape:"square"},
+  imm_guofeng:{name:"套系·国潮山水", immersive:"flush", mask:"top10_guofeng",dial:"classic", music:"classic", needle:"blade",  bezel:"double", rhythm:"soft", season:"none",    weather:"fog",   shape:"squircle", winShape:"square"},
+  imm_forest: {name:"套系·雾林萤火", immersive:"flush", mask:"top10_forest", dial:"li",      music:"li",      needle:"slim",   bezel:"glass",  rhythm:"soft", season:"none",    weather:"fog",   shape:"squircle", winShape:"square"},
+  imm_coast:  {name:"套系·落日海岸", immersive:"flush", mask:"top10_coast",  dial:"classic", music:"classic", needle:"blade",  bezel:"glass",  rhythm:"soft", season:"summer",  weather:"sunny", shape:"squircle", winShape:"square"},
+  /* ===== 机甲 / 科幻 / 未来 / 赛道 成套主题（重点展示新指针 + 新边框） ===== */
+  set_mecha:  {name:"机甲·重装", mask:"mecha",       dial:"mecha",  music:"mecha",  needle:"mechaNeedle", bezel:"mechaBezel", rhythm:"beat", shape:"squircle", winShape:"square"},
+  set_holo:   {name:"科幻·全息", mask:"top10_space", dial:"holo",   music:"holo",   needle:"holoNeedle",  bezel:"hudBezel",   rhythm:"soft", shape:"circle",   winShape:"arc"},
+  set_future: {name:"未来·极简", mask:"top10_flow",  dial:"future", music:"future", needle:"futureNeedle",bezel:"futureBezel",rhythm:"soft", shape:"squircle", winShape:"square"},
+  set_carbon: {name:"赛道·碳纤", mask:"top10_neon",  dial:"carbon", music:"carbon", needle:"carbonNeedle",bezel:"carbonBezel",rhythm:"beat", shape:"circle",   winShape:"arc"},
+  set_starship:{name:"星舰·指挥舱", mask:"galaxy",    dial:"holo",   music:"holo",   needle:"holoNeedle",  bezel:"hudBezel",   rhythm:"beat", shape:"squircle", winShape:"square", weather:"night"},
+  /* ===== 六大 IP 风格成套主题（原创演绎，背景为 AI 原创插画） ===== */
+  set_funny:    {name:"套系·搞笑日漫", mask:"ip_funny",    dial:"funny",  music:"funny",  needle:"funnyNeedle", bezel:"funnyBezel", rhythm:"soft", shape:"squircle", winShape:"square"},
+  set_pirate:   {name:"套系·热血航海", mask:"ip_pirate",   dial:"pirate", music:"pirate", needle:"pirateNeedle",bezel:"pirateBezel",rhythm:"beat", shape:"circle",   winShape:"arc"},
+  set_ocean:    {name:"套系·海底卡通", mask:"ip_ocean",    dial:"ocean",  music:"ocean",  needle:"oceanNeedle", bezel:"oceanBezel", rhythm:"soft", shape:"squircle", winShape:"square"},
+  set_wuxia:    {name:"套系·国漫武侠", mask:"ip_wuxia",    dial:"classic",music:"classic",needle:"blade",       bezel:"double",     rhythm:"soft", shape:"circle",   winShape:"arc"},
+  set_xianxia:  {name:"套系·仙侠修真", mask:"ip_xianxia",  dial:"future", music:"future", needle:"futureNeedle",bezel:"futureBezel",rhythm:"soft", shape:"squircle", winShape:"square", weather:"night"},
+  set_darkwuxia:{name:"套系·暗黑武侠", mask:"ip_darkwuxia",dial:"carbon", music:"carbon", needle:"carbonNeedle",bezel:"carbonBezel",rhythm:"beat", shape:"circle",   winShape:"arc", weather:"rain"},
+  /* ===== 仙逆 / 剑来 意境成套主题（原创背景 + 专属表盘/音乐盘/指针/边框） ===== */
+  set_jianlai: {name:"套系·剑来浩然", mask:"ip_jianlai", dial:"jianlai", music:"jianlai", needle:"jianlaiNeedle", bezel:"jianlaiBezel", rhythm:"beat", shape:"squircle", winShape:"square"},
+  set_xianni:  {name:"套系·仙逆逆天", mask:"ip_xianni",  dial:"xianni",  music:"xianni",  needle:"xianniNeedle",  bezel:"xianniBezel",  rhythm:"beat", shape:"squircle", winShape:"square", weather:"night"},
+  set_jianxin: {name:"套系·剑心山水", mask:"ip_jianxin", dial:"jianxin", music:"jianxin", needle:"jianxinNeedle", bezel:"jianxinBezel", rhythm:"soft", shape:"squircle", winShape:"square", weather:"sunny"}
+};
+
+/* ---------- ⑪ 表盘融入模式：frame 带边框 / flush 去边框融入背景 ---------- */
+const IMMERSIVE = {
+  frame:{name:"带边框", accent:"#8fa6b8"},
+  flush:{name:"融入无边框", accent:"#5ff0e0"}
+};
+
+/* ---------- ⑤ 表盘指针造型 ---------- */
+const NEEDLE_STYLES = {
+  auto:   {name:"随表盘", accent:"#9fb4c8"},
+  slim:   {name:"柳叶针", accent:"#e8f4ff"},
+  blade:  {name:"刀形针", accent:"#ffd27a"},
+  diamond:{name:"菱形针", accent:"#ff8aa0"},
+  glow:   {name:"辉光针", accent:"#5ff0e0"},
+  mechaNeedle:{name:"装甲能量针", accent:"#ff8a2a"},
+  holoNeedle: {name:"全息残影针", accent:"#46e6ff"},
+  futureNeedle:{name:"悬浮光球针", accent:"#8ab4ff"},
+  carbonNeedle:{name:"赛道锐针", accent:"#ffd23a"},
+  funnyNeedle:{name:"糖果圆头针", accent:"#ffd23a"},
+  pirateNeedle:{name:"罗盘菱针", accent:"#e8503a"},
+  oceanNeedle:{name:"水滴气泡针", accent:"#ff9a6a"},
+  jianlaiNeedle:{name:"长剑剑刃针", accent:"#e8c878"},
+  xianniNeedle:{name:"紫电雷剑针", accent:"#b478ff"},
+  jianxinNeedle:{name:"山水竹剑针", accent:"#8fd8a8"},
+  none:   {name:"无指针", accent:"#333333"}
+};
+/* ---------- ⑤⁺ 指针脉冲 / 激光特效（颜色跟随表盘皮肤） ---------- */
+const NEEDLE_FX = {
+  both:  {name:"脉冲+激光", accent:"#ff5a1f"},
+  pulse: {name:"仅脉冲", accent:"#ffb066"},
+  laser: {name:"仅激光", accent:"#46e6ff"},
+  off:   {name:"关闭特效", accent:"#5a6470"}
+};
+/* ---------- ⑥ 边框样式 ---------- */
+const BEZEL_STYLES = {
+  classic:{name:"经典细环", accent:"#8fa6b8"},
+  double: {name:"双层金属", accent:"#d8e4ee"},
+  tick:   {name:"刻度齿圈", accent:"#c8a25a"},
+  glow:   {name:"辉光边框", accent:"#38e1d6"},
+  glass:  {name:"玻璃高光", accent:"#bfe8ff"},
+  mechaBezel:{name:"装甲分段环", accent:"#ff8a2a"},
+  hudBezel:  {name:"全息HUD环", accent:"#46e6ff"},
+  futureBezel:{name:"霓虹悬浮环", accent:"#8ab4ff"},
+  carbonBezel:{name:"碳纤赛道环", accent:"#ff2d3f"},
+  funnyBezel:{name:"糖果圆珠环", accent:"#ff7ab8"},
+  pirateBezel:{name:"黄铜铆钉环", accent:"#e0b25e"},
+  oceanBezel:{name:"气泡波浪环", accent:"#46e6ff"},
+  jianlaiBezel:{name:"万剑朝宗环", accent:"#e8c878"},
+  xianniBezel:{name:"雷纹古神环", accent:"#b478ff"},
+  jianxinBezel:{name:"竹影山水环", accent:"#8fd8a8"}
+};
+/* ---------- ⑦ 律动感强度（SMIL 循环，无需定时器） ---------- */
+const RHYTHM_STYLES = {
+  off:  {name:"静止",     accent:"#5a6a78"},
+  soft: {name:"轻柔律动", accent:"#38e1d6"},
+  beat: {name:"动感节拍",  accent:"#ff5c7a"}
+};
+/* ---------- ⑧ 春夏秋冬（SVG 季节场景 + 粒子；weather 为该季节默认天气） ---------- */
+const SEASONS = {
+  none:   {name:"不启用", accent:"#333333"},
+  spring: {name:"春·樱语", accent:"#ff9ecb", weather:"sunny",  particle:"petal",
+           sky:["#3a2a4a","#7a4a6a","#c98aa8"], hill:"#5a3a5a", hill2:"#33243c", tint:"#ff9ecb", tintOp:.10},
+  summer: {name:"夏·晴海", accent:"#4dd0e6", weather:"sunny",  particle:"sun",
+           sky:["#0e3a52","#1a6a8a","#5ab8c8"], hill:"#1a5a5a", hill2:"#0e3a44", tint:"#4dd0e6", tintOp:.08},
+  autumn: {name:"秋·枫语", accent:"#ff9a3a", weather:"cloudy", particle:"leaf",
+           sky:["#3a2418","#7a4a24","#c88a4a"], hill:"#5a3418", hill2:"#331d0e", tint:"#ff9a3a", tintOp:.12},
+  winter: {name:"冬·雪境", accent:"#9fd8ff", weather:"snow",  particle:"snow",
+           sky:["#1a2a44","#3a5a7a","#8ab0c8"], hill:"#4a6a82", hill2:"#27405a", tint:"#9fd8ff", tintOp:.10}
+};
+/* ---------- ⑨ 天气滤镜（可与季节 / 任意背景组合） ---------- */
+const WEATHERS = {
+  auto:  {name:"随季节", accent:"#9fb4c8"},
+  sunny: {name:"晴·暖阳", accent:"#ffd27a"},
+  cloudy:{name:"多云",    accent:"#b8c4d0"},
+  rain:  {name:"雨",      accent:"#7fc8e8"},
+  snow:  {name:"雪",      accent:"#e8f4ff"},
+  fog:   {name:"雾",      accent:"#c8d0d8"},
+  night: {name:"夜",      accent:"#5a7ab8"}
+};
+
+const state = {mask:"cyber", dial:"cyber", music:"cyber", cover:"none", dialBg:false, shape:"circle", mapSize:"mid", winShape:"arc", maskB:"none",
+  needle:"glow", needleFx:"both", bezel:"classic", rhythm:"soft", season:"none", weather:"auto", immersive:"frame"};
+
+/* 卡片外形：circle 圆盘 / squircle 大圆角方形（参考图款式） */
+const SHAPE = {
+  circle:   {name:"圆盘",     half:114, out:124.7, rx:0},
+  squircle: {name:"圆角方形", half:108, out:116,   rx:34}
+};
+
+/* 地图显示区大小档位：narrow 收窄 / mid 标准 / wide 放宽；半宽与圆窗半径 */
+const MAP_SIZE = {
+  narrow: {name:"地图收窄", halfW:112, rWin:132},
+  mid:    {name:"地图标准", halfW:132, rWin:156},
+  wide:   {name:"地图放宽", halfW:170, rWin:180}
+};
+/* 开窗形状：arc 贴盘弧形 / round 圆角方窗 / circle 圆窗 / square 居中小方块 */
+const WIN_SHAPE = {
+  arc:    {name:"贴盘弧形"},
+  round:  {name:"圆角方窗"},
+  circle: {name:"圆形开窗"},
+  square: {name:"圆角小方块"}
+};
+/* 居中小方块尺寸：相对画布中心的半宽 / 半高 / 圆角半径 */
+const SQUARE = {halfW:100, halfH:106, rx:22};
+
+/* ============================================================
+ * 渲染器
+ * ============================================================ */
+const SVGNS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("dash");
+let CX_L = 178, CY = 166, CX_R = 675, R_OUT = 124.7, R_FACE = 114.0;
+
+/* 布局编辑器参数（默认值 = 原设计稿；滑杆实时改写，syncLayout 同步到渲染常量） */
+const LAYOUT_DEFAULT = {
+  cxL:178, cxR:675, cy:166, rOut:124.7, rFace:114,
+  sqHalf:108, sqOut:116, sqRx:34,
+  mapHalfW:132, rWin:156, sqW:100, sqH:106, sqWinRx:22
+};
+state.layout = Object.assign({}, LAYOUT_DEFAULT);
+function syncLayout(){
+  const L = state.layout;
+  CX_L=L.cxL; CX_R=L.cxR; CY=L.cy; R_OUT=L.rOut; R_FACE=L.rFace;
+  SHAPE.squircle.half=L.sqHalf; SHAPE.squircle.out=L.sqOut; SHAPE.squircle.rx=L.sqRx;
+  SQUARE.halfW=L.sqW; SQUARE.halfH=L.sqH; SQUARE.rx=L.sqWinRx;
+}
+
+function el(tag, attrs, parent){
+  const n = document.createElementNS(SVGNS, tag);
+  for(const k in attrs){
+    if(k === "text") n.textContent = attrs[k];
+    else n.setAttribute(k, attrs[k]);
+  }
+  if(parent) parent.appendChild(n);
+  return n;
+}
+function grad(id, stops, x1=0,y1=0,x2=0,y2=1){
+  const g = el("linearGradient",{id,x1,y1,x2,y2},defs);
+  stops.forEach((s,i)=>el("stop",{offset:(i/(stops.length-1)*100)+"%","stop-color":s},g));
+  return g;
+}
+function radial(id, stops, cx="50%",cy="50%",r="50%"){
+  const g = el("radialGradient",{id,cx,cy,r},defs);
+  stops.forEach((s,i)=>el("stop",{offset:(i/(stops.length-1)*100)+"%","stop-color":s[0],"stop-opacity":s[1]},g));
+  return g;
+}
+
+let defs;
+function render(){
+  syncLayout();
+  svg.innerHTML = "";
+  defs = el("defs",{},svg);
+  const m = MASK_SKINS[state.mask];
+  const mb = state.maskB && state.maskB!=="none" ? MASK_SKINS[state.maskB] : null;
+  const d = DIAL_SKINS[state.dial];
+  const mu = MUSIC_SKINS[state.music];
+
+  /* ---- 渐变注册 ---- */
+  grad("mapBase", ["#14242e","#0a1218"], 0,0,1,1);
+  grad("topBar", ["rgba(0,0,0,.5)","rgba(0,0,0,0)"], 0,0,0,1);
+  grad("botBar", ["rgba(0,0,0,0)","rgba(0,0,0,.62)"], 0,0,0,1);
+  grad("wash", m.wash, 0,0,1,1);
+  if(mb) grad("washB", mb.wash, 0,0,1,1);
+  radial("faceL", [[d.face[0],1],[d.face[1],1]], "50%","38%","64%");
+  grad("cardR", mu.card, 0,0,0,1);
+  grad("coverR", mu.cover, 0,0,1,1);
+  grad("fadeUp", ["rgba(5,11,16,0)","rgba(5,11,16,.92)","rgba(5,11,16,.97)"], 0,0,0,1);
+  // 盘后阴影衬底渐变（左/右共用）
+  radial("shadowDisk", [["#0b0f13",.92],["#000000",.5],["#000000",0]], "50%","50%","50%");
+  radial("mapGlow", [[m.glow||m.accent,.22],[m.glow||m.accent,0]], "50%","50%","50%");
+  // 主色柔和辉光滤镜
+  const glowF = el("filter",{id:"softGlow",x:"-60%",y:"-60%",width:"220%",height:"220%"},defs);
+  el("feGaussianBlur",{stdDeviation:"4.5",result:"blur"},glowF);
+  const gm = el("feMerge",{},glowF);
+  el("feMergeNode",{in:"blur"},gm); el("feMergeNode",{in:"SourceGraphic"},gm);
+  // 盘面玻璃径向高光
+  radial("glass", [[d.face[0],1],[d.face[1],1]], "50%","32%","70%");
+  radial("sheen", [["#ffffff",.10],["#ffffff",0]], "50%","28%","60%");
+  // 四边暗角
+  grad("vTop", ["rgba(0,0,0,.66)","rgba(0,0,0,0)"], 0,0,0,1);
+  grad("vBot", ["rgba(0,0,0,0)","rgba(0,0,0,.72)"], 0,0,0,1);
+  grad("vL", ["rgba(0,0,0,.80)","rgba(0,0,0,.30)","rgba(0,0,0,0)"], 0,0,1,0);
+  grad("vR", ["rgba(0,0,0,0)","rgba(0,0,0,.30)","rgba(0,0,0,.80)"], 0,0,1,0);
+
+  const clip = el("clipPath",{id:"sc"},defs);
+  el("rect",{width:852,height:393,rx:10},clip);
+  // 遮罩开窗：按地图大小档位 + 开窗形状构造左右遮罩块并集，中间地图裸露
+  const win = el("clipPath",{id:"maskWin"},defs);
+  buildMaskWin(win, m);
+  const g = el("g",{"clip-path":"url(#sc)"},svg);
+
+  drawMapBase(g, m);
+  drawRoads(g);
+  drawMask(g, m, mb);
+  drawLocation(g);
+  drawDial(g, d);
+  drawMusic(g, mu);
+  drawChrome(g, m, d);
+}
+
+/* ---- 地图底图（固定中性深色，不受遮罩皮肤影响） ---- */
+function drawMapBase(g, m){
+  el("rect",{width:852,height:393,fill:"url(#mapBase)"},g);
+  el("ellipse",{cx:426,cy:196,rx:165,ry:120,fill:"url(#mapGlow)"},g);
+}
+/* ---- 路网线条：画在遮罩之上，保证中间地图始终清晰 ---- */
+function drawRoads(g){
+  const roads = el("g",{stroke:"#22384a",fill:"none"},g);
+  [
+    ["M-30 330 L 200 285 L 460 300 L 700 262 L 890 292",7],
+    ["M120 -20 L 165 140 L 205 330 L 250 420",5],
+    ["M640 -20 L 690 130 L 730 300 L 760 420",5],
+    ["M-20 180 L 150 200 L 330 190 L 520 205 L 700 185 L 880 200",3.5],
+    ["M330 420 L 380 320 L 430 230 L 470 120 L 500 -20",3]
+  ].forEach(([p,w])=>el("path",{d:p,"stroke-width":w},roads));
+  el("path",{d:"M368 420 L 410 300 L 420 200 L 414 100 L 428 0",stroke:"#2a5566","stroke-width":11,fill:"none","stroke-linecap":"round"},g);
+  el("path",{d:"M368 420 L 410 300 L 420 200 L 414 100 L 428 0",stroke:"#3f8aa3","stroke-width":2.6,fill:"none","stroke-dasharray":"9 13",opacity:.85},g);
+}
+
+/* 圆盘 + 贴盘弧形窗时，盘外扩间隙收窄到刚好包住边框装饰；其余情况沿用皮肤 spread */
+function diskPad(m){
+  const sp = (m && m.spread!=null) ? m.spread : 10;
+  return (state.shape==="circle" && state.winShape==="arc") ? Math.min(sp, 6) : sp;
+}
+/* 贴盘弧形开窗的左右遮罩块路径 + 仅弧线段（包边描边复用，保证与开窗边界完全重合） */
+function arcWinPaths(r){
+  const rad=d=>d*Math.PI/180;
+  const lUp=[CX_L+r*Math.cos(rad(-58)), CY+r*Math.sin(rad(-58))];
+  const lDn=[CX_L+r*Math.cos(rad(58)),  CY+r*Math.sin(rad(58))];
+  const rUp=[CX_R+r*Math.cos(rad(238)), CY+r*Math.sin(rad(238))];
+  const rDn=[CX_R+r*Math.cos(rad(122)), CY+r*Math.sin(rad(122))];
+  const f=a=>a.toFixed(1);
+  return {
+    left:`M0 0 L${f(lUp[0])} ${f(lUp[1])} A${r} ${r} 0 0 1 ${f(lDn[0])} ${f(lDn[1])} L0 393 Z`,
+    right:`M852 0 L${f(rUp[0])} ${f(rUp[1])} A${r} ${r} 0 0 1 ${f(rDn[0])} ${f(rDn[1])} L852 393 Z`,
+    leftArc:`M${f(lUp[0])} ${f(lUp[1])} A${r} ${r} 0 0 1 ${f(lDn[0])} ${f(lDn[1])}`,
+    rightArc:`M${f(rUp[0])} ${f(rUp[1])} A${r} ${r} 0 0 1 ${f(rDn[0])} ${f(rDn[1])}`
+  };
+}
+
+/* ---- 开窗路径：按地图大小档位 + 开窗形状，生成左右两块遮罩并集（盘位/盘径随编辑器动态） ---- */
+function buildMaskWin(win, m){
+  const CX=426, CY=196.5;
+  const L=state.layout;
+  if(state.winShape==="arc"){
+    // 贴盘弧形：内边界为贴合左右盘外圈的弧，盘移动/缩放时自动跟随（圆盘时收窄间隙、紧贴边框）
+    const rArc = R_OUT + diskPad(m);
+    const p = arcWinPaths(rArc);
+    el("path",{d:p.left},win);
+    el("path",{d:p.right},win);
+  } else if(state.winShape==="round"){
+    const lx=CX-L.mapHalfW, rx=CX+L.mapHalfW;
+    el("path",{d:`M0 0 L${lx} 0 L${lx} 393 L0 393 Z`},win);
+    el("path",{d:`M852 0 L${rx} 0 L${rx} 393 L852 393 Z`},win);
+  } else if(state.winShape==="square"){
+    // 居中小方块（圆角）：外框减圆角内洞，clip-rule evenodd 挖洞
+    const lx=CX-SQUARE.halfW, rx=CX+SQUARE.halfW;
+    const ty=CY-SQUARE.halfH, by=CY+SQUARE.halfH;
+    const r=SQUARE.rx;
+    const inner=`M${lx+r} ${ty} H${rx-r} A${r} ${r} 0 0 1 ${rx} ${ty+r} V${by-r} A${r} ${r} 0 0 1 ${rx-r} ${by} H${lx+r} A${r} ${r} 0 0 1 ${lx} ${by-r} V${ty+r} A${r} ${r} 0 0 1 ${lx+r} ${ty} Z`;
+    el("path",{d:`M0 0 H852 V393 H0 Z ${inner}`,"clip-rule":"evenodd"},win);
+  } else {
+    const r=L.rWin;
+    const dxTop=Math.sqrt(Math.max(0,r*r-CY*CY));
+    const dxBot=Math.sqrt(Math.max(0,r*r-(393-CY)*(393-CY)));
+    el("path",{d:`M0 0 L${(CX-dxTop).toFixed(1)} 0 A${r} ${r} 0 0 0 ${(CX-dxBot).toFixed(1)} 393 L0 393 Z`},win);
+    el("path",{d:`M852 0 L${(CX+dxTop).toFixed(1)} 0 A${r} ${r} 0 0 1 ${(CX+dxBot).toFixed(1)} 393 L852 393 Z`},win);
+  }
+}
+
+/* ---- 背景遮罩皮肤：只铺左右盘外暗区（中间地图开窗）；不碰盘面刻度与地图路网 ---- */
+function drawMask(g, m, mb){
+  // 开窗组：底色 / 动漫图 / 压暗层 / 暗角，都不进入中间地图区
+  const mg = el("g",{"clip-path":"url(#maskWin)"},g);
+  // 动态风格：皮肤自带 motion 优先，否则查 MOTION_MAP（混合款只取主款）
+  const motion = m.motion || MOTION_MAP[state.mask] || null;
+  // 1) 氛围底色渐变（主款；混合款以半透明叠加做配色混合）
+  el("rect",{width:852,height:393,fill:"url(#wash)"},mg);
+  if(mb) el("rect",{width:852,height:393,fill:"url(#washB)",opacity:.32},mg);
+  // 1.5) 氛围光斑（主款 + 混合款径向柔光）
+  const spots=[...(m.spots||[]), ...(mb?mb.spots||[]:[])];
+  spots.forEach((sp,i)=>{
+    const sid="spotG"+i;
+    const rg=el("radialGradient",{id:sid,cx:"50%",cy:"50%",r:"50%"},defs);
+    el("stop",{offset:"0%","stop-color":sp.color,"stop-opacity":sp.op},rg);
+    el("stop",{offset:"100%","stop-color":sp.color,"stop-opacity":0},rg);
+    const sc=el("circle",{cx:sp.cx,cy:sp.cy,r:sp.r,fill:`url(#${sid})`},mg);
+    if(motion) el("animate",{attributeName:"opacity",values:`${sp.op};${Math.min(1,sp.op*1.35).toFixed(3)};${sp.op}`,keyTimes:"0;0.5;1",dur:(6+i*1.7)+"s",begin:(-i*1.3)+"s",repeatCount:"indefinite",calcMode:"spline",keySplines:"0.45 0 0.55 1;0.45 0 0.55 1"},sc);
+  });
+  // 2) 动漫氛围素材（所有动态款带缓慢推拉 Ken Burns，幅度按风格微调）
+  if(m.imgSrc){
+    const ip=m.imgPos||{};
+    const ipDx=ip.x||0, ipDy=ip.y||0, ipZoom=ip.zoom||1;
+    if(motion){
+      const kb = motion==="guofeng" ? {a:1.06,b:1.13,dur:30} : {a:1.05,b:1.10,dur:38};
+      const kbO=el("g",{transform:`translate(426 196.5) translate(${ipDx} ${ipDy})`},mg);
+      const kbI=el("g",{},kbO);
+      el("animateTransform",{attributeName:"transform",type:"scale",values:`${(kb.a*ipZoom).toFixed(3)};${(kb.b*ipZoom).toFixed(3)};${(kb.a*ipZoom).toFixed(3)}`,keyTimes:"0;0.5;1",dur:kb.dur+"s",repeatCount:"indefinite",calcMode:"spline",keySplines:"0.45 0 0.55 1;0.45 0 0.55 1"},kbI);
+      el("image",{x:-426,y:-196.5,width:852,height:393,href:m.imgSrc,preserveAspectRatio:"xMidYMid slice",opacity:Math.min(1,m.imgOpacity*1.16).toFixed(3)},kbI);
+    } else {
+      el("image",{x:0,y:0,width:852,height:393,href:m.imgSrc,preserveAspectRatio:"xMidYMid slice",opacity:Math.min(1,m.imgOpacity*1.16).toFixed(3)},mg);
+    }
+  }
+  // 2.4) 季节场景 + 天气背景层（压暗前融入）
+  drawSeasonBack(mg);
+  drawWeatherBack(mg);
+  // 2.5) 背景层动态（云雾 / 极光 / 波光 / 沙尘 / 流光，压暗前融入背景）
+  drawMotionBack(mg, m, motion);
+  // 3) 轻压暗层（全局减弱，让背景更通透；保留各皮肤相对差异）
+  el("rect",{width:852,height:393,fill:m.tint,opacity:(m.tintOp*0.6).toFixed(3)},mg);
+  // 4) 四边暗角（收窄左右暗角、整体减弱，避免压住左右表盘与背景主体）
+  const vg=(m.vignette*0.62).toFixed(3);
+  el("rect",{x:0,y:0,width:852,height:92,fill:"url(#vTop)",opacity:vg},mg);
+  el("rect",{x:0,y:182,width:852,height:211,fill:"url(#vBot)",opacity:vg},mg);
+  el("rect",{x:0,y:0,width:168,height:393,fill:"url(#vL)",opacity:vg},mg);
+  el("rect",{x:684,y:0,width:168,height:393,fill:"url(#vR)",opacity:vg},mg);
+
+  // 4.1) 季节粒子 + 天气前景（暗角之上透出）
+  drawSeasonFront(mg);
+  drawWeatherFront(mg);
+  // 4.2) 前景层动态（孔明灯 / 星点 / 雨丝 / 萤火 / 金粒 / 微粒等，暗角之上透出）
+  drawMotionFront(mg, m, motion);
+
+  // 4.5) 装饰纹理（网格 / 星点 / 斜带，仅铺盘外暗区）
+  if(m.deco==="grid"){
+    const gc=el("g",{stroke:m.decoColor,opacity:.06},mg);
+    for(let x=21;x<852;x+=42) el("line",{x1:x,y1:0,x2:x,y2:393},gc);
+    for(let y=21;y<393;y+=42) el("line",{x1:0,y1:y,x2:852,y2:y},gc);
+    if(motion) el("animate",{attributeName:"opacity",values:".045;.09;.045",keyTimes:"0;0.5;1",dur:"7s",repeatCount:"indefinite",calcMode:"spline",keySplines:"0.45 0 0.55 1;0.45 0 0.55 1"},gc);
+  } else if(m.deco==="dots"){
+    const ds=[[60,70],[150,120],[90,210],[190,180],[130,300],[50,290],[220,90],[180,330],[760,80],[700,150],[790,200],[660,250],[730,310],[810,280],[620,120],[690,330]];
+    ds.forEach(([x,y],i)=>{
+      const c=el("circle",{cx:x,cy:y,r:i%3?1.4:2.2,fill:m.decoColor,opacity:.35},mg);
+      if(motion) el("animate",{attributeName:"opacity",values:".16;.5;.16",dur:(2.4+(i%5)*.7)+"s",begin:(-i*.4)+"s",repeatCount:"indefinite"},c);
+    });
+  } else if(m.deco==="diag"){
+    const dg=el("g",{opacity:.1},mg);
+    for(let i=0;i<4;i++) el("path",{d:`M${-60+i*70} 393 L${120+i*70} 0`,stroke:m.decoColor,"stroke-width":14,fill:"none"},dg);
+    if(motion) el("animate",{attributeName:"opacity",values:".07;.16;.07",keyTimes:"0;0.5;1",dur:"8s",repeatCount:"indefinite",calcMode:"spline",keySplines:"0.45 0 0.55 1;0.45 0 0.55 1"},dg);
+  }
+
+  // 5) 左右盘后底盘阴影（衬在盘面之下；圆盘用圆，方盘用圆角矩形，避免圆底露出方盘外）
+  //    融合模式（blendDial）下减弱暗底；融入无边框模式（flush）下几乎去掉底盘，让表盘长在背景里
+  const blend = !!m.blendDial;
+  const flushDisk = state.immersive==="flush";
+  const diskOp = flushDisk ? .12 : (blend?.22:1);
+  const glowOp = flushDisk ? .22 : (blend?.8:1);
+  [[CX_L,CY],[CX_R,CY]].forEach(([cx,cy])=>{
+    if(state.shape==="squircle"){
+      const s=SHAPE.squircle, pad=m.spread, o=s.out+pad;
+      el("rect",{x:cx-o,y:cy-o,width:o*2,height:o*2,rx:s.rx+pad,fill:"url(#shadowDisk)",opacity:diskOp},g);
+      if(m.glowOp>0) el("rect",{x:cx-o+2,y:cy-o+2,width:(o-2)*2,height:(o-2)*2,rx:Math.max(0,s.rx+pad-2),fill:"none",stroke:m.glow,"stroke-width":2,opacity:m.glowOp*glowOp},g);
+    } else {
+      const pad = diskPad(m);
+      const rBack = R_OUT + pad;
+      el("circle",{cx,cy,r:rBack,fill:"url(#shadowDisk)",opacity:diskOp},g);
+      if(m.glowOp>0){
+        el("path",{d:arcPath(cx,cy,rBack-2,35,145),fill:"none",stroke:m.glow,"stroke-width":2,opacity:m.glowOp*glowOp,"stroke-linecap":"round"},g);
+      }
+      // 贴盘弧形窗（arc）：盘与窗之间补主题色光晕 + 发光包边弧，消除黑缝、让圆盘与弧窗贴合
+      if(state.winShape==="arc"){
+        const p = arcWinPaths(rBack);
+        const arcD = cx===CX_L ? p.leftArc : p.rightArc;
+        el("path",{d:arcD,fill:"none",stroke:m.glow||m.ring,"stroke-width":15,opacity:.16*glowOp,"stroke-linecap":"round",filter:"url(#softGlow)"},g);
+        el("path",{d:arcD,fill:"none",stroke:m.glow||m.ring,"stroke-width":1.8,opacity:.7*glowOp,"stroke-linecap":"round",filter:"url(#softGlow)"},g);
+      }
+    }
+  });
+  // 居中小方块开窗：主题色玻璃描边 + 外辉光 + 内高光，让地图窗与背景遮罩自然衔接（消除硬边黑块）
+  if(state.winShape==="square"){
+    const fx=426-SQUARE.halfW, fy=196.5-SQUARE.halfH, fw=SQUARE.halfW*2, fh=SQUARE.halfH*2, rr=SQUARE.rx;
+    const mc=m.glow||m.accent;
+    el("rect",{x:fx-3,y:fy-3,width:fw+6,height:fh+6,rx:rr+3,fill:"none",stroke:mc,"stroke-width":7,opacity:.13,filter:"url(#softGlow)"},g);
+    el("rect",{x:fx,y:fy,width:fw,height:fh,rx:rr,fill:"none",stroke:mc,"stroke-width":1.4,opacity:.5},g);
+    el("rect",{x:fx+1,y:fy+1,width:fw-2,height:fh-2,rx:Math.max(0,rr-1),fill:"none",stroke:"#ffffff","stroke-width":.7,opacity:.15},g);
+  } else if(state.winShape==="round"){
+    // 圆角方窗（中央全高地图条）：两条主题色玻璃分隔线，柔化地图与遮罩的硬分界
+    const L=state.layout, mc=m.glow||m.accent;
+    [426-L.mapHalfW, 426+L.mapHalfW].forEach(x=>{
+      el("line",{x1:x,y1:46,x2:x,y2:347,stroke:mc,"stroke-width":6,opacity:.1,filter:"url(#softGlow)"},g);
+      el("line",{x1:x,y1:46,x2:x,y2:347,stroke:mc,"stroke-width":1.3,opacity:.42},g);
+      el("line",{x1:x+1,y1:46,x2:x+1,y2:347,stroke:"#ffffff","stroke-width":.6,opacity:.12},g);
+    });
+  }
+}
+
+/* ---- 国潮动态：漂移祥云 / 薄雾（压暗前，融入背景） ---- */
+function drawGuofengClouds(parent){
+  const clouds=[
+    {y:116,s:1.0,dur:54,begin:-6,op:.10,n:4},
+    {y:240,s:1.35,dur:68,begin:-34,op:.08,n:5},
+    {y:326,s:.9,dur:48,begin:-22,op:.12,n:4}
+  ];
+  clouds.forEach(c=>{
+    const g=el("g",{opacity:c.op},parent);
+    for(let i=0;i<c.n;i++){
+      const cx=i*150*c.s, cy=c.y, r=(44+(i%2)*20)*c.s;
+      el("ellipse",{cx:cx,cy:cy,rx:r*1.8,ry:r*0.5,fill:"#dcecf0"},g);
+      el("ellipse",{cx:cx+42*c.s,cy:cy-15*c.s,rx:r*1.15,ry:r*0.62,fill:"#eaf6f8"},g);
+    }
+    el("animateTransform",{attributeName:"transform",type:"translate",values:"-280 0;1090 0",dur:c.dur+"s",begin:c.begin+"s",repeatCount:"indefinite",calcMode:"linear"},g);
+  });
+}
+
+/* ---- 国潮动态：缓缓上升的孔明灯（暗角后，暖光透出） ---- */
+function drawGuofengLanterns(parent){
+  const lg=el("radialGradient",{id:"lanternGrad",cx:"50%",cy:"42%",r:"68%"},defs);
+  el("stop",{offset:"0%","stop-color":"#fff2c4"},lg);
+  el("stop",{offset:"55%","stop-color":"#ffb14e"},lg);
+  el("stop",{offset:"100%","stop-color":"#e8501e"},lg);
+  const Ls=[
+    {x:74,w:9,dur:22,begin:-4},{x:166,w:7,dur:26,begin:-14},{x:252,w:10,dur:24,begin:-9},
+    {x:610,w:8,dur:25,begin:-18},{x:702,w:11,dur:21,begin:-7},{x:794,w:7,dur:27,begin:-20},
+    {x:392,w:8,dur:28,begin:-12},{x:478,w:6,dur:24,begin:-2}
+  ];
+  Ls.forEach(L=>{
+    const g=el("g",{},parent);
+    el("circle",{cx:0,cy:0,r:L.w*2.7,fill:"#ffb14e",opacity:.16,filter:"url(#softGlow)"},g);
+    el("ellipse",{cx:0,cy:0,rx:L.w,ry:L.w*1.25,fill:"url(#lanternGrad)"},g);
+    el("rect",{x:-L.w*0.5,y:-L.w*1.42,width:L.w,height:L.w*0.34,rx:1,fill:"#8a5a24"},g);
+    el("rect",{x:-L.w*0.5,y:L.w*1.08,width:L.w,height:L.w*0.3,rx:1,fill:"#8a5a24"},g);
+    el("line",{x1:0,y1:L.w*1.38,x2:0,y2:L.w*2.1,stroke:"#ffcf7a","stroke-width":1},g);
+    el("animateTransform",{attributeName:"transform",type:"translate",
+      values:`${L.x} 420; ${L.x+16} 300; ${L.x-14} 190; ${L.x+12} 70; ${L.x} -70`,
+      keyTimes:"0;0.28;0.55;0.8;1",dur:L.dur+"s",begin:L.begin+"s",repeatCount:"indefinite",
+      calcMode:"spline",keySplines:"0.4 0 0.6 1;0.4 0 0.6 1;0.4 0 0.6 1;0.4 0 0.6 1"},g);
+    el("animate",{attributeName:"opacity",values:"0;0.95;0.95;0",keyTimes:"0;0.12;0.82;1",
+      dur:L.dur+"s",begin:L.begin+"s",repeatCount:"indefinite"},g);
+  });
+}
+
+/* ================= 通用循环动态库（按 MOTION_MAP 风格分发；全部在 maskWin 开窗组内、表盘下层） ================= */
+// 确定性伪随机：同一皮肤每次渲染位置一致，避免动画重启时粒子跳变
+function rnd(i,salt){ const x=Math.sin(i*127.1+salt*311.7)*43758.5453; return x-Math.floor(x); }
+
+// 横向漂移的云 / 雾带（colors 为填充色数组，按带循环取色）
+function mClouds(parent,cfg){
+  const {colors,ys,n=4,dur=60,op=.12,scale=1,dir=1,salt=1}=cfg;
+  ys.forEach((y,bi)=>{
+    const g=el("g",{opacity:op},parent);
+    const col=colors[bi%colors.length];
+    for(let i=0;i<n;i++){
+      const cx=i*150*scale+rnd(i+bi*7,salt)*40;
+      const cy=y+(rnd(i*3+bi,salt+2)-.5)*26;
+      const r=(40+rnd(i+bi*13,salt+3)*26)*scale;
+      el("ellipse",{cx,cy,rx:r*1.8,ry:r*.5,fill:col},g);
+      el("ellipse",{cx:cx+42*scale,cy:cy-15*scale,rx:r*1.15,ry:r*.62,fill:col,opacity:.8},g);
+    }
+    el("animateTransform",{attributeName:"transform",type:"translate",
+      values:dir>0?"-280 0;1090 0":"1090 0;-280 0",
+      dur:(dur*(.85+bi*.18)).toFixed(1)+"s",begin:(-bi*17)+"s",repeatCount:"indefinite",calcMode:"linear"},g);
+  });
+}
+
+// 极光 / 流光带：大半径径向渐变椭圆，横向往返漂移 + 明暗呼吸
+function mAurora(parent,cfg){
+  const {colors,n=3,dur=22,ry=80,op=.55,yBase=120,spread=150,salt=7}=cfg;
+  for(let i=0;i<n;i++){
+    const cx=170+i*260+(rnd(i,salt)-.5)*70;
+    const cy=yBase+(rnd(i,salt+1)-.5)*spread;
+    const rx=250+rnd(i,salt+2)*140;
+    const col=colors[i%colors.length];
+    const gid="aurGrad"+i;
+    const rg=el("radialGradient",{id:gid,cx:"50%",cy:"50%",r:"50%"},defs);
+    el("stop",{offset:"0%","stop-color":col,"stop-opacity":.55},rg);
+    el("stop",{offset:"60%","stop-color":col,"stop-opacity":.18},rg);
+    el("stop",{offset:"100%","stop-color":col,"stop-opacity":0},rg);
+    const g=el("g",{},parent);
+    el("ellipse",{cx,cy,rx,ry,fill:`url(#${gid})`},g);
+    el("animateTransform",{attributeName:"transform",type:"translate",values:"-60 0;70 0;-60 0",keyTimes:"0;.5;1",
+      dur:(dur+i*4)+"s",begin:(-i*5)+"s",repeatCount:"indefinite",calcMode:"spline",keySplines:"0.45 0 0.55 1;0.45 0 0.55 1"},g);
+    el("animate",{attributeName:"opacity",values:`${(op*.5).toFixed(2)};${op};${(op*.5).toFixed(2)}`,keyTimes:"0;.5;1",
+      dur:(dur*1.3+i*3)+"s",begin:(-i*3)+"s",repeatCount:"indefinite"},g);
+  }
+}
+
+// 星空：错峰闪烁的星点 + 周期性划过的流星
+function mStars(parent){
+  const cols=["#ffffff","#cfe0ff","#9db8ff","#e8f0ff"];
+  for(let i=0;i<24;i++){
+    const x=20+rnd(i,1)*812, y=14+rnd(i,2)*365, r=.6+rnd(i,3)*1.3;
+    const g=el("g",{},parent);
+    const ca={cx:x,cy:y,r,fill:cols[i%cols.length]};
+    if(r>1.4) ca.filter="url(#softGlow)";
+    el("circle",ca,g);
+    el("animate",{attributeName:"opacity",values:".12;.95;.12",keyTimes:"0;.5;1",
+      dur:(2.2+rnd(i,4)*3.2).toFixed(2)+"s",begin:(-rnd(i,5)*5).toFixed(2)+"s",repeatCount:"indefinite"},g);
+  }
+  [[120,9,-3],[620,13,-8]].forEach(([x0,dur,begin])=>{
+    const g=el("g",{opacity:0},parent);
+    el("line",{x1:0,y1:0,x2:-46,y2:26,stroke:"#dceaff","stroke-width":1.6,"stroke-linecap":"round",filter:"url(#softGlow)"},g);
+    el("animateTransform",{attributeName:"transform",type:"translate",values:`${x0} -30; ${x0-150} 120`,
+      dur:dur+"s",begin:begin+"s",repeatCount:"indefinite",calcMode:"linear"},g);
+    el("animate",{attributeName:"opacity",values:"0;.9;0",keyTimes:"0;.18;1",dur:dur+"s",begin:begin+"s",repeatCount:"indefinite"},g);
+  });
+}
+
+// 海面波光：底部横向短亮线，错峰闪烁 + 轻微横移
+function mWave(parent){
+  for(let i=0;i<16;i++){
+    const x=20+rnd(i,41)*800, y=250+rnd(i,42)*120, len=18+rnd(i,43)*52;
+    const d=1.8+rnd(i,44)*2.2, begin=-rnd(i,45)*d;
+    const g=el("g",{},parent);
+    el("line",{x1:x,y1:y,x2:x+len,y2:y,stroke:i%2?"#ffd9a0":"#ff9a5a","stroke-width":1.3,"stroke-linecap":"round"},g);
+    el("animate",{attributeName:"opacity",values:"0;.5;.1;0",keyTimes:"0;.4;.7;1",dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite"},g);
+    el("animateTransform",{attributeName:"transform",type:"translate",values:"-8 0;8 0;-8 0",keyTimes:"0;.5;1",
+      dur:(d*1.4).toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite",calcMode:"spline",keySplines:"0.45 0 0.55 1;0.45 0 0.55 1"},g);
+  }
+}
+
+// 通用微粒：mode=up 缓缓上升带摇摆 / drift 横向飘移 / float 原地漂浮；整体淡入淡出
+function mMotes(parent,cfg){
+  const {n=12,colors=["#ffffff"],rMin=1,rMax=2.4,durMin=9,durMax=16,mode="up",glow=true,op=.8,
+    yMin=120,yMax=360,xMin=20,xMax=832,salt=11,sway=16}=cfg;
+  for(let i=0;i<n;i++){
+    const x=xMin+rnd(i,salt)*(xMax-xMin);
+    const y=yMin+rnd(i,salt+1)*(yMax-yMin);
+    const r=rMin+rnd(i,salt+2)*(rMax-rMin);
+    const d=durMin+rnd(i,salt+3)*(durMax-durMin);
+    const begin=-rnd(i,salt+4)*d;
+    const g=el("g",{},parent);
+    const ca={cx:0,cy:0,r,fill:colors[i%colors.length]};
+    if(glow) ca.filter="url(#softGlow)";
+    el("circle",ca,g);
+    if(mode==="drift"){
+      el("animateTransform",{attributeName:"transform",type:"translate",values:`${(x-120).toFixed(0)} ${y.toFixed(0)}; ${(x+960).toFixed(0)} ${y.toFixed(0)}`,
+        dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite",calcMode:"linear"},g);
+    } else if(mode==="float"){
+      el("animateTransform",{attributeName:"transform",type:"translate",
+        values:`${x.toFixed(0)} ${y.toFixed(0)}; ${(x+sway).toFixed(0)} ${(y-14).toFixed(0)}; ${(x-sway).toFixed(0)} ${(y+8).toFixed(0)}; ${x.toFixed(0)} ${y.toFixed(0)}`,
+        keyTimes:"0;.33;.66;1",dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite",
+        calcMode:"spline",keySplines:"0.4 0 0.6 1;0.4 0 0.6 1;0.4 0 0.6 1"},g);
+    } else {
+      el("animateTransform",{attributeName:"transform",type:"translate",
+        values:`${x.toFixed(0)} ${(y+46).toFixed(0)}; ${(x+sway).toFixed(0)} ${(y+10).toFixed(0)}; ${(x-sway*.7).toFixed(0)} ${(y-40).toFixed(0)}; ${x.toFixed(0)} ${(y-96).toFixed(0)}`,
+        keyTimes:"0;.33;.66;1",dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite",
+        calcMode:"spline",keySplines:"0.4 0 0.6 1;0.4 0 0.6 1;0.4 0 0.6 1"},g);
+    }
+    el("animate",{attributeName:"opacity",values:`0;${op};${op};0`,keyTimes:"0;.18;.8;1",
+      dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite"},g);
+  }
+}
+
+// 霓虹：错峰闪烁的辉光光斑 + 一条缓慢上下扫描的光带
+function mNeon(parent,m){
+  const cols=[m.accent,m.glow||m.accent,"#ffffff"];
+  for(let i=0;i<14;i++){
+    const x=24+rnd(i,21)*804, y=20+rnd(i,22)*353, r=1.4+rnd(i,23)*2.2;
+    const d=1.6+rnd(i,24)*2.2, begin=-rnd(i,25)*d;
+    const g=el("g",{},parent);
+    el("circle",{cx:x,cy:y,r,fill:cols[i%cols.length],filter:"url(#softGlow)"},g);
+    el("animate",{attributeName:"opacity",values:".15;1;.2",keyTimes:"0;.5;1",dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite"},g);
+  }
+  const sg=el("g",{opacity:.1},parent);
+  const lg=el("linearGradient",{id:"scanGrad",x1:0,y1:0,x2:0,y2:1},defs);
+  el("stop",{offset:"0%","stop-color":m.accent,"stop-opacity":0},lg);
+  el("stop",{offset:"50%","stop-color":m.accent,"stop-opacity":.5},lg);
+  el("stop",{offset:"100%","stop-color":m.accent,"stop-opacity":0},lg);
+  el("rect",{x:0,y:0,width:852,height:70,fill:"url(#scanGrad)"},sg);
+  el("animateTransform",{attributeName:"transform",type:"translate",values:"0 -80;0 420",dur:"7.5s",repeatCount:"indefinite",calcMode:"linear"},sg);
+}
+
+// 雨夜：斜落雨丝 + 霓虹光斑
+function mRain(parent,m){
+  drawRainLines(parent,"#aee6ff",18);
+  mNeon(parent,m);
+}
+
+// 鎏金：一条斜向金色流光带缓慢横扫
+function mGoldSheen(parent){
+  const lg=el("linearGradient",{id:"goldSheen",x1:0,y1:0,x2:1,y2:0},defs);
+  el("stop",{offset:"0%","stop-color":"#e6c168","stop-opacity":0},lg);
+  el("stop",{offset:"50%","stop-color":"#f6dc8e","stop-opacity":.5},lg);
+  el("stop",{offset:"100%","stop-color":"#e6c168","stop-opacity":0},lg);
+  const g=el("g",{opacity:.12},parent);
+  el("rect",{x:-200,y:120,width:260,height:150,fill:"url(#goldSheen)",transform:"rotate(-18 426 196)"},g);
+  el("animateTransform",{attributeName:"transform",type:"translate",values:"-300 0;1150 0",dur:"13s",repeatCount:"indefinite",calcMode:"linear"},g);
+}
+
+// 背景层动态（压暗层之前，柔和融入）
+function drawMotionBack(parent,m,motion){
+  if(!motion) return;
+  switch(motion){
+    case "guofeng": drawGuofengClouds(parent); break;
+    case "cloud":      mClouds(parent,{colors:["#f3d6ee","#e6c8f0"],ys:[110,235,320],n:4,dur:62,op:.13,scale:1,salt:61}); break;
+    case "cloudpink":  mClouds(parent,{colors:["#ffd6ec","#ffe6f4"],ys:[118,240,322],n:4,dur:56,op:.15,scale:1,salt:62}); break;
+    case "dusk":       mClouds(parent,{colors:["#ffd9c0","#f0b8a0"],ys:[112,232,318],n:4,dur:66,op:.13,scale:1,salt:63}); break;
+    case "forest":     mClouds(parent,{colors:["#cfe8dc","#bfe0d0"],ys:[120,245,326],n:5,dur:78,op:.09,scale:1.25,salt:64}); break;
+    case "aurora":     mAurora(parent,{colors:["#46e6a8","#4aa8ff","#8a6cff"],n:3,dur:24,ry:86,op:.6,yBase:118,spread:150,salt:71}); break;
+    case "flow":       mAurora(parent,{colors:["#5aa8ff","#4de8e0","#8a6cff"],n:3,dur:18,ry:58,op:.5,yBase:130,spread:170,salt:72}); break;
+    case "coast":      mWave(parent); break;
+    case "sand":       mMotes(parent,{n:18,colors:["#ffd9a0","#e8b878"],rMin:.8,rMax:2,durMin:14,durMax:26,mode:"drift",glow:false,op:.32,yMin:120,yMax:360,salt:81}); break;
+    case "gold":       mGoldSheen(parent); break;
+  }
+}
+
+// 前景层动态（暗角之后，清晰透出）
+function drawMotionFront(parent,m,motion){
+  if(!motion) return;
+  switch(motion){
+    case "guofeng": drawGuofengLanterns(parent); break;
+    case "stars":   mStars(parent); break;
+    case "aurora":  mMotes(parent,{n:8,colors:["#8ff0c8","#bfe8ff"],rMin:1,rMax:2,durMin:10,durMax:18,mode:"up",glow:true,op:.7,sway:14,yMin:150,yMax:350,salt:91}); break;
+    case "neon":    mNeon(parent,m); break;
+    case "rain":    mRain(parent,m); break;
+    case "coast":   mMotes(parent,{n:8,colors:["#ffd9a0","#ff9a5a"],rMin:1.2,rMax:2.4,durMin:9,durMax:15,mode:"up",glow:true,op:.8,sway:18,yMin:180,yMax:360,salt:92}); break;
+    case "sand":    mMotes(parent,{n:8,colors:["#ffe0b0","#ffc070"],rMin:1,rMax:2,durMin:8,durMax:14,mode:"up",glow:true,op:.6,sway:14,yMin:200,yMax:360,salt:93}); break;
+    case "gold":    mMotes(parent,{n:16,colors:["#f6dc8e","#e6c168","#fff0c0"],rMin:1.2,rMax:2.6,durMin:9,durMax:16,mode:"up",glow:true,op:.9,sway:20,yMin:150,yMax:360,salt:51}); break;
+    case "forest":  mMotes(parent,{n:14,colors:["#d8ff9a","#a8e86a","#eaffc0"],rMin:1.4,rMax:2.4,durMin:6,durMax:11,mode:"float",glow:true,op:1,sway:26,yMin:180,yMax:360,salt:94}); break;
+    case "cloud":   mMotes(parent,{n:10,colors:["#ffd6f0","#f0a8d0","#ffffff"],rMin:1.2,rMax:2.4,durMin:9,durMax:16,mode:"up",glow:true,op:.8,sway:18,yMin:140,yMax:350,salt:95}); break;
+    case "cloudpink":mMotes(parent,{n:10,colors:["#ffb3d9","#ffd6ec","#ffffff"],rMin:1.2,rMax:2.4,durMin:9,durMax:15,mode:"up",glow:true,op:.85,sway:18,yMin:140,yMax:350,salt:96}); break;
+    case "dusk":    mMotes(parent,{n:12,colors:["#ffc08a","#ff9a6a","#ffd9c0"],rMin:1.2,rMax:2.4,durMin:10,durMax:17,mode:"up",glow:true,op:.8,sway:20,yMin:150,yMax:360,salt:97}); break;
+    case "flow":    mMotes(parent,{n:8,colors:["#9cc4ff","#5aa8ff","#bfe0ff"],rMin:1,rMax:2,durMin:10,durMax:18,mode:"float",glow:true,op:.7,sway:22,yMin:120,yMax:340,salt:98}); break;
+    case "brand":   mMotes(parent,{n:10,colors:[m.accent,m.glow||m.accent,"#ffffff"],rMin:1,rMax:2,durMin:11,durMax:19,mode:"up",glow:true,op:.55,sway:12,yMin:150,yMax:350,salt:99}); break;
+    case "golddust":mMotes(parent,{n:12,colors:["#c8a25a","#e8c878","#f0dca8"],rMin:1,rMax:2,durMin:12,durMax:20,mode:"up",glow:true,op:.6,sway:14,yMin:140,yMax:350,salt:100}); break;
+  }
+}
+
+/* ================= 指针造型 / 边框装饰 / 律动 / 四季 / 天气 ================= */
+function rhythmCfg(){
+  if(state.rhythm==="beat") return {swing:2.2, dur:1.5, pulse:1.7, spin:5, bar:1.7, tick:1.1};
+  if(state.rhythm==="soft") return {swing:1.0, dur:3.4, pulse:1.15, spin:9, bar:1.15, tick:.7};
+  return {swing:0, dur:0, pulse:0, spin:0, bar:0, tick:0};
+}
+
+/* 指针：指向正上方的造型 + 按车速角度定位，律动时围绕盘心轻微摆动 */
+function drawNeedle(g, d, arcEnd){
+  let ns = state.needle;
+  if(ns==="auto") ns = (d.style==="needle"||d.style==="dual") ? "classic" : "none";
+  if(ns==="none") return;
+  const rc = rhythmCfg();
+  const ng = el("g",{},g);
+  if(rc.swing>0){
+    el("animateTransform",{attributeName:"transform",type:"rotate",
+      values:`${(arcEnd-rc.swing).toFixed(2)} ${CX_L} ${CY}; ${(arcEnd+rc.swing).toFixed(2)} ${CX_L} ${CY}; ${(arcEnd-rc.swing).toFixed(2)} ${CX_L} ${CY}`,
+      keyTimes:"0;.5;1",dur:rc.dur+"s",repeatCount:"indefinite",calcMode:"spline",keySplines:"0.45 0 0.55 1;0.45 0 0.55 1"},ng);
+  } else {
+    ng.setAttribute("transform",`rotate(${arcEnd} ${CX_L} ${CY})`);
+  }
+  const col = d.needle;
+  const fx = state.needleFx || "both";
+  const wantLaser = fx==="both"||fx==="laser";
+  const wantPulse = fx==="both"||fx==="pulse";
+  const tipY = ns==="mechaNeedle"?CY-92 : ns==="carbonNeedle"?CY-91 : ns==="futureNeedle"?CY-84 : ns==="funnyNeedle"?CY-85 : ns==="pirateNeedle"?CY-90 : ns==="oceanNeedle"?CY-85 : ns==="jianlaiNeedle"?CY-92 : ns==="xianniNeedle"?CY-92 : ns==="jianxinNeedle"?CY-90 : CY-88;
+  const prof = needleFxProfile(ns);
+  if(ns==="slim"){
+    el("path",{d:`M${CX_L} ${CY+16} L${CX_L-2.4} ${CY-6} L${CX_L} ${CY-88} L${CX_L+2.4} ${CY-6} Z`,fill:col,filter:"url(#softGlow)"},ng);
+  } else if(ns==="blade"){
+    el("path",{d:`M${CX_L} ${CY+14} L${CX_L-5} ${CY-10} L${CX_L-2.2} ${CY-80} L${CX_L} ${CY-90} L${CX_L+2.2} ${CY-80} L${CX_L+5} ${CY-10} Z`,fill:col,stroke:"rgba(255,255,255,.55)","stroke-width":.6},ng);
+    el("line",{x1:CX_L,y1:CY+14,x2:CX_L,y2:CY+22,stroke:col,"stroke-width":2.4,"stroke-linecap":"round"},ng);
+  } else if(ns==="diamond"){
+    el("path",{d:`M${CX_L} ${CY-90} L${CX_L+4.6} ${CY-30} L${CX_L} ${CY-12} L${CX_L-4.6} ${CY-30} Z`,fill:col,filter:"url(#softGlow)"},ng);
+    el("path",{d:`M${CX_L} ${CY-12} L${CX_L+2} ${CY+16} L${CX_L-2} ${CY+16} Z`,fill:col},ng);
+  } else if(ns==="glow"){
+    // 双层描边模拟辉光（零宽直线直接套 blur 滤镜会因滤镜区域退化被裁掉，故用宽淡底层+亮芯）
+    el("line",{x1:CX_L,y1:CY+14,x2:CX_L,y2:CY-86,stroke:col,"stroke-width":9,"stroke-linecap":"round",opacity:.26},ng);
+    el("line",{x1:CX_L,y1:CY+14,x2:CX_L,y2:CY-86,stroke:col,"stroke-width":3.2,"stroke-linecap":"round",opacity:.96},ng);
+    el("circle",{cx:CX_L,cy:CY-88,r:5.6,fill:col,opacity:.32},ng);
+    el("circle",{cx:CX_L,cy:CY-88,r:3,fill:"#ffffff"},ng);
+  } else if(ns==="mechaNeedle"){
+    // 装甲能量针：钛灰宽刃 + 橙描边 + 中央能量槽 + 尾部装甲块
+    el("path",{d:`M${CX_L} ${CY+18} L${CX_L-7.5} ${CY-6} L${CX_L-4.6} ${CY-42} L${CX_L-2.6} ${CY-78} L${CX_L} ${CY-92} L${CX_L+2.6} ${CY-78} L${CX_L+4.6} ${CY-42} L${CX_L+7.5} ${CY-6} Z`,fill:"#39414b",stroke:col,"stroke-width":1.3,"stroke-linejoin":"round"},ng);
+    el("line",{x1:CX_L,y1:CY-8,x2:CX_L,y2:CY-80,stroke:"#ffb066","stroke-width":1.8,"stroke-linecap":"round",opacity:.95},ng);
+    el("rect",{x:CX_L-5,y:CY+8,width:10,height:12,rx:2,fill:"#2a3038",stroke:col,"stroke-width":1.1},ng);
+    el("circle",{cx:CX_L,cy:CY-90,r:2.8,fill:"#ffd2a0"},ng);
+  } else if(ns==="holoNeedle"){
+    // 全息残影针：两层偏移淡影 + 发光三角针 + 亮芯 + 端点光球
+    el("path",{d:`M${CX_L-2.4} ${CY+12} L${CX_L-4.4} ${CY-6} L${CX_L-2.2} ${CY-86} L${CX_L-0.4} ${CY-6} Z`,fill:col,opacity:.18},ng);
+    el("path",{d:`M${CX_L+2.4} ${CY+12} L${CX_L+4.4} ${CY-6} L${CX_L+2.2} ${CY-86} L${CX_L+0.4} ${CY-6} Z`,fill:col,opacity:.12},ng);
+    el("path",{d:`M${CX_L} ${CY+12} L${CX_L-2.3} ${CY-6} L${CX_L} ${CY-88} L${CX_L+2.3} ${CY-6} Z`,fill:"#bff6ff",stroke:col,"stroke-width":.9,"stroke-linejoin":"round"},ng);
+    el("line",{x1:CX_L,y1:CY+6,x2:CX_L,y2:CY-82,stroke:"#ffffff","stroke-width":1,opacity:.85},ng);
+    el("circle",{cx:CX_L,cy:CY-88,r:5.5,fill:col,opacity:.28},ng);
+    el("circle",{cx:CX_L,cy:CY-88,r:2.8,fill:"#eaffff"},ng);
+  } else if(ns==="futureNeedle"){
+    // 悬浮光球针：极简细针（宽淡底层模拟辉光）+ 尾环 + 端点大光球
+    el("line",{x1:CX_L,y1:CY+10,x2:CX_L,y2:CY-82,stroke:"#8ab4ff","stroke-width":6.5,"stroke-linecap":"round",opacity:.22},ng);
+    el("line",{x1:CX_L,y1:CY+10,x2:CX_L,y2:CY-82,stroke:"#eaf2ff","stroke-width":2.1,"stroke-linecap":"round",opacity:.96},ng);
+    el("circle",{cx:CX_L,cy:CY+13,r:3.6,fill:"none",stroke:"#8ab4ff","stroke-width":1.4,opacity:.9},ng);
+    el("circle",{cx:CX_L,cy:CY-84,r:7.5,fill:"#8ab4ff",opacity:.22},ng);
+    el("circle",{cx:CX_L,cy:CY-84,r:3.1,fill:"#ffffff"},ng);
+  } else if(ns==="carbonNeedle"){
+    // 赛道锐针：锐利赛车针 + 红色棱线 + 尾翼 + 尖端
+    el("path",{d:`M${CX_L} ${CY+15} L${CX_L-3.6} ${CY-10} L${CX_L-1.7} ${CY-78} L${CX_L} ${CY-91} L${CX_L+1.7} ${CY-78} L${CX_L+3.6} ${CY-10} Z`,fill:col,stroke:"#ff2d3f","stroke-width":.9,"stroke-linejoin":"round"},ng);
+    el("line",{x1:CX_L,y1:CY-6,x2:CX_L,y2:CY-80,stroke:"#ff2d3f","stroke-width":1.1,opacity:.85},ng);
+    el("path",{d:`M${CX_L} ${CY+15} L${CX_L-4.5} ${CY+22} L${CX_L} ${CY+18} L${CX_L+4.5} ${CY+22} Z`,fill:"#ff2d3f"},ng);
+    el("circle",{cx:CX_L,cy:CY-90,r:2.2,fill:"#ffffff"},ng);
+  } else if(ns==="funnyNeedle"){
+    // 糖果圆头针：白描边粗圆针身 + 端点糖果圆珠 + 尾珠
+    el("line",{x1:CX_L,y1:CY+13,x2:CX_L,y2:CY-80,stroke:"#ffffff","stroke-width":8.5,"stroke-linecap":"round",opacity:.9},ng);
+    el("line",{x1:CX_L,y1:CY+13,x2:CX_L,y2:CY-80,stroke:col,"stroke-width":5,"stroke-linecap":"round"},ng);
+    el("circle",{cx:CX_L,cy:CY-85,r:6.4,fill:col,stroke:"#ffffff","stroke-width":1.8},ng);
+    el("circle",{cx:CX_L-1.8,cy:CY-87,r:1.9,fill:"#ffffff",opacity:.95},ng);
+    el("circle",{cx:CX_L,cy:CY+14,r:4.4,fill:col,stroke:"#ffffff","stroke-width":1.3},ng);
+  } else if(ns==="pirateNeedle"){
+    // 罗盘针：北针红菱 + 南针黄铜尾翼 + 中脊高光
+    el("path",{d:`M${CX_L} ${CY-90} L${CX_L+4.4} ${CY-14} L${CX_L} ${CY-4} L${CX_L-4.4} ${CY-14} Z`,fill:col,stroke:"#7a2a1c","stroke-width":.8,"stroke-linejoin":"round"},ng);
+    el("path",{d:`M${CX_L} ${CY-4} L${CX_L+3.6} ${CY+10} L${CX_L} ${CY+19} L${CX_L-3.6} ${CY+10} Z`,fill:"#e0b25e",stroke:"#6a4e1e","stroke-width":.7,"stroke-linejoin":"round"},ng);
+    el("line",{x1:CX_L,y1:CY-84,x2:CX_L,y2:CY-12,stroke:"#ffe6c0","stroke-width":1,"opacity":.75},ng);
+    el("circle",{cx:CX_L,cy:CY-90,r:2.4,fill:"#ffe6c0"},ng);
+  } else if(ns==="oceanNeedle"){
+    // 水滴气泡针：通透针身 + 端点气泡珠（高光）+ 尾部气泡环
+    el("line",{x1:CX_L,y1:CY+12,x2:CX_L,y2:CY-78,stroke:col,"stroke-width":8.5,"stroke-linecap":"round",opacity:.22},ng);
+    el("line",{x1:CX_L,y1:CY+12,x2:CX_L,y2:CY-78,stroke:col,"stroke-width":3.2,"stroke-linecap":"round",opacity:.95},ng);
+    el("circle",{cx:CX_L,cy:CY-85,r:7.2,fill:col,opacity:.25},ng);
+    el("circle",{cx:CX_L,cy:CY-85,r:4.4,fill:col,stroke:"#eaffff","stroke-width":1.3},ng);
+    el("circle",{cx:CX_L-1.5,cy:CY-86.6,r:1.5,fill:"#ffffff",opacity:.95},ng);
+    el("circle",{cx:CX_L,cy:CY+13,r:3.6,fill:"none",stroke:col,"stroke-width":1.5,opacity:.9},ng);
+  } else if(ns==="jianlaiNeedle"){
+    // 长剑剑刃针：青钢剑刃 + 鎏金剑格 + 剑柄剑穗
+    el("path",{d:`M${CX_L} ${CY-92} L${CX_L+2.8} ${CY-22} L${CX_L+2.2} ${CY-12} L${CX_L-2.2} ${CY-12} L${CX_L-2.8} ${CY-22} Z`,fill:"#eafaf6",stroke:col,"stroke-width":1,"stroke-linejoin":"round"},ng);
+    el("line",{x1:CX_L,y1:CY-86,x2:CX_L,y2:CY-16,stroke:"#ffffff","stroke-width":.9,opacity:.8},ng);
+    el("rect",{x:CX_L-7,y:CY-13.5,width:14,height:3.4,rx:1.7,fill:col},ng);
+    el("line",{x1:CX_L,y1:CY-10,x2:CX_L,y2:CY+12,stroke:"#5a4620","stroke-width":3.4,"stroke-linecap":"round"},ng);
+    el("circle",{cx:CX_L,cy:CY+14,r:3.2,fill:col},ng);
+    el("path",{d:`M${CX_L} ${CY+16} q-3 6 -1 11 M${CX_L} ${CY+16} q3 6 1 11`,fill:"none",stroke:col,"stroke-width":1.1,"stroke-linecap":"round",opacity:.9},ng);
+  } else if(ns==="xianniNeedle"){
+    // 紫电雷剑针：紫黑剑刃 + 电弧分叉 + 血赤剑格 + 剑尖雷珠
+    el("path",{d:`M${CX_L} ${CY-92} L${CX_L+3.4} ${CY-24} L${CX_L+2.4} ${CY-12} L${CX_L-2.4} ${CY-12} L${CX_L-3.4} ${CY-24} Z`,fill:"#2a1448",stroke:"#b478ff","stroke-width":1.3,"stroke-linejoin":"round",filter:"url(#softGlow)"},ng);
+    el("line",{x1:CX_L,y1:CY-86,x2:CX_L,y2:CY-16,stroke:"#e6d4ff","stroke-width":1.1,opacity:.95},ng);
+    el("path",{d:`M${CX_L+2} ${CY-70} l5 -6 l-3 7 l6 -5`,fill:"none",stroke:"#d9b8ff","stroke-width":1.1,"stroke-linecap":"round","stroke-linejoin":"round",opacity:.95},ng);
+    el("path",{d:`M${CX_L-2} ${CY-52} l-5 -6 l3 7 l-6 -5`,fill:"none",stroke:"#b478ff","stroke-width":1,"stroke-linecap":"round","stroke-linejoin":"round",opacity:.85},ng);
+    el("rect",{x:CX_L-7.5,y:CY-13.5,width:15,height:3.6,rx:1.8,fill:col},ng);
+    el("line",{x1:CX_L,y1:CY-10,x2:CX_L,y2:CY+11,stroke:"#1c0e30","stroke-width":3.6,"stroke-linecap":"round"},ng);
+    el("circle",{cx:CX_L,cy:CY+14,r:3.4,fill:"#b478ff",filter:"url(#softGlow)"},ng);
+    el("circle",{cx:CX_L,cy:CY-92,r:2.6,fill:"#f0e6ff"},ng);
+  } else if(ns==="jianxinNeedle"){
+    // 山水竹剑针：青竹剑刃（竹节）+ 木剑格 + 素剑穗
+    el("path",{d:`M${CX_L} ${CY-90} L${CX_L+2.4} ${CY-20} L${CX_L+2} ${CY-12} L${CX_L-2} ${CY-12} L${CX_L-2.4} ${CY-20} Z`,fill:"#dff2e4",stroke:"#8fd8a8","stroke-width":1,"stroke-linejoin":"round"},ng);
+    [-70,-54,-38,-24].forEach(y=>el("line",{x1:CX_L-2.2,y1:CY+y,x2:CX_L+2.2,y2:CY+y,stroke:"#8fd8a8","stroke-width":1.1,opacity:.85},ng));
+    el("rect",{x:CX_L-6.5,y:CY-13,width:13,height:3,rx:1.5,fill:"#b8924a"},ng);
+    el("line",{x1:CX_L,y1:CY-10,x2:CX_L,y2:CY+12,stroke:"#6a5230","stroke-width":3.2,"stroke-linecap":"round"},ng);
+    el("circle",{cx:CX_L,cy:CY+14,r:3,fill:"#b8924a"},ng);
+    el("path",{d:`M${CX_L} ${CY+16} q-2.5 5 -0.5 10 M${CX_L} ${CY+16} q2.5 5 0.5 10`,fill:"none",stroke:"#8fd8a8","stroke-width":1,"stroke-linecap":"round",opacity:.9},ng);
+  } else {
+    el("line",{x1:CX_L,y1:CY+14,x2:CX_L,y2:CY-88,stroke:col,"stroke-width":2.4,"stroke-linecap":"round"},ng);
+  }
+  // 激光束（半透明能量层叠加在指针上，随针旋转）
+  if(wantLaser) drawNeedleLaser(ng,col,prof,rc);
+  // 脉冲环（针尖随针旋转 + 轴心不旋转）
+  if(wantPulse) drawNeedlePulse(ng,g,col,tipY,prof);
+  // 中心轴帽（不随指针旋转，盖住激光根部）：彩色外环 + 深色内芯 + 左上高光，金属质感
+  el("circle",{cx:CX_L,cy:CY,r:6.4,fill:col,stroke:"rgba(0,0,0,.45)","stroke-width":1},g);
+  el("circle",{cx:CX_L,cy:CY,r:3.4,fill:"#0a0f13"},g);
+  el("circle",{cx:CX_L-1.5,cy:CY-1.7,r:1.3,fill:"#ffffff",opacity:.85},g);
+}
+
+/* 指针特效参数：按指针造型微调形态，颜色统一跟随表盘皮肤 d.needle */
+function needleFxProfile(ns){
+  if(ns==="mechaNeedle")  return {beamW:2.6,coneW:7.0,coneOp:.18,pulseR:15,pulseDur:1.5,flowDur:1.1,beamEnd:105};
+  if(ns==="holoNeedle")   return {beamW:1.8,coneW:4.8,coneOp:.13,pulseR:13,pulseDur:2.0,flowDur:1.6,beamEnd:104,ghost:true};
+  if(ns==="futureNeedle") return {beamW:1.6,coneW:5.2,coneOp:.15,pulseR:19,pulseDur:2.5,flowDur:2.1,beamEnd:102};
+  if(ns==="carbonNeedle")return {beamW:2.2,coneW:4.4,coneOp:.15,pulseR:12,pulseDur:1.2,flowDur:.9,beamEnd:104,edge:"#ff2d3f"};
+  if(ns==="funnyNeedle")  return {beamW:2.2,coneW:6.2,coneOp:.16,pulseR:16,pulseDur:1.7,flowDur:1.2,beamEnd:102};
+  if(ns==="pirateNeedle") return {beamW:2.0,coneW:5.0,coneOp:.14,pulseR:13,pulseDur:1.9,flowDur:1.4,beamEnd:104};
+  if(ns==="oceanNeedle")  return {beamW:2.2,coneW:6.0,coneOp:.16,pulseR:15,pulseDur:1.6,flowDur:1.2,beamEnd:103};
+  if(ns==="jianlaiNeedle")return {beamW:2.0,coneW:5.6,coneOp:.15,pulseR:14,pulseDur:1.8,flowDur:1.3,beamEnd:104};
+  if(ns==="xianniNeedle") return {beamW:2.4,coneW:6.4,coneOp:.18,pulseR:17,pulseDur:1.3,flowDur:.9,beamEnd:106,edge:"#ff5a6a"};
+  if(ns==="jianxinNeedle")return {beamW:1.8,coneW:5.0,coneOp:.13,pulseR:13,pulseDur:2.1,flowDur:1.7,beamEnd:102};
+  if(ns==="glow")         return {beamW:2.4,coneW:5.4,coneOp:.15,pulseR:14,pulseDur:1.6,flowDur:1.3,beamEnd:104};
+  return {beamW:1.8,coneW:4.6,coneOp:.13,pulseR:12,pulseDur:1.8,flowDur:1.5,beamEnd:103};
+}
+
+/* 激光束：锥形体积光 + 宽辉光/中亮线/亮芯 + 沿束往返的能量点（随针旋转） */
+function drawNeedleLaser(ng,col,prof,rc){
+  const y0=CY-2, y1=CY-prof.beamEnd;
+  const lg=el("g",{},ng);
+  if(rc.pulse>0) el("animate",{attributeName:"opacity",values:".72;1;.72",dur:rc.dur+"s",repeatCount:"indefinite"},lg);
+  // 锥形体积光（根部窄、远端略宽）
+  el("path",{d:`M${CX_L-1.6} ${y0} L${CX_L-prof.coneW} ${y1} L${CX_L+prof.coneW} ${y1} L${CX_L+1.6} ${y0} Z`,fill:col,opacity:prof.coneOp*.85},lg);
+  // 宽辉光 + 中亮线 + 白色亮芯（收敛宽度与亮度，更精致通透）
+  el("line",{x1:CX_L,y1:y0,x2:CX_L,y2:y1,stroke:col,"stroke-width":prof.beamW*3.4,"stroke-linecap":"round",opacity:.13},lg);
+  el("line",{x1:CX_L,y1:y0,x2:CX_L,y2:y1,stroke:col,"stroke-width":prof.beamW*.9,"stroke-linecap":"round",opacity:.42},lg);
+  el("line",{x1:CX_L,y1:y0,x2:CX_L,y2:y1,stroke:"#ffffff","stroke-width":Math.max(.8,prof.beamW*.36),"stroke-linecap":"round",opacity:.72},lg);
+  if(prof.edge) el("line",{x1:CX_L,y1:y0,x2:CX_L,y2:y1,stroke:prof.edge,"stroke-width":prof.beamW*.45,"stroke-linecap":"round",opacity:.6},lg);
+  if(prof.ghost){
+    el("line",{x1:CX_L-1.8,y1:y0+2,x2:CX_L-1.8,y2:y1+4,stroke:col,"stroke-width":1.2,"stroke-linecap":"round",opacity:.2},lg);
+    el("line",{x1:CX_L+1.8,y1:y0+2,x2:CX_L+1.8,y2:y1+4,stroke:col,"stroke-width":1.2,"stroke-linecap":"round",opacity:.15},lg);
+  }
+  const fd=prof.flowDur+"s";
+  // 光束末端能量光斑（呼吸）
+  const tipHalo=el("circle",{cx:CX_L,cy:y1,r:4.6,fill:col,opacity:.26},lg);
+  el("animate",{attributeName:"r",values:"3.8;6.4;3.8",dur:fd,repeatCount:"indefinite"},tipHalo);
+  el("circle",{cx:CX_L,cy:y1,r:1.8,fill:"#ffffff",opacity:.9},lg);
+  // 沿光束往返的能量点（光晕 + 亮芯）
+  const halo=el("circle",{cx:CX_L,cy:y0,r:3.4,fill:col,opacity:.3},lg);
+  el("animate",{attributeName:"cy",values:`${y0};${y1};${y0}`,keyTimes:"0;.5;1",dur:fd,repeatCount:"indefinite",calcMode:"spline",keySplines:".4 0 .6 1;.4 0 .6 1"},halo);
+  const dot=el("circle",{cx:CX_L,cy:y0,r:1.4,fill:"#ffffff"},lg);
+  el("animate",{attributeName:"cy",values:`${y0};${y1};${y0}`,keyTimes:"0;.5;1",dur:fd,repeatCount:"indefinite",calcMode:"spline",keySplines:".4 0 .6 1;.4 0 .6 1"},dot);
+}
+
+/* 脉冲：针尖两圈错开扩散（随针旋转）+ 轴心能量环（不旋转） */
+function drawNeedlePulse(ng,g,col,tipY,prof){
+  const pd=prof.pulseDur+"s";
+  [0,1].forEach(k=>{
+    const begin=(-k*prof.pulseDur/2).toFixed(2)+"s";
+    const ring=el("circle",{cx:CX_L,cy:tipY,r:3,fill:"none",stroke:col,"stroke-width":1.6,opacity:.8},ng);
+    el("animate",{attributeName:"r",values:`3;${prof.pulseR}`,dur:pd,begin,repeatCount:"indefinite"},ring);
+    el("animate",{attributeName:"opacity",values:".85;0",dur:pd,begin,repeatCount:"indefinite"},ring);
+  });
+  const cd=(prof.pulseDur*1.25).toFixed(2)+"s";
+  const core=el("circle",{cx:CX_L,cy:CY,r:7,fill:"none",stroke:col,"stroke-width":1.5,opacity:.6},g);
+  el("animate",{attributeName:"r",values:"7;19",dur:cd,repeatCount:"indefinite"},core);
+  el("animate",{attributeName:"opacity",values:".6;0",dur:cd,repeatCount:"indefinite"},core);
+}
+
+/* 边框装饰：双层金属 / 刻度齿圈 / 辉光呼吸 / 玻璃高光（融入模式下不画实体边框） */
+function drawBezelExtras(g, cx, cy, sq, color, blend){
+  if(state.immersive==="flush") return;
+  const bz = state.bezel;
+  if(bz==="classic") return;
+  const rc = rhythmCfg();
+  if(!sq){
+    if(bz==="double"){
+      el("circle",{cx,cy,r:R_OUT-9,fill:"none",stroke:"#dce8f2","stroke-width":1.2,opacity:.30},g);
+      el("circle",{cx,cy,r:R_OUT-13,fill:"none",stroke:color,"stroke-width":.8,opacity:.25},g);
+    } else if(bz==="tick"){
+      for(let i=0;i<60;i++){
+        const a=i*6, major=i%5===0;
+        const [x1,y1]=polar(cx,cy,R_OUT-2,a),[x2,y2]=polar(cx,cy,R_OUT+(major?4:2.5),a);
+        el("line",{x1,y1,x2,y2,stroke:color,"stroke-width":major?1.5:1,opacity:major?.75:.4},g);
+      }
+    } else if(bz==="glow"){
+      const ring=el("circle",{cx,cy,r:R_OUT-1,fill:"none",stroke:color,"stroke-width":2.6,filter:"url(#softGlow)",opacity:.5},g);
+      if(rc.pulse>0) el("animate",{attributeName:"opacity",values:".28;.72;.28",dur:rc.dur+"s",repeatCount:"indefinite"},ring);
+    } else if(bz==="glass"){
+      el("path",{d:arcPath(cx,cy,R_OUT-3,205,335),fill:"none",stroke:"#ffffff","stroke-width":2.6,"stroke-linecap":"round",opacity:.5},g);
+      el("path",{d:arcPath(cx,cy,R_OUT-8,215,325),fill:"none",stroke:"#ffffff","stroke-width":1,"stroke-linecap":"round",opacity:.22},g);
+    } else if(bz==="mechaBezel"){
+      // 12 段装甲分片环 + 橙色铆钉 + 内金属环 + 上下能量块
+      for(let i=0;i<12;i++){
+        const a=i*30;
+        el("path",{d:arcPath(cx,cy,R_OUT+1,a-11,a+11),fill:"none",stroke:"#5a6470","stroke-width":5.5,"stroke-linecap":"butt"},g);
+        const [rx,ry]=polar(cx,cy,R_OUT+1,a);
+        el("circle",{cx:rx,cy:ry,r:1.7,fill:color},g);
+      }
+      el("circle",{cx,cy,r:R_OUT-8,fill:"none",stroke:"#2a3038","stroke-width":2,opacity:.85},g);
+      [-90,90].forEach(a=>{ const [x1,y1]=polar(cx,cy,R_OUT-12,a),[x2,y2]=polar(cx,cy,R_OUT-4,a); el("line",{x1,y1,x2,y2,stroke:color,"stroke-width":3,"stroke-linecap":"round",opacity:.9},g); });
+    } else if(bz==="hudBezel"){
+      // 全息细环 + 4 个对角 L 形角标 + 4 段能量弧
+      el("circle",{cx,cy,r:R_OUT-6,fill:"none",stroke:color,"stroke-width":.8,opacity:.28},g);
+      [-45,45,135,-135].forEach(a=>{
+        const rad=a*Math.PI/180, ca=Math.cos(rad), sa=Math.sin(rad);
+        const px=cx+(R_OUT+2)*ca, py=cy+(R_OUT+2)*sa;
+        const ix=cx+(R_OUT-11)*ca, iy=cy+(R_OUT-11)*sa;
+        const qx=px+(-sa)*13, qy=py+ca*13;
+        el("line",{x1:px,y1:py,x2:ix,y2:iy,stroke:color,"stroke-width":2.4,"stroke-linecap":"round",opacity:.95},g);
+        el("line",{x1:px,y1:py,x2:qx,y2:qy,stroke:color,"stroke-width":2.4,"stroke-linecap":"round",opacity:.95},g);
+      });
+      [0,90,180,270].forEach(a=>{ el("path",{d:arcPath(cx,cy,R_OUT-1,a-13,a+13),fill:"none",stroke:color,"stroke-width":3,"stroke-linecap":"round",opacity:.85},g); });
+    } else if(bz==="futureBezel"){
+      // 霓虹悬浮双环 + 3 个沿环流动的光点（animateMotion）
+      el("circle",{cx,cy,r:R_OUT+1,fill:"none",stroke:color,"stroke-width":7,opacity:.16},g);
+      el("circle",{cx,cy,r:R_OUT-1,fill:"none",stroke:color,"stroke-width":1.8,opacity:.85},g);
+      el("circle",{cx,cy,r:R_OUT-7,fill:"none",stroke:"#ffffff","stroke-width":.8,opacity:.22},g);
+      const ringPath=`M ${cx-R_OUT} ${cy} a ${R_OUT} ${R_OUT} 0 1 1 ${R_OUT*2} 0 a ${R_OUT} ${R_OUT} 0 1 1 ${-R_OUT*2} 0`;
+      [0,2,4].forEach((k,i)=>{
+        const dur=(5+i*1.6).toFixed(1)+"s", begin=(-k*1.7).toFixed(2)+"s";
+        const halo=el("circle",{r:5,fill:color,opacity:.3},g);
+        el("animateMotion",{dur,begin,repeatCount:"indefinite",path:ringPath},halo);
+        const dot=el("circle",{r:2.4,fill:"#ffffff"},g);
+        el("animateMotion",{dur,begin,repeatCount:"indefinite",path:ringPath},dot);
+      });
+    } else if(bz==="carbonBezel"){
+      // 碳纤斜纹环（pattern）+ 红/黄赛道细线 + 四段红色赛道弧
+      const pid="carbonPat_"+Math.round(cx);
+      const pat=el("pattern",{id:pid,patternUnits:"userSpaceOnUse",width:9,height:9},defs);
+      el("rect",{width:9,height:9,fill:"#15161a"},pat);
+      el("path",{d:"M-2 9 L9 -2 M2 11 L11 2",stroke:"#2c2e36","stroke-width":2},pat);
+      el("circle",{cx,cy,r:R_OUT-2,fill:"none",stroke:`url(#${pid})`,"stroke-width":11},g);
+      el("circle",{cx,cy,r:R_OUT-8,fill:"none",stroke:"#ff2d3f","stroke-width":1.5,opacity:.9},g);
+      el("circle",{cx,cy,r:R_OUT+4,fill:"none",stroke:"#ffd23a","stroke-width":1.1,opacity:.75},g);
+      [0,90,180,270].forEach(a=>{ el("path",{d:arcPath(cx,cy,R_OUT-2,a-12,a+12),fill:"none",stroke:"#ff2d3f","stroke-width":3.2,"stroke-linecap":"round",opacity:.95},g); });
+    } else if(bz==="funnyBezel"){
+      // 糖果圆珠环：16 颗粉/黄/青/紫交替圆珠 + 内细环
+      const cols=["#ff7ab8","#ffd23a","#46e6ff","#b892ff"];
+      for(let i=0;i<16;i++){
+        const [x,y]=polar(cx,cy,R_OUT+1,i*22.5);
+        el("circle",{cx:x,cy:y,r:3.5,fill:cols[i%4],stroke:"#ffffff","stroke-width":.9,opacity:.96},g);
+      }
+      el("circle",{cx,cy,r:R_OUT-7,fill:"none",stroke:color,"stroke-width":1.2,opacity:.4},g);
+    } else if(bz==="pirateBezel"){
+      // 黄铜铆钉罗盘环：外环 + 24 颗铆钉 + 60 格罗盘刻度齿
+      el("circle",{cx,cy,r:R_OUT-2,fill:"none",stroke:"#8a6a2e","stroke-width":2.4,opacity:.9},g);
+      for(let i=0;i<24;i++){
+        const [x,y]=polar(cx,cy,R_OUT+1,i*15);
+        el("circle",{cx:x,cy:y,r:2.1,fill:"#e0b25e",stroke:"#6a4e1e","stroke-width":.6},g);
+      }
+      for(let i=0;i<60;i++){
+        const a=i*6, major=i%5===0;
+        const [x1,y1]=polar(cx,cy,R_OUT-8,a),[x2,y2]=polar(cx,cy,R_OUT-(major?3:5.5),a);
+        el("line",{x1,y1,x2,y2,stroke:"#e0b25e","stroke-width":major?1.4:.8,opacity:major?.8:.4},g);
+      }
+    } else if(bz==="oceanBezel"){
+      // 气泡波浪环：大小不一的透明气泡（带高光）+ 内细环
+      for(let i=0;i<14;i++){
+        const a=i*(360/14)+(i%2?6:-4);
+        const [x,y]=polar(cx,cy,R_OUT+(i%3===0?3:0),a);
+        const br=2.6+(i%3)*1.3;
+        el("circle",{cx:x,cy:y,r:br,fill:"none",stroke:"#9fe8ff","stroke-width":1.1,opacity:.75},g);
+        el("circle",{cx:x-br*.3,cy:y-br*.3,r:br*.28,fill:"#ffffff",opacity:.85},g);
+      }
+      el("circle",{cx,cy,r:R_OUT-6,fill:"none",stroke:color,"stroke-width":1.4,opacity:.45},g);
+    } else if(bz==="jianlaiBezel"){
+      // 万剑朝宗环：外环 + 24 柄径向小剑（主剑青金加长）+ 内细环
+      el("circle",{cx,cy,r:R_OUT-2,fill:"none",stroke:"#8a7438","stroke-width":2,opacity:.85},g);
+      for(let i=0;i<24;i++){
+        const a=i*15, major=i%6===0;
+        const [x1,y1]=polar(cx,cy,R_OUT-(major?9:7),a),[x2,y2]=polar(cx,cy,R_OUT+(major?3:1.5),a);
+        el("line",{x1,y1,x2,y2,stroke:major?"#7fe0d0":"#e8c878","stroke-width":major?1.8:1.1,"stroke-linecap":"round",opacity:major?.95:.7},g);
+        const ar=(a-90)*Math.PI/180, ux=Math.cos(ar), uy=Math.sin(ar), tx=-uy, ty=ux;
+        const gx=cx+(R_OUT-(major?5:4))*ux, gy=cy+(R_OUT-(major?5:4))*uy, w=major?3.4:2.4;
+        el("line",{x1:gx-tx*w,y1:gy-ty*w,x2:gx+tx*w,y2:gy+ty*w,stroke:"#e8c878","stroke-width":1.1,"stroke-linecap":"round",opacity:.85},g);
+      }
+      el("circle",{cx,cy,r:R_OUT-11,fill:"none",stroke:"#7fe0d0","stroke-width":.8,opacity:.35},g);
+    } else if(bz==="xianniBezel"){
+      // 雷纹古神环：紫黑外环 + 12 道闪电折线 + 12 颗符文光点 + 内细环
+      el("circle",{cx,cy,r:R_OUT-2,fill:"none",stroke:"#3a2a66","stroke-width":2.2,opacity:.95},g);
+      for(let i=0;i<12;i++){
+        const a=i*30;
+        const ar=(a-90)*Math.PI/180, ux=Math.cos(ar), uy=Math.sin(ar), tx=-uy, ty=ux;
+        const r0=R_OUT-8, r1=R_OUT+2;
+        const pts=[[r0,0],[r0+3,2.2],[r0+5.5,-1.6],[r1,0]].map(([r,off])=>(cx+r*ux+tx*off).toFixed(1)+","+(cy+r*uy+ty*off).toFixed(1)).join(" ");
+        el("polyline",{points:pts,fill:"none",stroke:i%2?"#b478ff":"#d9b8ff","stroke-width":1.3,"stroke-linejoin":"round","stroke-linecap":"round",opacity:.9},g);
+        const [dx,dy]=polar(cx,cy,R_OUT-12,a+15);
+        el("circle",{cx:dx,cy:dy,r:1.8,fill:"#ff5a6a",opacity:.85},g);
+      }
+      el("circle",{cx,cy,r:R_OUT-11,fill:"none",stroke:"#b478ff","stroke-width":.8,opacity:.4},g);
+    } else if(bz==="jianxinBezel"){
+      // 竹影山水环：青绿外环 + 16 道竹节（切向节线）+ 8 片竹叶 + 内细环
+      el("circle",{cx,cy,r:R_OUT-2,fill:"none",stroke:"#3a6a52","stroke-width":2,opacity:.9},g);
+      for(let i=0;i<16;i++){
+        const a=i*22.5;
+        const [x1,y1]=polar(cx,cy,R_OUT-7,a),[x2,y2]=polar(cx,cy,R_OUT+1,a);
+        el("line",{x1,y1,x2,y2,stroke:"#8fd8a8","stroke-width":1.3,"stroke-linecap":"round",opacity:.75},g);
+        const ar=(a-90)*Math.PI/180, ux=Math.cos(ar), uy=Math.sin(ar), tx=-uy, ty=ux;
+        const nx=cx+(R_OUT-3)*ux, ny=cy+(R_OUT-3)*uy;
+        el("line",{x1:nx-tx*1.8,y1:ny-ty*1.8,x2:nx+tx*1.8,y2:ny+ty*1.8,stroke:"#b8924a","stroke-width":.9,opacity:.7},g);
+      }
+      for(let i=0;i<8;i++){
+        const a=i*45+11;
+        const [lx,ly]=polar(cx,cy,R_OUT+3,a);
+        el("ellipse",{cx:lx,cy:ly,rx:3.4,ry:1.5,fill:"#7fc89a",opacity:.8,transform:`rotate(${a-90} ${lx} ${ly})`},g);
+      }
+      el("circle",{cx,cy,r:R_OUT-11,fill:"none",stroke:"#8fd8a8","stroke-width":.8,opacity:.35},g);
+    }
+  } else {
+    const s=SHAPE.squircle, o=s.out, rx=s.rx;
+    if(bz==="double"){
+      el("rect",{x:cx-(o-9),y:cy-(o-9),width:(o-9)*2,height:(o-9)*2,rx:Math.max(0,rx-9),fill:"none",stroke:"#dce8f2","stroke-width":1.2,opacity:.3},g);
+    } else if(bz==="tick"){
+      for(let i=0;i<11;i++){ const x=cx-s.half+(i/10)*s.half*2; el("line",{x1:x,y1:cy-o-3,x2:x,y2:cy-o+3,stroke:color,"stroke-width":1,opacity:.5},g); el("line",{x1:x,y1:cy+o-3,x2:x,y2:cy+o+3,stroke:color,"stroke-width":1,opacity:.5},g); }
+      for(let i=0;i<9;i++){ const y=cy-s.half+(i/8)*s.half*2; el("line",{x1:cx-o-3,y1:y,x2:cx-o+3,y2:y,stroke:color,"stroke-width":1,opacity:.5},g); el("line",{x1:cx+o-3,y1:y,x2:cx+o+3,y2:y,stroke:color,"stroke-width":1,opacity:.5},g); }
+    } else if(bz==="glow"){
+      const ring=el("rect",{x:cx-o,y:cy-o,width:o*2,height:o*2,rx,fill:"none",stroke:color,"stroke-width":2.6,filter:"url(#softGlow)",opacity:.5},g);
+      if(rc.pulse>0) el("animate",{attributeName:"opacity",values:".28;.72;.28",dur:rc.dur+"s",repeatCount:"indefinite"},ring);
+    } else if(bz==="glass"){
+      el("path",{d:`M${cx-s.half+rx} ${cy-o+3} H${cx+s.half-rx}`,fill:"none",stroke:"#ffffff","stroke-width":2.6,"stroke-linecap":"round",opacity:.5},g);
+    } else if(bz==="mechaBezel"){
+      // 四角装甲 L 块（粗金属 + 橙铆钉）+ 四边中点能量块 + 内金属框
+      const L=20, off=o+1;
+      [[cx-off,cy-off,1,1],[cx+off,cy-off,-1,1],[cx-off,cy+off,1,-1],[cx+off,cy+off,-1,-1]].forEach(([x,y,sx,sy])=>{
+        el("path",{d:`M${x+sx*L} ${y} L${x} ${y} L${x} ${y+sy*L}`,fill:"none",stroke:"#5a6470","stroke-width":6,"stroke-linecap":"square","stroke-linejoin":"miter"},g);
+        el("circle",{cx:x+sx*4,cy:y+sy*4,r:2,fill:color},g);
+      });
+      [[cx,cy-off,0],[cx,cy+off,0],[cx-off,cy,1],[cx+off,cy,1]].forEach(([x,y,vert])=>{
+        if(!vert) el("line",{x1:x-9,y1:y,x2:x+9,y2:y,stroke:color,"stroke-width":3.4,"stroke-linecap":"round"},g);
+        else el("line",{x1:x,y1:y-9,x2:x,y2:y+9,stroke:color,"stroke-width":3.4,"stroke-linecap":"round"},g);
+      });
+      el("rect",{x:cx-(o-9),y:cy-(o-9),width:(o-9)*2,height:(o-9)*2,rx:Math.max(0,rx-9),fill:"none",stroke:"#2a3038","stroke-width":2,opacity:.85},g);
+    } else if(bz==="hudBezel"){
+      // 四角全息 L 括号 + 四边中点能量段 + 细圆角框
+      const L=16, off=o+1;
+      [[cx-off,cy-off,1,1],[cx+off,cy-off,-1,1],[cx-off,cy+off,1,-1],[cx+off,cy+off,-1,-1]].forEach(([x,y,sx,sy])=>{
+        el("path",{d:`M${x+sx*L} ${y} L${x} ${y} L${x} ${y+sy*L}`,fill:"none",stroke:color,"stroke-width":2.4,"stroke-linecap":"round","stroke-linejoin":"round",opacity:.95},g);
+      });
+      [[cx,cy-off,0],[cx,cy+off,0],[cx-off,cy,1],[cx+off,cy,1]].forEach(([x,y,vert])=>{
+        if(!vert) el("line",{x1:x-12,y1:y,x2:x+12,y2:y,stroke:color,"stroke-width":3,"stroke-linecap":"round",opacity:.85},g);
+        else el("line",{x1:x,y1:y-12,x2:x,y2:y+12,stroke:color,"stroke-width":3,"stroke-linecap":"round",opacity:.85},g);
+      });
+      el("rect",{x:cx-(o-6),y:cy-(o-6),width:(o-6)*2,height:(o-6)*2,rx:Math.max(0,rx-6),fill:"none",stroke:color,"stroke-width":.8,opacity:.28},g);
+    } else if(bz==="futureBezel"){
+      // 霓虹悬浮圆角双环 + 沿圆角矩形流动的光点
+      el("rect",{x:cx-o,y:cy-o,width:o*2,height:o*2,rx,fill:"none",stroke:color,"stroke-width":7,opacity:.16},g);
+      el("rect",{x:cx-o,y:cy-o,width:o*2,height:o*2,rx,fill:"none",stroke:color,"stroke-width":1.8,opacity:.85},g);
+      el("rect",{x:cx-(o-7),y:cy-(o-7),width:(o-7)*2,height:(o-7)*2,rx:Math.max(0,rx-7),fill:"none",stroke:"#ffffff","stroke-width":.8,opacity:.22},g);
+      const rp=`M ${cx-o+rx} ${cy-o} H ${cx+o-rx} Q ${cx+o} ${cy-o} ${cx+o} ${cy-o+rx} V ${cy+o-rx} Q ${cx+o} ${cy+o} ${cx+o-rx} ${cy+o} H ${cx-o+rx} Q ${cx-o} ${cy+o} ${cx-o} ${cy+o-rx} V ${cy-o+rx} Q ${cx-o} ${cy-o} ${cx-o+rx} ${cy-o} Z`;
+      [0,2,4].forEach((k,i)=>{
+        const dur=(5+i*1.6).toFixed(1)+"s", begin=(-k*1.7).toFixed(2)+"s";
+        const halo=el("circle",{r:5,fill:color,opacity:.3},g);
+        el("animateMotion",{dur,begin,repeatCount:"indefinite",path:rp},halo);
+        const dot=el("circle",{r:2.4,fill:"#ffffff"},g);
+        el("animateMotion",{dur,begin,repeatCount:"indefinite",path:rp},dot);
+      });
+    } else if(bz==="carbonBezel"){
+      // 碳纤斜纹圆角环 + 红/黄赛道细线 + 四角赛道色块
+      const pid="carbonPat_"+Math.round(cx);
+      const pat=el("pattern",{id:pid,patternUnits:"userSpaceOnUse",width:9,height:9},defs);
+      el("rect",{width:9,height:9,fill:"#15161a"},pat);
+      el("path",{d:"M-2 9 L9 -2 M2 11 L11 2",stroke:"#2c2e36","stroke-width":2},pat);
+      el("rect",{x:cx-o,y:cy-o,width:o*2,height:o*2,rx,fill:"none",stroke:`url(#${pid})`,"stroke-width":11},g);
+      el("rect",{x:cx-(o-8),y:cy-(o-8),width:(o-8)*2,height:(o-8)*2,rx:Math.max(0,rx-8),fill:"none",stroke:"#ff2d3f","stroke-width":1.5,opacity:.9},g);
+      el("rect",{x:cx-(o+4),y:cy-(o+4),width:(o+4)*2,height:(o+4)*2,rx:rx+4,fill:"none",stroke:"#ffd23a","stroke-width":1.1,opacity:.75},g);
+      [[cx-o+10,cy-o+10],[cx+o-10,cy-o+10],[cx-o+10,cy+o-10],[cx+o-10,cy+o-10]].forEach(([x,y])=>el("rect",{x:x-7,y:y-2.5,width:14,height:5,rx:2,fill:"#ff2d3f",opacity:.95},g));
+    } else if(bz==="funnyBezel"){
+      // 糖果圆珠方环：上下边各 5 颗 + 左右边各 3 颗
+      const cols=["#ff7ab8","#ffd23a","#46e6ff","#b892ff"];
+      const pts=[];
+      for(let i=0;i<5;i++){ const x=cx-s.half+(i/4)*s.half*2; pts.push([x,cy-o],[x,cy+o]); }
+      for(let i=1;i<4;i++){ const y=cy-s.half+(i/4)*s.half*2; pts.push([cx-o,y],[cx+o,y]); }
+      pts.forEach(([x,y],i)=>el("circle",{cx:x,cy:y,r:3.2,fill:cols[i%4],stroke:"#ffffff","stroke-width":.8,opacity:.96},g));
+      el("rect",{x:cx-(o-8),y:cy-(o-8),width:(o-8)*2,height:(o-8)*2,rx:Math.max(0,rx-8),fill:"none",stroke:color,"stroke-width":1.2,opacity:.4},g);
+    } else if(bz==="pirateBezel"){
+      // 黄铜铆钉方环：外框 + 四角大铆钉 + 四边小铆钉
+      el("rect",{x:cx-(o-2),y:cy-(o-2),width:(o-2)*2,height:(o-2)*2,rx,fill:"none",stroke:"#8a6a2e","stroke-width":2.2,opacity:.9},g);
+      [[cx-o+6,cy-o+6],[cx+o-6,cy-o+6],[cx-o+6,cy+o-6],[cx+o-6,cy+o-6]].forEach(([x,y])=>el("circle",{cx:x,cy:y,r:3,fill:"#e0b25e",stroke:"#6a4e1e","stroke-width":.7},g));
+      for(let i=0;i<5;i++){ const x=cx-s.half+(i/4)*s.half*2; el("circle",{cx:x,cy:cy-o+2,r:1.8,fill:"#e0b25e",opacity:.9},g); el("circle",{cx:x,cy:cy+o-2,r:1.8,fill:"#e0b25e",opacity:.9},g); }
+      for(let i=1;i<4;i++){ const y=cy-s.half+(i/4)*s.half*2; el("circle",{cx:cx-o+2,cy:y,r:1.8,fill:"#e0b25e",opacity:.9},g); el("circle",{cx:cx+o-2,cy:y,r:1.8,fill:"#e0b25e",opacity:.9},g); }
+    } else if(bz==="oceanBezel"){
+      // 气泡方环：四边透明气泡 + 内细框
+      const pts=[];
+      for(let i=0;i<5;i++){ const x=cx-s.half+(i/4)*s.half*2; pts.push([x,cy-o],[x,cy+o]); }
+      for(let i=1;i<4;i++){ const y=cy-s.half+(i/4)*s.half*2; pts.push([cx-o,y],[cx+o,y]); }
+      pts.forEach(([x,y],i)=>{ const br=2.4+(i%3)*1.2; el("circle",{cx:x,cy:y,r:br,fill:"none",stroke:"#9fe8ff","stroke-width":1.1,opacity:.75},g); el("circle",{cx:x-br*.3,cy:y-br*.3,r:br*.28,fill:"#ffffff",opacity:.85},g); });
+      el("rect",{x:cx-(o-6),y:cy-(o-6),width:(o-6)*2,height:(o-6)*2,rx:Math.max(0,rx-6),fill:"none",stroke:color,"stroke-width":1.4,opacity:.45},g);
+    } else if(bz==="jianlaiBezel"){
+      // 万剑朝宗方环：金外框 + 四边小剑（刃朝外）+ 内细框
+      el("rect",{x:cx-(o-2),y:cy-(o-2),width:(o-2)*2,height:(o-2)*2,rx,fill:"none",stroke:"#8a7438","stroke-width":2,opacity:.9},g);
+      const sword=(x,y,ang)=>{
+        const ar=(ang-90)*Math.PI/180, ux=Math.cos(ar), uy=Math.sin(ar), tx=-uy, ty=ux;
+        el("line",{x1:x-ux*5,y1:y-uy*5,x2:x+ux*3,y2:y+uy*3,stroke:"#e8c878","stroke-width":1.2,"stroke-linecap":"round"},g);
+        el("line",{x1:x-tx*2.4,y1:y-ty*2.4,x2:x+tx*2.4,y2:y+ty*2.4,stroke:"#7fe0d0","stroke-width":1.1,"stroke-linecap":"round"},g);
+      };
+      for(let i=0;i<5;i++){ const x=cx-s.half+(i/4)*s.half*2; sword(x,cy-o,0); sword(x,cy+o,180); }
+      for(let i=1;i<4;i++){ const y=cy-s.half+(i/4)*s.half*2; sword(cx-o,y,270); sword(cx+o,y,90); }
+      el("rect",{x:cx-(o-9),y:cy-(o-9),width:(o-9)*2,height:(o-9)*2,rx:Math.max(0,rx-9),fill:"none",stroke:"#7fe0d0","stroke-width":.8,opacity:.35},g);
+    } else if(bz==="xianniBezel"){
+      // 雷纹古神方环：紫外框 + 四边闪电 + 四角雷珠 + 内细框
+      el("rect",{x:cx-(o-2),y:cy-(o-2),width:(o-2)*2,height:(o-2)*2,rx,fill:"none",stroke:"#3a2a66","stroke-width":2.2,opacity:.95},g);
+      const bolt=(x,y,horiz)=>{
+        const d=horiz?`M${x-5} ${y} l3 -3 l-1.5 3 l3.5 -3`:`M${x} ${y-5} l-3 3 l3 1.5 l-3 3.5`;
+        el("path",{d,fill:"none",stroke:"#b478ff","stroke-width":1.3,"stroke-linejoin":"round","stroke-linecap":"round",opacity:.9},g);
+      };
+      for(let i=0;i<5;i++){ const x=cx-s.half+(i/4)*s.half*2; bolt(x,cy-o,true); bolt(x,cy+o,true); }
+      for(let i=1;i<4;i++){ const y=cy-s.half+(i/4)*s.half*2; bolt(cx-o,y,false); bolt(cx+o,y,false); }
+      [[cx-o+6,cy-o+6],[cx+o-6,cy-o+6],[cx-o+6,cy+o-6],[cx+o-6,cy+o-6]].forEach(([x,y])=>el("circle",{cx:x,cy:y,r:2.6,fill:"#ff5a6a",filter:"url(#softGlow)"},g));
+      el("rect",{x:cx-(o-9),y:cy-(o-9),width:(o-9)*2,height:(o-9)*2,rx:Math.max(0,rx-9),fill:"none",stroke:"#b478ff","stroke-width":.8,opacity:.4},g);
+    } else if(bz==="jianxinBezel"){
+      // 竹影山水方环：青绿外框 + 四边竹节 + 四角竹叶 + 内细框
+      el("rect",{x:cx-(o-2),y:cy-(o-2),width:(o-2)*2,height:(o-2)*2,rx,fill:"none",stroke:"#3a6a52","stroke-width":2,opacity:.9},g);
+      for(let i=0;i<5;i++){ const x=cx-s.half+(i/4)*s.half*2;
+        el("line",{x1:x,y1:cy-o-3,x2:x,y2:cy-o+3,stroke:"#8fd8a8","stroke-width":1.3,"stroke-linecap":"round",opacity:.8},g);
+        el("line",{x1:x,y1:cy+o-3,x2:x,y2:cy+o+3,stroke:"#8fd8a8","stroke-width":1.3,"stroke-linecap":"round",opacity:.8},g);
+      }
+      for(let i=1;i<4;i++){ const y=cy-s.half+(i/4)*s.half*2;
+        el("line",{x1:cx-o-3,y1:y,x2:cx-o+3,y2:y,stroke:"#8fd8a8","stroke-width":1.3,"stroke-linecap":"round",opacity:.8},g);
+        el("line",{x1:cx+o-3,y1:y,x2:cx+o+3,y2:y,stroke:"#8fd8a8","stroke-width":1.3,"stroke-linecap":"round",opacity:.8},g);
+      }
+      [[cx-o+8,cy-o+8],[cx+o-8,cy-o+8],[cx-o+8,cy+o-8],[cx+o-8,cy+o-8]].forEach(([x,y],i)=>{
+        el("ellipse",{cx:x,cy:y,rx:4,ry:1.7,fill:"#7fc89a",opacity:.85,transform:`rotate(${i*90+30} ${x} ${y})`},g);
+      });
+      el("rect",{x:cx-(o-9),y:cy-(o-9),width:(o-9)*2,height:(o-9)*2,rx:Math.max(0,rx-9),fill:"none",stroke:"#8fd8a8","stroke-width":.8,opacity:.35},g);
+    }
+  }
+}
+
+/* 通用飘落粒子（外层平移下落摇摆，内层旋转，避免 transform 动画冲突） */
+function drawFall(parent,cfg){
+  const {n=20,colors=["#fff"],rMin=2,rMax=4,durMin=8,durMax=14,spin=1,swing=30,salt=201,shape="ellipse"}=cfg;
+  for(let i=0;i<n;i++){
+    const x=rnd(i,salt)*852, y0=-20-rnd(i,salt+1)*60;
+    const r=rMin+rnd(i,salt+2)*(rMax-rMin);
+    const d=durMin+rnd(i,salt+3)*(durMax-durMin);
+    const begin=-rnd(i,salt+4)*d;
+    const go=el("g",{},parent);
+    const gi=el("g",{},go);
+    if(shape==="circle") el("circle",{cx:0,cy:0,r,fill:colors[i%colors.length],opacity:.92},gi);
+    else el("ellipse",{cx:0,cy:0,rx:r,ry:r*.62,fill:colors[i%colors.length],opacity:.92},gi);
+    el("animateTransform",{attributeName:"transform",type:"translate",
+      values:`${x.toFixed(0)} ${y0.toFixed(0)}; ${(x+swing).toFixed(0)} 120; ${(x-swing*.6).toFixed(0)} 260; ${(x+swing*.4).toFixed(0)} 420`,
+      keyTimes:"0;.33;.66;1",dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite",calcMode:"spline",
+      keySplines:"0.4 0 0.6 1;0.4 0 0.6 1;0.4 0 0.6 1"},go);
+    if(spin>0) el("animateTransform",{attributeName:"transform",type:"rotate",values:`0; ${(360*spin).toFixed(0)}`,
+      dur:(d*1.4).toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite",calcMode:"linear"},gi);
+  }
+}
+function drawPetals(p){ drawFall(p,{n:22,colors:["#ffc0dc","#ff9ecb","#ffd9ea"],rMin:2.6,rMax:4.6,durMin:9,durMax:15,spin:1,swing:34,salt:201}); }
+function drawLeaves(p){ drawFall(p,{n:20,colors:["#ff9a3a","#e05a2a","#ffc04a","#c8702a"],rMin:3,rMax:5,durMin:8,durMax:13,spin:1.4,swing:40,salt:211}); }
+function drawSnow(p,n){ drawFall(p,{n:n||26,colors:["#ffffff","#e8f4ff"],rMin:1.4,rMax:2.8,durMin:7,durMax:12,spin:0,swing:22,salt:221,shape:"circle"}); }
+function drawSunMotes(p){ mMotes(p,{n:10,colors:["#ffe6a8","#ffd27a","#fff4d0"],rMin:2,rMax:4,durMin:7,durMax:13,mode:"float",glow:true,op:.8,sway:20,yMin:60,yMax:300,salt:231}); }
+
+/* 通用雨丝（霓虹雨夜与天气滤镜共用） */
+function drawRainLines(parent,color,n){
+  for(let i=0;i<n;i++){
+    const x=16+rnd(i,31)*820, y=rnd(i,32)*393;
+    const d=.9+rnd(i,33)*.8, begin=-rnd(i,34)*d;
+    const g=el("g",{},parent);
+    el("line",{x1:x,y1:y,x2:x-7,y2:y+26,stroke:color,"stroke-width":1.1,"stroke-linecap":"round",opacity:.5},g);
+    el("animateTransform",{attributeName:"transform",type:"translate",values:"0 -60;0 470",dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite",calcMode:"linear"},g);
+    el("animate",{attributeName:"opacity",values:"0;.55;.55;0",keyTimes:"0;.15;.8;1",dur:d.toFixed(2)+"s",begin:begin.toFixed(2)+"s",repeatCount:"indefinite"},g);
+  }
+}
+
+/* 有效天气：auto 时跟随季节默认 */
+function effWeather(){
+  const w=state.weather;
+  if(w!=="auto") return w;
+  return (SEASONS[state.season]&&SEASONS[state.season].weather)||"sunny";
+}
+
+/* 季节背景层（主图之后、压暗之前）：天空渐变 + 远山 + 色调 */
+function drawSeasonBack(parent){
+  const s=SEASONS[state.season]; if(!s||state.season==="none") return;
+  const lg=el("linearGradient",{id:"seaSky",x1:0,y1:0,x2:0,y2:1},defs);
+  s.sky.forEach((c,i)=>el("stop",{offset:(i/(s.sky.length-1)*100)+"%","stop-color":c},lg));
+  el("rect",{x:0,y:0,width:852,height:393,fill:"url(#seaSky)",opacity:.52},parent);
+  el("path",{d:"M0 250 Q120 180 240 230 T480 220 T720 240 T852 215 L852 393 L0 393 Z",fill:s.hill,opacity:.5},parent);
+  el("path",{d:"M0 300 Q160 250 320 290 T640 285 T852 300 L852 393 L0 393 Z",fill:s.hill2,opacity:.6},parent);
+  el("rect",{x:0,y:0,width:852,height:393,fill:s.tint,opacity:s.tintOp},parent);
+}
+/* 季节前景粒子（暗角之后） */
+function drawSeasonFront(parent){
+  const s=SEASONS[state.season]; if(!s||state.season==="none") return;
+  if(s.particle==="petal") drawPetals(parent);
+  else if(s.particle==="leaf") drawLeaves(parent);
+  else if(s.particle==="snow") drawSnow(parent,26);
+  else if(s.particle==="sun") drawSunMotes(parent);
+}
+
+/* 天气背景层 */
+function drawWeatherBack(parent){
+  const w=effWeather();
+  if(w==="sunny"){
+    const rg=el("radialGradient",{id:"sunGlow",cx:"50%",cy:"50%",r:"50%"},defs);
+    el("stop",{offset:"0%","stop-color":"#ffd98a","stop-opacity":.32},rg);
+    el("stop",{offset:"100%","stop-color":"#ffd98a","stop-opacity":0},rg);
+    el("circle",{cx:700,cy:70,r:280,fill:"url(#sunGlow)"},parent);
+    el("rect",{x:0,y:0,width:852,height:393,fill:"#ffcf7a",opacity:.05},parent);
+  } else if(w==="cloudy"){
+    mClouds(parent,{colors:["#c2ccd6","#aebac6"],ys:[90,200,310],n:5,dur:70,op:.14,scale:1.2,salt:241});
+    el("rect",{x:0,y:0,width:852,height:393,fill:"#9fb0c0",opacity:.07},parent);
+  } else if(w==="rain"){
+    el("rect",{x:0,y:0,width:852,height:393,fill:"#2a5a78",opacity:.10},parent);
+  } else if(w==="snow"){
+    el("rect",{x:0,y:0,width:852,height:393,fill:"#cfe6f5",opacity:.07},parent);
+  } else if(w==="fog"){
+    mClouds(parent,{colors:["#d8dee4","#c4cdd6"],ys:[120,240,330],n:5,dur:84,op:.17,scale:1.5,salt:251});
+    el("rect",{x:0,y:0,width:852,height:393,fill:"#dfe6ec",opacity:.10},parent);
+  } else if(w==="night"){
+    el("rect",{x:0,y:0,width:852,height:393,fill:"#040810",opacity:.30},parent);
+  }
+}
+/* 天气前景粒子 */
+function drawWeatherFront(parent){
+  const w=effWeather();
+  if(w==="rain") drawRainLines(parent,"#aee6ff",18);
+  else if(w==="snow" && state.season!=="winter") drawSnow(parent,22);
+  else if(w==="sunny") mMotes(parent,{n:10,colors:["#ffe6a8","#ffd27a"],rMin:1.6,rMax:3,durMin:8,durMax:14,mode:"float",glow:true,op:.7,sway:18,yMin:60,yMax:320,salt:261});
+  else if(w==="night") mStars(parent);
+}
+
+/* ---- 定位车标（屏幕正中，永远朝上） ---- */
+function drawLocation(g){
+  const t = el("g",{transform:"translate(426,196.5)"},g);
+  el("circle",{r:20,fill:"#000",opacity:.34},t);
+  el("path",{d:"M0 -18 L11 16 L0 8 L-11 16 Z",fill:"#2b7bf5",stroke:"#fff","stroke-width":2,"stroke-linejoin":"round"},t);
+}
+
+/* ---- 角度工具：把 0..180 速度映射到表盘弧 ---- */
+function polar(cx,cy,r,deg){
+  const a = (deg-90)*Math.PI/180;
+  return [cx+r*Math.cos(a), cy+r*Math.sin(a)];
+}
+function arcPath(cx,cy,r,startDeg,endDeg){
+  const [sx,sy]=polar(cx,cy,r,startDeg),[ex,ey]=polar(cx,cy,r,endDeg);
+  const large = endDeg-startDeg>180?1:0;
+  return `M${sx.toFixed(1)} ${sy.toFixed(1)} A${r} ${r} 0 ${large} 1 ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+}
+
+/* ---- ② 左盘：速度仪表（现代 HUD：玻璃盘面 + 双层细环 + 辉光主弧） ---- */
+function drawDial(g, d){
+  const ringC = MASK_SKINS[state.mask].ring;
+  const sq = state.shape==="squircle";
+  const blend = !!MASK_SKINS[state.mask].blendDial;
+  const faceFill = blend ? "rgba(7,13,26,.26)" : "url(#glass)";
+  const faceStroke = blend ? "rgba(150,190,255,.28)" : "rgba(255,255,255,.12)";
+  const flush = state.immersive==="flush";
+  const rc = rhythmCfg();
+  const ink = flush ? {stroke:"rgba(3,9,15,.62)","stroke-width":2.6,"paint-order":"stroke","stroke-linejoin":"round"} : {};
+  const faceFill2 = flush ? "rgba(6,12,22,.16)" : faceFill;
+  const faceStroke2 = flush ? "rgba(180,210,255,.10)" : faceStroke;
+  if(sq){
+    const s=SHAPE.squircle;
+    // 方形主色描边光环 + 磨砂盘面（融入模式：去掉边框、盘面极淡，让表盘长在背景里）
+    el("rect",{x:CX_L-s.out,y:CY-s.out,width:s.out*2,height:s.out*2,rx:s.rx,fill:"none",stroke:d.arc,"stroke-width":3,opacity:flush?.07:(blend?.28:.6),filter:"url(#softGlow)"},g);
+    el("rect",{x:CX_L-s.half,y:CY-s.half,width:s.half*2,height:s.half*2,rx:s.rx-6,fill:faceFill2,stroke:faceStroke2,"stroke-width":1},g);
+    if(!blend && !flush) el("ellipse",{cx:CX_L,cy:CY-30,rx:76,ry:50,fill:"url(#sheen)"},g);
+  } else {
+    if(!flush){
+      // 外层装饰细环 + 轨道环
+      el("circle",{cx:CX_L,cy:CY,r:R_OUT,fill:"none",stroke:ringC,"stroke-width":1,opacity:blend?.22:.5},g);
+      if(!blend) el("circle",{cx:CX_L,cy:CY,r:R_OUT-5,fill:"none",stroke:"#ffffff","stroke-width":.6,opacity:.08},g);
+    }
+    // 玻璃盘面（融入模式下极淡，仅托底保证读数）
+    el("circle",{cx:CX_L,cy:CY,r:R_FACE,fill:faceFill2,stroke:faceStroke2,"stroke-width":1},g);
+    if(!blend && !flush) el("ellipse",{cx:CX_L,cy:CY-30,rx:80,ry:54,fill:"url(#sheen)"},g);
+    if(!blend && !flush) el("circle",{cx:CX_L,cy:CY,r:R_FACE-7,fill:"none",stroke:"#ffffff","stroke-width":.6,opacity:.07},g);
+  }
+  drawBezelExtras(g, CX_L, CY, sq, d.arc, blend);
+
+  // 可选：左盘半透明动漫底图（压在盘面下、刻度数字上，不影响读数）
+  if(state.dialBg){
+    const clipL=el("clipPath",{id:"ccL"},defs);
+    if(sq) el("rect",{x:CX_L-SHAPE.squircle.half,y:CY-SHAPE.squircle.half,width:SHAPE.squircle.half*2,height:SHAPE.squircle.half*2,rx:28},clipL);
+    else el("circle",{cx:CX_L,cy:CY,r:R_FACE},clipL);
+    const lg=el("g",{"clip-path":"url(#ccL)"},g);
+    const bg=ANIME_COVERS[state.cover]||ANIME_COVERS.c1;
+    const bgG=el("linearGradient",{id:"dialBgG",x1:0,y1:0,x2:1,y2:1},defs);
+    el("stop",{offset:"0%","stop-color":bg.c1},bgG);
+    el("stop",{offset:"100%","stop-color":bg.c2},bgG);
+    el("rect",{x:CX_L-R_FACE,y:CY-R_FACE,width:R_FACE*2,height:R_FACE*2,fill:"url(#dialBgG)",opacity:.26},lg);
+    el("circle",{cx:CX_L,cy:126,r:30,fill:"#fff",opacity:.08},lg);
+  }
+
+  // 刻度 0..180，每 20 一格；主刻度加长加亮
+  const ticks = [0,20,40,60,80,100,120,140,160,180];
+  const major = {0:1,60:1,120:1,180:1};
+  ticks.forEach(v=>{
+    const deg = -120 + (v/180)*240;
+    const [x1,y1]=polar(CX_L,CY,major[v]?97:101,deg),[x2,y2]=polar(CX_L,CY,107,deg);
+    const tl=el("line",{x1:x1,y1:y1,x2:x2,y2:y2,stroke:d.tick,"stroke-width":major[v]?1.6:1,opacity:major[v]?.9:.45},g);
+    if(major[v] && rc.tick>0) el("animate",{attributeName:"opacity",values:".95;.5;.95",dur:(2.4+(v/20)*.3).toFixed(2)+"s",begin:(-v*.12)+"s",repeatCount:"indefinite"},tl);
+    const [tx,ty]=polar(CX_L,CY,86,deg);
+    el("text",Object.assign({x:tx,y:ty,fill:d.tickText,"font-size":major[v]?11:9.5,"text-anchor":"middle","dominant-baseline":"central",opacity:major[v]?.95:.6,text:v},ink),g);
+  });
+
+  // IP 主题表盘装饰（刻度之后、数字之前，淡而不挡读数）
+  if(d.deco==="funny"){
+    [[CX_L-64,CY-52,11,0],[CX_L+66,CY-46,9,1],[CX_L+60,CY+52,10,2],[CX_L-62,CY+56,8,1]].forEach(([x,y,s,ci],i)=>{
+      const t=el("text",{x,y,fill:["#ffd23a","#ff7ab8","#46e6ff"][ci],"font-size":s,"text-anchor":"middle","dominant-baseline":"central",opacity:.92,text:"★"},g);
+      el("animateTransform",{attributeName:"transform",type:"rotate",values:`-12 ${x} ${y}; 12 ${x} ${y}; -12 ${x} ${y}`,dur:(3+i*.7).toFixed(1)+"s",repeatCount:"indefinite"},t);
+    });
+  } else if(d.deco==="pirate"){
+    const rose=el("g",{opacity:.16},g);
+    for(let i=0;i<8;i++){
+      const a=i*45;
+      const [tx,ty]=polar(CX_L,CY,68,a),[bx,by]=polar(CX_L,CY,10,a);
+      el("path",{d:`M${CX_L} ${CY} L${tx.toFixed(1)} ${ty.toFixed(1)} L${bx.toFixed(1)} ${by.toFixed(1)} Z`,fill:i%2?"#e0b25e":"#f0dcae"},rose);
+    }
+    el("circle",{cx:CX_L,cy:CY,r:68,fill:"none",stroke:"#e0b25e","stroke-width":.8,opacity:.6},rose);
+    el("circle",{cx:CX_L,cy:CY,r:40,fill:"none",stroke:"#e0b25e","stroke-width":.6,opacity:.4},rose);
+  } else if(d.deco==="ocean"){
+    [[-58,-40,3],[52,-48,2.4],[-66,28,2.6],[60,34,3.2],[-30,-66,2],[34,60,2.2]].forEach(([dx,dy,br],i)=>{
+      const bx=CX_L+dx, by=CY+dy;
+      const b=el("circle",{cx:bx,cy:by,r:br,fill:"none",stroke:"#9fe8ff","stroke-width":1,opacity:.55},g);
+      el("animate",{attributeName:"cy",values:`${by};${by-22};${by}`,dur:(4+i*.6).toFixed(1)+"s",begin:(-i*.55)+"s",repeatCount:"indefinite"},b);
+      el("animate",{attributeName:"opacity",values:".15;.6;.15",dur:(4+i*.6).toFixed(1)+"s",begin:(-i*.55)+"s",repeatCount:"indefinite"},b);
+    });
+  } else if(d.deco==="jianlai"){
+    // 浩然剑纹：淡剑气环（缓转）+ 4 柄小飞剑轻摆
+    const sw=el("g",{opacity:.55},g);
+    el("path",{d:arcPath(CX_L,CY,66,-110,110),fill:"none",stroke:"#7fe0d0","stroke-width":1,"stroke-linecap":"round",opacity:.35},sw);
+    el("path",{d:arcPath(CX_L,CY,60,70,250),fill:"none",stroke:"#e8c878","stroke-width":.8,"stroke-linecap":"round",opacity:.3},sw);
+    el("animateTransform",{attributeName:"transform",type:"rotate",values:`0 ${CX_L} ${CY};360 ${CX_L} ${CY}`,dur:"26s",repeatCount:"indefinite"},sw);
+    [[-58,-44,0],[58,-40,1],[62,40,2],[-60,44,3]].forEach(([dx,dy,i])=>{
+      const x=CX_L+dx,y=CY+dy;
+      const sg=el("g",{},g);
+      el("path",{d:`M${x} ${y-7} L${x+1.6} ${y+3} L${x} ${y+5} L${x-1.6} ${y+3} Z`,fill:i%2?"#e8c878":"#7fe0d0",opacity:.85},sg);
+      el("line",{x1:x-3,y1:y+3,x2:x+3,y2:y+3,stroke:"#e8c878","stroke-width":1,"stroke-linecap":"round"},sg);
+      el("animateTransform",{attributeName:"transform",type:"rotate",values:`-14 ${x} ${y};14 ${x} ${y};-14 ${x} ${y}`,dur:(3.4+i*.5).toFixed(1)+"s",repeatCount:"indefinite"},sg);
+    });
+  } else if(d.deco==="xianni"){
+    // 紫雷符文：淡符文环 + 4 道闪烁小闪电
+    const rg=el("g",{opacity:.5},g);
+    el("circle",{cx:CX_L,cy:CY,r:68,fill:"none",stroke:"#b478ff","stroke-width":.8,"stroke-dasharray":"3 7",opacity:.4},rg);
+    el("circle",{cx:CX_L,cy:CY,r:58,fill:"none",stroke:"#ff5a6a","stroke-width":.6,opacity:.25},rg);
+    [[-60,-30],[58,-34],[60,34],[-58,38]].forEach(([dx,dy],i)=>{
+      const x=CX_L+dx,y=CY+dy;
+      const b=el("path",{d:`M${x} ${y-6} l3 4 l-2 0 l3 6 l-5 -7 l2 0 Z`,fill:i%2?"#d9b8ff":"#ff5a6a",opacity:.8},g);
+      el("animate",{attributeName:"opacity",values:".15;.95;.2;.7;.15",dur:(1.6+i*.3).toFixed(1)+"s",repeatCount:"indefinite"},b);
+    });
+  } else if(d.deco==="jianxin"){
+    // 山水剑心：盘底两侧淡远山（避开中央路名/海拔文字带）+ 漂浮竹叶
+    el("path",{d:`M${CX_L-72} ${CY+82} Q${CX_L-58} ${CY+64} ${CX_L-44} ${CY+80} Q${CX_L-40} ${CY+84} ${CX_L-36} ${CY+82}`,fill:"none",stroke:"#8fd8a8","stroke-width":1.1,"stroke-linecap":"round",opacity:.3},g);
+    el("path",{d:`M${CX_L+36} ${CY+82} Q${CX_L+50} ${CY+64} ${CX_L+64} ${CY+80} Q${CX_L+68} ${CY+84} ${CX_L+72} ${CY+82}`,fill:"none",stroke:"#8fd8a8","stroke-width":1.1,"stroke-linecap":"round",opacity:.3},g);
+    el("path",{d:`M${CX_L-70} ${CY+90} Q${CX_L-56} ${CY+78} ${CX_L-42} ${CY+88}`,fill:"none",stroke:"#b8924a","stroke-width":.9,"stroke-linecap":"round",opacity:.24},g);
+    el("path",{d:`M${CX_L+42} ${CY+88} Q${CX_L+56} ${CY+78} ${CX_L+70} ${CY+90}`,fill:"none",stroke:"#b8924a","stroke-width":.9,"stroke-linecap":"round",opacity:.24},g);
+    [[-52,-46,0],[50,-40,1],[56,44,2],[-54,48,3]].forEach(([dx,dy,i])=>{
+      const x=CX_L+dx,y=CY+dy;
+      const leaf=el("ellipse",{cx:x,cy:y,rx:4.2,ry:1.7,fill:"#7fc89a",opacity:.7,transform:`rotate(${i*40-20} ${x} ${y})`},g);
+      el("animate",{attributeName:"cy",values:`${y};${y-16};${y}`,dur:(4.5+i*.6).toFixed(1)+"s",begin:(-i*.6)+"s",repeatCount:"indefinite"},leaf);
+      el("animate",{attributeName:"opacity",values:".2;.75;.2",dur:(4.5+i*.6).toFixed(1)+"s",begin:(-i*.6)+"s",repeatCount:"indefinite"},leaf);
+    });
+  }
+
+  // 进度弧（演示 62 km/h）：底层轨道 + 辉光主弧
+  const kmh = 62, arcEnd = -120 + (kmh/180)*240;
+  if(d.style === "dual"){
+    el("path",{d:arcPath(CX_L,CY,105.5,-120,120),fill:"none",stroke:d.arcTrack,"stroke-width":3,"stroke-linecap":"round",opacity:.5},g);
+    el("path",{d:arcPath(CX_L,CY,105.5,-120,arcEnd),fill:"none",stroke:d.arc,"stroke-width":3.4,"stroke-linecap":"round",filter:"url(#softGlow)",opacity:.95},g);
+    el("path",{d:arcPath(CX_L,CY,99,-120,arcEnd),fill:"none",stroke:d.needle,"stroke-width":1.6,"stroke-linecap":"round",opacity:.7},g);
+  } else if(d.style === "seg"){
+    for(let i=0;i<=9;i++){
+      const a0=-120+i*24, a1=a0+20;
+      const on = i<=Math.floor(kmh/18);
+      el("path",{d:arcPath(CX_L,CY,105.5,a0,a1),fill:"none",stroke:on?d.arc:d.arcTrack,"stroke-width":4,opacity:on?.95:.4},g);
+    }
+  } else {
+    el("path",{d:arcPath(CX_L,CY,105.5,-120,120),fill:"none",stroke:d.arcTrack,"stroke-width":3,"stroke-linecap":"round",opacity:.5},g);
+    el("path",{d:arcPath(CX_L,CY,105.5,-120,arcEnd),fill:"none",stroke:d.arc,"stroke-width":3.4,"stroke-linecap":"round",filter:"url(#softGlow)",opacity:d.glow?.95:.85},g);
+    // 主弧端点高光圆（律动时脉冲）
+    const [ex,ey]=polar(CX_L,CY,105.5,arcEnd);
+    const dot=el("circle",{cx:ex,cy:ey,r:3.2,fill:d.arc},g);
+    if(rc.pulse>0) el("animate",{attributeName:"r",values:`3.2;${(3.2*rc.pulse).toFixed(1)};3.2`,dur:rc.dur+"s",repeatCount:"indefinite"},dot);
+  }
+
+  // 指针（造型由「指针造型」选择器决定，律动时围绕盘心轻微摆动）
+  drawNeedle(g, d, arcEnd);
+
+  // 中心数字（大而轻，现代 HUD 留白）
+  el("text",Object.assign({x:CX_L,y:158,fill:d.big,"font-size":56,"font-weight":600,"text-anchor":"middle","dominant-baseline":"central","font-family":"ui-monospace,Menlo,monospace",letterSpacing:"-1",text:kmh},ink),g);
+  el("text",Object.assign({x:CX_L,y:200,fill:d.unit,"font-size":11,"text-anchor":"middle","dominant-baseline":"central",text:"km/h"},ink),g);
+
+  // 方向小三角 + 路名 + 海拔
+  el("path",{d:"M172.5 207.7 L176.9 218.6 L172.5 216.1 L168.1 218.6 Z",fill:"#7f9db0",opacity:.3},g);
+  el("path",{d:"M178.0 207.7 L182.4 218.6 L178.0 216.1 L173.6 218.6 Z",fill:d.accent},g);
+  el("path",{d:"M183.5 207.7 L187.9 218.6 L183.5 216.1 L179.1 218.6 Z",fill:"#7f9db0",opacity:.3},g);
+  el("text",{x:CX_L,y:221.8,fill:"#cfe3f0","font-size":8.5,"text-anchor":"middle","dominant-baseline":"central",opacity:.92,text:"人民大道"},g);
+  el("text",{x:CX_L,y:237.5,fill:"#7f9db0","font-size":10,"text-anchor":"middle","dominant-baseline":"central",text:"▲ 32.6m"},g);
+}
+
+/* ---- ③ 右盘：音乐盘（与左盘同构玻璃质感，仅外圈环/封面随皮肤） ---- */
+function drawMusic(g, mu){
+  const ringC = MASK_SKINS[state.mask].ring;
+  const sq = state.shape==="squircle";
+  const blend = !!MASK_SKINS[state.mask].blendDial;
+  const faceFill = blend ? "rgba(7,13,26,.26)" : "url(#cardR)";
+  const faceStroke = blend ? "rgba(150,190,255,.28)" : "rgba(255,255,255,.12)";
+  const flush = state.immersive==="flush";
+  const rc = rhythmCfg();
+  const ink = flush ? {stroke:"rgba(3,9,15,.62)","stroke-width":2.4,"paint-order":"stroke","stroke-linejoin":"round"} : {};
+  const faceFill2 = flush ? "rgba(6,12,22,.16)" : faceFill;
+  const faceStroke2 = flush ? "rgba(180,210,255,.10)" : faceStroke;
+  if(sq){
+    const s=SHAPE.squircle;
+    el("rect",{x:CX_R-s.out,y:CY-s.out,width:s.out*2,height:s.out*2,rx:s.rx,fill:"none",stroke:mu.ring,"stroke-width":3,opacity:flush?.07:(blend?.3:.65),filter:"url(#softGlow)"},g);
+    el("rect",{x:CX_R-s.half,y:CY-s.half,width:s.half*2,height:s.half*2,rx:s.rx-6,fill:faceFill2,stroke:faceStroke2,"stroke-width":1},g);
+    if(!blend && !flush) el("ellipse",{cx:CX_R,cy:CY-30,rx:76,ry:50,fill:"url(#sheen)"},g);
+  } else {
+    if(!flush){
+      // 外层装饰细环 + 轨道环
+      el("circle",{cx:CX_R,cy:CY,r:R_OUT,fill:"none",stroke:ringC,"stroke-width":1,opacity:blend?.22:.5},g);
+      if(!blend) el("circle",{cx:CX_R,cy:CY,r:R_OUT-5,fill:"none",stroke:"#ffffff","stroke-width":.6,opacity:.08},g);
+    }
+    // 玻璃盘面（融入模式下极淡，仅托底）
+    el("circle",{cx:CX_R,cy:CY,r:R_FACE,fill:faceFill2,stroke:faceStroke2,"stroke-width":1},g);
+    if(!blend && !flush) el("ellipse",{cx:CX_R,cy:CY-30,rx:80,ry:54,fill:"url(#sheen)"},g);
+    // 播放进度环收进盘面内缘、角度与速度盘轨道统一（-120~120 对称弧，端点落下方），让左右圆盘外圈结构镜像对称
+    el("path",{d:arcPath(CX_R,CY,R_FACE-4,-120,120),fill:"none",stroke:mu.ring,"stroke-width":flush?3.5:4.5,"stroke-linecap":"round",filter:"url(#softGlow)",opacity:flush?.4:(blend?.85:.8)},g);
+  }
+  drawBezelExtras(g, CX_R, CY, sq, mu.ring, blend);
+
+  // 内部封面卡片（融合模式下也半透明，让星空透入，只保留黑胶/波形/文字等前景）
+  const coverH = sq?96:96;
+  const coverFill = (blend||flush) ? "rgba(7,13,26,.14)" : "url(#coverR)";
+  const coverStroke = (blend||flush) ? "rgba(150,190,255,.16)" : "rgba(255,255,255,.1)";
+  if(sq){
+    el("rect",{x:CX_R-coverH,y:CY-coverH,width:coverH*2,height:coverH*2,rx:26,fill:coverFill,stroke:coverStroke,"stroke-width":1},g);
+  } else {
+    el("circle",{cx:CX_R,cy:CY,r:96,fill:coverFill,stroke:coverStroke,"stroke-width":1},g);
+  }
+  const clipM = el("clipPath",{id:"ccR"},defs);
+  if(sq) el("rect",{x:CX_R-coverH,y:CY-coverH,width:coverH*2,height:coverH*2,rx:26},clipM);
+  else el("circle",{cx:CX_R,cy:CY,r:96},clipM);
+  const mc = el("g",{"clip-path":"url(#ccR)"},g);
+  const cover = ANIME_COVERS[state.cover];
+  if(cover.imgSrc){
+    el("image",{x:CX_R-coverH,y:CY-coverH,width:coverH*2,height:coverH*2,href:cover.imgSrc,preserveAspectRatio:"xMidYMid slice"},mc);
+  } else if(state.cover!=="none"){
+    const cg=el("linearGradient",{id:"animeC",x1:0,y1:0,x2:1,y2:1},defs);
+    el("stop",{offset:"0%","stop-color":cover.c1},cg);
+    el("stop",{offset:"100%","stop-color":cover.c2},cg);
+    el("rect",{x:CX_R-coverH,y:CY-coverH,width:coverH*2,height:coverH*2,fill:"url(#animeC)"},mc);
+    el("circle",{cx:CX_R,cy:122,r:34,fill:"#000",opacity:.22},mc);
+    el("circle",{cx:CX_R,cy:114,r:15,fill:"#fff",opacity:.82},mc);
+    el("path",{d:`M${CX_R-20} 156 Q${CX_R} 128 ${CX_R+20} 156 Z`,fill:"#fff",opacity:.82},mc);
+    el("text",{x:CX_R,y:170,fill:"#fff","font-size":11,"font-weight":700,"text-anchor":"middle","dominant-baseline":"central",opacity:.95,text:cover.tag},mc);
+  } else {
+    // 融合 / 融入模式下不再叠不透明封面底（外层 coverFill 已半透明），让背景透入
+    if(!blend && !flush) el("rect",{x:CX_R-coverH,y:CY-coverH,width:coverH*2,height:coverH*2,fill:"url(#coverR)"},mc);
+  }
+
+  if(state.cover==="none" && mu.style==="vinyl"){
+    const vg=el("g",{},mc);
+    for(let r=34;r<=48;r+=4){
+      el("circle",{cx:CX_R,cy:126.3,r,fill:"none",stroke:"#08131a",opacity:.35},vg);
+    }
+    if(rc.spin>0) el("animateTransform",{attributeName:"transform",type:"rotate",values:`0 ${CX_R} 126.3;360 ${CX_R} 126.3`,dur:rc.spin+"s",repeatCount:"indefinite",calcMode:"linear"},vg);
+    el("circle",{cx:CX_R,cy:126.3,r:25.8,fill:"#08131a",opacity:.45},mc);
+    el("path",{d:"M668.1 116.4 L684.9 126.3 L668.1 136.2 Z",fill:"#b7d9e8",opacity:.75},mc);
+  } else if(state.cover==="none" && mu.style==="wave"){
+    const bars=[8,16,11,22,14,26,12,18,10,15];
+    bars.forEach((h,i)=>{
+      const bx=598+i*8, by=126.3;
+      const bg=el("g",{transform:`translate(${bx} ${by})`},mc);
+      const bi=el("g",{},bg);
+      el("rect",{x:-1.5,y:-h,width:3,height:h,rx:1.5,fill:mu.ring,opacity:.75},bi);
+      if(rc.bar>0){
+        const d=(0.7+(i%4)*0.18).toFixed(2);
+        el("animateTransform",{attributeName:"transform",type:"scale",values:`1 .5;1 ${(1.1+(i%3)*0.25).toFixed(2)};1 .5`,keyTimes:"0;.5;1",dur:d+"s",begin:(-i*0.12)+"s",repeatCount:"indefinite",calcMode:"spline",keySplines:"0.4 0 0.6 1;0.4 0 0.6 1"},bi);
+      }
+    });
+  } else if(state.cover==="none"){
+    el("circle",{cx:CX_R,cy:126.3,r:25.8,fill:"#08131a",opacity:.35},mc);
+    el("path",{d:"M668.1 116.4 L684.9 126.3 L668.1 136.2 Z",fill:"#b7d9e8",opacity:.75},mc);
+  }
+  el("rect",{x:579.8,y:144.2,width:192.4,height:122,fill:"url(#fadeUp)",opacity:flush?.45:1},mc);
+
+  // IP 主题音乐盘装饰（封面卡片边缘环带，clip 内，不挡中心内容）
+  if(mu.deco==="pirate"){
+    for(let i=0;i<12;i++){
+      const [x,y]=polar(CX_R,CY,86,i*30);
+      el("circle",{cx:x,cy:y,r:1.7,fill:"#e0b25e",opacity:.85},mc);
+    }
+  } else if(mu.deco==="ocean"){
+    for(let i=0;i<6;i++){
+      const [x,y]=polar(CX_R,CY,82,i*60+15);
+      const br=1.8+(i%3)*1.1;
+      const b=el("circle",{cx:x,cy:y,r:br,fill:"none",stroke:"#9fe8ff","stroke-width":.9,opacity:.6},mc);
+      el("animate",{attributeName:"cy",values:`${y};${y-16};${y}`,dur:(3.5+i*.6).toFixed(1)+"s",begin:(-i*.5)+"s",repeatCount:"indefinite"},b);
+      el("animate",{attributeName:"opacity",values:".1;.65;.1",dur:(3.5+i*.6).toFixed(1)+"s",begin:(-i*.5)+"s",repeatCount:"indefinite"},b);
+    }
+  } else if(mu.deco==="funny"){
+    for(let i=0;i<6;i++){
+      const [x,y]=polar(CX_R,CY,84,i*60+30);
+      const t=el("text",{x,y,fill:["#ffd23a","#ff7ab8","#46e6ff"][i%3],"font-size":11,"text-anchor":"middle","dominant-baseline":"central",opacity:.9,text:"♪"},mc);
+      el("animateTransform",{attributeName:"transform",type:"rotate",values:`-10 ${x} ${y};10 ${x} ${y};-10 ${x} ${y}`,dur:(2.6+i*.4).toFixed(1)+"s",repeatCount:"indefinite"},t);
+    }
+  } else if(mu.deco==="jianlai"){
+    for(let i=0;i<6;i++){
+      const [x,y]=polar(CX_R,CY,84,i*60+15);
+      const sg=el("g",{},mc);
+      el("path",{d:`M${x} ${y-6} L${x+1.4} ${y+2.5} L${x} ${y+4} L${x-1.4} ${y+2.5} Z`,fill:i%2?"#e8c878":"#7fe0d0",opacity:.9},sg);
+      el("line",{x1:x-2.6,y1:y+2.5,x2:x+2.6,y2:y+2.5,stroke:"#e8c878","stroke-width":.9},sg);
+      el("animateTransform",{attributeName:"transform",type:"rotate",values:`-12 ${x} ${y};12 ${x} ${y};-12 ${x} ${y}`,dur:(3+i*.4).toFixed(1)+"s",repeatCount:"indefinite"},sg);
+    }
+  } else if(mu.deco==="xianni"){
+    for(let i=0;i<6;i++){
+      const [x,y]=polar(CX_R,CY,84,i*60);
+      const b=el("path",{d:`M${x} ${y-5} l2.6 3.4 l-1.6 0 l2.6 4.6 l-4 -5.4 l1.4 0 Z`,fill:i%2?"#d9b8ff":"#ff5a6a",opacity:.85},mc);
+      el("animate",{attributeName:"opacity",values:".15;.95;.2;.7;.15",dur:(1.4+i*.25).toFixed(1)+"s",repeatCount:"indefinite"},b);
+    }
+  } else if(mu.deco==="jianxin"){
+    for(let i=0;i<6;i++){
+      const [x,y]=polar(CX_R,CY,84,i*60+30);
+      const leaf=el("ellipse",{cx:x,cy:y,rx:3.6,ry:1.5,fill:"#7fc89a",opacity:.8,transform:`rotate(${i*60} ${x} ${y})`},mc);
+      el("animate",{attributeName:"cy",values:`${y};${y-12};${y}`,dur:(4+i*.5).toFixed(1)+"s",begin:(-i*.5)+"s",repeatCount:"indefinite"},leaf);
+      el("animate",{attributeName:"opacity",values:".2;.8;.2",dur:(4+i*.5).toFixed(1)+"s",begin:(-i*.5)+"s",repeatCount:"indefinite"},leaf);
+    }
+  }
+
+  // 曲目信息
+  el("text",Object.assign({x:CX_R,y:176,fill:mu.title,"font-size":13.5,"font-weight":600,"text-anchor":"middle","dominant-baseline":"central",text:"一路生花"},ink),g);
+  el("text",Object.assign({x:CX_R,y:194,fill:mu.sub,"font-size":9.5,"text-anchor":"middle","dominant-baseline":"central",text:"我希望许过的愿望一路生花"},ink),g);
+
+  // 进度条（圆角轨道 + 主色填充）
+  el("rect",{x:618,y:216,width:114,height:3.5,rx:1.75,fill:"#243440"},g);
+  el("rect",{x:618,y:216,width:43.3,height:3.5,rx:1.75,fill:mu.prog},g);
+
+  // 圆形控制钮
+  [[631,"prev"],[675,"play"],[719,"next"]].forEach(([x,k],i)=>{
+    el("circle",{cx:x,cy:239,r:11,fill:"#000",opacity:.3},g);
+  });
+  el("path",{d:"M627 234.5 L627 243.5 L634 239 Z",fill:"#c8dde9",opacity:.85},g);
+  el("path",{d:"M671 234 L680 239 L671 244 Z",fill:"#e6f4fb"},g);
+  el("path",{d:"M723 234.5 L723 243.5 L716 239 Z",fill:"#c8dde9",opacity:.85},g);
+
+  // 电量角标
+  el("circle",{cx:592.6,cy:155.3,r:9.1,fill:"#050b10",opacity:.55},g);
+  el("circle",{cx:592.6,cy:155.3,r:9.1,fill:"none",stroke:mu.battery,"stroke-width":1.4,opacity:.75},g);
+  el("text",{x:592.6,y:155.3,fill:mu.battery,"font-size":9.7,"text-anchor":"middle","dominant-baseline":"central",text:"86"},g);
+  el("text",{x:592.6,y:169.5,fill:"#dff5e8","font-size":12,"font-weight":600,"text-anchor":"middle","dominant-baseline":"central",text:"86%"},g);
+}
+
+/* ---- 顶部状态栏 / 方位尺 / 底部 Tab（骨架，随主色） ---- */
+function drawChrome(g, m, d){
+  const accent = d.accent;
+  // 顶部半透明渐变条
+  el("rect",{x:0,y:0,width:852,height:44,fill:"url(#topBar)"},g);
+  el("text",{x:426,y:18,fill:"#fff","font-size":11,"font-weight":600,"text-anchor":"middle",opacity:.95,text:"2026年12月7日 星期日 15:21"},g);
+  const stats=[["322","⏱ 00:42:15"],["404","◇ 12.418公里"],["490","◔ 46.20km/h"],["568","◔ 62.30km/h"]];
+  stats.forEach(([x,t])=>el("text",{x:+x,y:36,fill:"#e8f3fa","font-size":10.5,"text-anchor":"middle",opacity:.93,text:t},g));
+  el("rect",{x:748,y:22,width:76,height:22,rx:11,fill:"#000",opacity:.34},g);
+  el("text",{x:786,y:37,fill:"#dcecf5","font-size":10,"text-anchor":"middle",opacity:.9,text:"▲ 32.6m"},g);
+
+  // 缩放三钮
+  [[464,218,"+"],[464,257,"−"],[464,296,"◎"]].forEach(([x,y,t],i)=>{
+    el("circle",{cx:x,cy:y,r:16,fill:"#000",opacity:.45,stroke:"rgba(255,255,255,.1)","stroke-width":1},g);
+    el("circle",{cx:x,cy:y,r:15.6,fill:"none",stroke:i===2?accent:"#fff","stroke-opacity":i===2?.45:.15},g);
+    el("text",{x:x,y:y+(i===2?2:5),fill:i===2?accent:"#fff","font-size":i===2?12:15,"text-anchor":"middle",text:t},g);
+  });
+
+  // 方位尺
+  const cz=el("g",{transform:"translate(276,297)"},g);
+  [[0,11],[50,6],[100,11],[150,6],[200,11],[250,6],[300,11]].forEach(([x,hh])=>{
+    el("line",{x1:x,y1:0,x2:x,y2:hh,stroke:"#fff","stroke-opacity":hh>8?.8:.45,"stroke-width":hh>8?1.7:1},cz);
+  });
+  el("text",{x:0,y:25,fill:"#fff","font-size":9.5,"text-anchor":"middle",opacity:.85,text:"西北"},cz);
+  el("text",{x:150,y:25,fill:"#fff","font-size":9.5,"text-anchor":"middle",text:"北"},cz);
+  el("text",{x:300,y:25,fill:"#fff","font-size":9.5,"text-anchor":"middle",opacity:.85,text:"东北"},cz);
+  el("line",{x1:150,y1:-1,x2:150,y2:17,stroke:"#ff4d5e","stroke-width":2.2},cz);
+  el("text",{x:150,y:41,fill:"#fff","font-size":12,"text-anchor":"middle","font-weight":700,text:"272°西"},cz);
+
+  // 底部毛玻璃 Tab + 分割线
+  el("rect",{x:0,y:349,width:852,height:44,fill:"url(#botBar)"},g);
+  el("line",{x1:0,y1:349,x2:852,y2:349,stroke:"rgba(255,255,255,.07)","stroke-width":1},g);
+  const tabs=[[106,"◎ 指南针"],[319,"▤ 地图"],[532,"◔ 车速表"],[745,"⚙ 设置"]];
+  tabs.forEach(([x,t],i)=>{
+    const on=i===2;
+    if(on) el("circle",{cx:x-26,cy:371,r:2.6,fill:accent},g);
+    el("text",{x:x,y:375,fill:on?accent:"#516677","font-size":10.5,"text-anchor":"middle","font-weight":on?600:400,text:t},g);
+  });
+}
+
+/* ============================================================
+ * 面板绑定
+ * ============================================================ */
+function buildPanel(){
+  const panel = document.getElementById("panel");
+  const shapeList={};
+  Object.entries(SHAPE).forEach(([id,s])=>shapeList[id]={name:s.name, accent:"#38e1d6"});
+  const sizeList={};
+  Object.entries(MAP_SIZE).forEach(([id,s])=>sizeList[id]={name:s.name, accent:"#7fc9e8"});
+  const winList={};
+  Object.entries(WIN_SHAPE).forEach(([id,s])=>winList[id]={name:s.name, accent:"#a78bfa"});
+  const blendList={none:{name:"不混合", accent:"#333333"}, ...MASK_SKINS};
+  const groups = [
+    {key:"shape",  title:"⓪ 卡片外形",     list:shapeList},
+    {key:"mapSize",title:"⓵ 地图显示大小", list:sizeList},
+    {key:"winShape",title:"⓶ 开窗形状",   list:winList},
+    {key:"mask",   title:"① 背景遮罩主款", list:MASK_SKINS},
+    {key:"maskB",  title:"①⁺ 遮罩混合款",  list:blendList},
+    {key:"dial",   title:"② 速度仪表盘皮肤", list:DIAL_SKINS},
+    {key:"music",  title:"③ 音乐盘皮肤",     list:MUSIC_SKINS},
+    {key:"cover",  title:"④ 动漫封面素材位", list:ANIME_COVERS},
+    {key:"needle", title:"⑤ 表盘指针造型",   list:NEEDLE_STYLES},
+    {key:"needleFx", title:"⑤⁺ 指针脉冲·激光", list:NEEDLE_FX},
+    {key:"bezel",  title:"⑥ 边框样式",       list:BEZEL_STYLES},
+    {key:"rhythm", title:"⑦ 律动感",         list:RHYTHM_STYLES},
+    {key:"season", title:"⑧ 春夏秋冬",       list:SEASONS},
+    {key:"weather",title:"⑨ 天气滤镜",       list:WEATHERS},
+    {key:"immersive",title:"⑪ 表盘融入模式", list:IMMERSIVE}
+  ];
+  panel.innerHTML = "";
+  groups.forEach(gr=>{
+    const box = document.createElement("div"); box.className="group";
+    const h=document.createElement("h2"); h.textContent=gr.title; box.appendChild(h);
+    const d=document.createElement("div"); d.className="gd"; d.textContent="点击实时切换"; box.appendChild(d);
+    const opts=document.createElement("div"); opts.className="opts";
+    Object.entries(gr.list).forEach(([id,s])=>{
+      const b=document.createElement("button"); b.className="chip"+(state[gr.key]===id?" on":"");
+      b.innerHTML=`<span class="dot" style="background:${s.accent||s.arc||s.ring||s.c1}"></span><span>${s.name}</span>`;
+      b.onclick=()=>{
+        state[gr.key]=id;
+        if(gr.key==="mapSize"){ const ms=MAP_SIZE[id]; state.layout.mapHalfW=ms.halfW; state.layout.rWin=ms.rWin; }
+        sync();
+      };
+      opts.appendChild(b);
+    });
+    box.appendChild(opts); panel.appendChild(box);
+  });
+
+  // 左盘动漫底图开关
+  const bg=document.createElement("div"); bg.className="group";
+  const bh=document.createElement("h2"); bh.textContent="⑩ 左盘底图"; bg.appendChild(bh);
+  const bd=document.createElement("div"); bd.className="gd"; bd.textContent="把封面角色铺到速度盘背景（半透明，不压读数）"; bg.appendChild(bd);
+  const bopts=document.createElement("div"); bopts.className="opts";
+  const tb=document.createElement("button"); tb.className="chip"+(state.dialBg?" on":"");
+  tb.innerHTML=`<span class="dot" style="background:${state.dialBg?"#38e1d6":"#333"}"></span><span>${state.dialBg?"已开启":"已关闭"}</span>`;
+  tb.onclick=()=>{state.dialBg=!state.dialBg; sync();};
+  bopts.appendChild(tb); bg.appendChild(bopts); panel.appendChild(bg);
+}
+
+function sync(){
+  buildPanel(); render();
+  updatePresetActive();
+  refreshEditorQuick();
+  refreshEditorSliders();
+}
+
+/* 成套预设按钮（动态生成，含 5 套品牌主题） */
+function buildPresets(){
+  const row=document.getElementById("presetRow");
+  row.innerHTML="";
+  Object.entries(PRESETS).forEach(([id,p])=>{
+    const b=document.createElement("button");
+    b.className="preset"; b.dataset.preset=id; b.textContent=p.name;
+    b.onclick=()=>{ Object.assign(state,p); sync(); };
+    row.appendChild(b);
+  });
+}
+function updatePresetActive(){
+  document.querySelectorAll(".preset").forEach(b=>{
+    const p=PRESETS[b.dataset.preset];
+    // 成套预设：所有显式设置的字段都匹配才高亮（含融入模式 / 季节 / 天气 / 指针等）
+    const on = p && Object.keys(p).every(k=>k==="name"||state[k]===p[k]);
+    b.classList.toggle("on",!!on);
+  });
+}
+
+/* ---------------- 布局编辑器 ---------------- */
+const SLIDER_GROUPS=[
+  {title:"盘位置与大小（圆盘 / 方盘通用）", items:[
+    {key:"cxL",label:"左盘中心 X",min:80,max:280,step:1},
+    {key:"cxR",label:"右盘中心 X",min:572,max:772,step:1},
+    {key:"cy",label:"盘中心 Y",min:90,max:270,step:1},
+    {key:"rOut",label:"圆盘外半径",min:100,max:140,step:.5,fmt:v=>v.toFixed(1)},
+    {key:"rFace",label:"圆盘盘面半径",min:90,max:128,step:.5,fmt:v=>v.toFixed(1)},
+    {key:"sqHalf",label:"方盘半宽",min:88,max:128,step:1},
+    {key:"sqOut",label:"方盘外半宽",min:96,max:136,step:1},
+    {key:"sqRx",label:"方盘圆角",min:0,max:60,step:1}
+  ]},
+  {title:"地图开窗（形状在上方「开窗形状」切换）", items:[
+    {key:"mapHalfW",label:"圆角窗半宽",min:90,max:190,step:1},
+    {key:"rWin",label:"圆窗半径",min:120,max:190,step:1},
+    {key:"sqW",label:"小方块半宽",min:70,max:140,step:1},
+    {key:"sqH",label:"小方块半高",min:70,max:150,step:1},
+    {key:"sqWinRx",label:"小方块圆角",min:0,max:50,step:1}
+  ]}
+];
+const ALL_SLIDERS=SLIDER_GROUPS.flatMap(g=>g.items);
+
+function buildEditor(){
+  const ed=document.getElementById("editor");
+  ed.innerHTML="";
+  const det=document.createElement("details"); det.open=true;
+  const sum=document.createElement("summary");
+  sum.innerHTML=`<span class="dot"></span><span class="title">布局编辑器 · 圆盘 / 方盘 / 位置 / 开窗</span><span class="hint">拖动滑杆实时预览</span>`;
+  det.appendChild(sum);
+
+  // 快捷切换：外形 + 开窗形状
+  const quick=document.createElement("div"); quick.className="edgroup";
+  const qh=document.createElement("h4"); qh.textContent="快捷切换"; quick.appendChild(qh);
+  const qrow=document.createElement("div"); qrow.className="opts";
+  const mkQ=(key,list)=>{
+    Object.entries(list).forEach(([id,s])=>{
+      const b=document.createElement("button");
+      b.className="chip"+(state[key]===id?" on":"");
+      b.dataset.qkey=key; b.dataset.qid=id;
+      b.innerHTML=`<span class="dot" style="background:${s.accent||"#38e1d6"}"></span><span>${s.name}</span>`;
+      b.onclick=()=>{ state[key]=id; sync(); };
+      qrow.appendChild(b);
+    });
+  };
+  mkQ("shape",SHAPE); mkQ("winShape",WIN_SHAPE);
+  quick.appendChild(qrow); det.appendChild(quick);
+
+  // 滑杆组
+  SLIDER_GROUPS.forEach(grp=>{
+    const g=document.createElement("div"); g.className="edgroup";
+    const h=document.createElement("h4"); h.textContent=grp.title; g.appendChild(h);
+    const grid=document.createElement("div"); grid.className="edgrid";
+    grp.items.forEach(s=>{
+      const row=document.createElement("div"); row.className="sl";
+      const val=state.layout[s.key];
+      row.innerHTML=`<label>${s.label}<b></b></label><input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${val}">`;
+      const b=row.querySelector("b"), inp=row.querySelector("input");
+      inp.dataset.key=s.key;
+      const show=v=>b.textContent=s.fmt?s.fmt(v):v;
+      show(val);
+      inp.oninput=()=>{ state.layout[s.key]=+inp.value; show(+inp.value); render(); };
+      grid.appendChild(row);
+    });
+    g.appendChild(grid); det.appendChild(g);
+  });
+
+  // 操作按钮
+  const btns=document.createElement("div"); btns.className="edbtns";
+  const reset=document.createElement("button"); reset.className="edbtn"; reset.textContent="↺ 重置为默认布局";
+  reset.onclick=()=>{
+    Object.assign(state.layout,LAYOUT_DEFAULT);
+    state.shape="circle"; state.winShape="arc"; state.mapSize="mid";
+    buildEditor(); sync();
+  };
+  const copy=document.createElement("button"); copy.className="edbtn primary"; copy.textContent="⧉ 复制当前布局配置";
+  copy.onclick=()=>{
+    const cfg={shape:state.shape,winShape:state.winShape,mapSize:state.mapSize,layout:state.layout};
+    const txt=JSON.stringify(cfg,null,2);
+    const done=()=>{ copy.textContent="✓ 已复制到剪贴板"; setTimeout(()=>copy.textContent="⧉ 复制当前布局配置",1600); };
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done).catch(()=>fallbackCopy(txt,done)); }
+    else fallbackCopy(txt,done);
+  };
+  btns.appendChild(reset); btns.appendChild(copy); det.appendChild(btns);
+  ed.appendChild(det);
+}
+function fallbackCopy(txt,done){
+  const ta=document.createElement("textarea"); ta.value=txt; ta.style.position="fixed"; ta.style.opacity="0";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); done(); }catch(e){ alert("复制失败，请手动选择：\n"+txt); }
+  ta.remove();
+}
+function refreshEditorQuick(){
+  document.querySelectorAll("#editor .chip").forEach(b=>{
+    b.classList.toggle("on", state[b.dataset.qkey]===b.dataset.qid);
+  });
+}
+function refreshEditorSliders(){
+  document.querySelectorAll("#editor input[type=range]").forEach(inp=>{
+    const k=inp.dataset.key, v=state.layout[k];
+    inp.value=v;
+    const item=ALL_SLIDERS.find(i=>i.key===k);
+    const b=inp.closest(".sl").querySelector("b");
+    if(b) b.textContent=item&&item.fmt?item.fmt(v):v;
+  });
+}
+
+buildPresets();
+buildEditor();
+buildPanel(); render();
+</script>
+</body>
+</html>

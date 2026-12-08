@@ -25,6 +25,11 @@ final class LocationService: NSObject, ObservableObject {
     // 位移算速的滑动窗口：连续几点求平均，抑制单点抖动（隧道/高楼跳点）
     private var speedWindow: [(t: TimeInterval, d: Double)] = []
     private var lastHeading: Double = 0
+    // 【v2.1.0 静止锁定】连续 N 个 GPS 点位移低于阈值即判定静止，锁定速度为 0，
+    // 杜绝原地蹦数字；只有累计位移明确超过阈值才解冻。彻底不依赖高德定位。
+    private var stillCounter: Int = 0
+    private var isStationary: Bool = false
+    private var stationaryAnchor: CLLocation?
 
     private override init() {
         super.init()
@@ -102,6 +107,35 @@ extension LocationService: CLLocationManagerDelegate {
                 }
             }
         }
+        // —— 【v2.1.0 静止检测】以锚点累计位移判定真静止，杜绝原地蹦数字 ——
+        // 只用本机 GPS（CLLocation），完全不读高德定位/速度。
+        let anchor = stationaryAnchor ?? loc
+        let distFromAnchor = loc.distance(from: anchor)
+        if isStationary {
+            // 静止中：锚点累计位移 > 6m 或系统速度 > 5km/h 才解冻
+            if distFromAnchor > 6.0 || (loc.speed >= 0 && loc.speed * 3.6 > 5.0) {
+                isStationary = false
+                stillCounter = 0
+                stationaryAnchor = loc
+                speedWindow.removeAll()
+            } else {
+                stationaryAnchor = loc  // 锚点跟随漂移，避免长期使用旧锚点误判
+            }
+        } else {
+            // 运动中：连续 4 个点（约 2~4s）锚点位移都 < 1.2m，判定为静止
+            if distFromAnchor < 1.2 {
+                stillCounter += 1
+                if stillCounter >= 4 {
+                    isStationary = true
+                    stillCounter = 0
+                    speedWindow.removeAll()
+                }
+            } else {
+                stillCounter = 0
+                stationaryAnchor = loc
+            }
+        }
+
         speedSample = loc
 
         DispatchQueue.main.async {
@@ -128,6 +162,8 @@ extension LocationService: CLLocationManagerDelegate {
                 kmh = self.smoothed                 // 精度差且无有效速度：保持上一值，不乱跳
             }
             if kmh < 2.0 { kmh = 0 }                 // 静止死区归零（2km/h 更稳，杜绝低速乱跳）
+            // 【v2.1.0】判定静止时无条件归零——即使系统 speed 有残余噪声也不显示
+            if self.isStationary { kmh = 0 }
             if kmh > 260 { kmh = 260 }               // 异常跳点封顶
             self.rawSpeedKmh = kmh
 

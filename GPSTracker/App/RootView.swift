@@ -185,6 +185,11 @@ struct RootView: View {
                 }
                 Spacer(minLength: 0)
 
+                // 【v2.1.0】本机 GPS 罗盘小三角：方向完全来自本机 CLLocationManager，
+                // 不依赖高德定位。随手机/车身转动实时指向，解决"小三角方向不动"。
+                LocalHeadingCompass(heading: location.heading)
+                    .padding(.trailing, 4)
+
                 // 2D/3D 视角切换：点一下在「正俯视」与「低镜头立体」间切换
                 Button { navi.toggleTrackMode() } label: {
                     HStack(spacing: 3) {
@@ -282,6 +287,36 @@ struct RootView: View {
         }
         // 不要在最外层加 allowsHitTesting(false)：父级 false 会让内部「导航」按钮也点不动。
         // 透明容器 + Spacer 不拦截触摸，空白区仍可透传到底图/表盘。
+    }
+
+    /// 本机 GPS 罗盘（v2.1.0）：小三角随本机 heading 实时转动，完全不依赖高德定位。
+    private struct LocalHeadingCompass: View {
+        var heading: Double
+        private var cardinal: String {
+            let names = ["北","东北","东","东南","南","西南","西","西北"]
+            let h = heading.isFinite ? ((heading.truncatingRemainder(dividingBy: 360)) + 360).truncatingRemainder(dividingBy: 360) : 0
+            let idx = Int((h / 45).rounded()) % 8
+            return names[idx]
+        }
+        var body: some View {
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.55), lineWidth: 1.5)
+                    .frame(width: 30, height: 30)
+                // 三角始终朝屏幕上方（车头朝上），罗盘刻度反向旋转代表朝向左下
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(Theme.cyan)
+                    .rotationEffect(.degrees(-heading))
+            }
+            .frame(width: 30, height: 30)
+            .overlay(
+                Text(cardinal)
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(.white)
+                    .offset(y: 20)
+            )
+            .accessibilityLabel("本机方向 \(Int(heading)) 度")
+        }
     }
 
     private var permissionBanner: some View {

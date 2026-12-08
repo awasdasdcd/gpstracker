@@ -33,6 +33,8 @@ struct SpeedometerView: View {
                 // 氛围遮罩层：地图之上、双盘之下，中间开窗露地图（含自定义壁纸）
                 AtmosphereLayer(skin: settings.atmosphere, size: geo.size,
                                 wallpaper: wallpaper.image,
+                                wallpaperName: settings.currentWallpaperName,
+                                washHex: settings.currentWash,
                                 windowShape: settings.currentWindowShape)
                     .frame(width: geo.size.width, height: geo.size.height)
 

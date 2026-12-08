@@ -229,6 +229,18 @@ final class AppSettings: ObservableObject {
         CustomSkinManager.shared.skin?.windowShape ?? .arc
     }
 
+    /// 当前皮肤的背景壁纸名（v2.1.0：来自 RideSpeed-skins 预设）
+    var currentWallpaperName: String {
+        CustomSkinManager.shared.skin?.wallpaper ?? ""
+    }
+
+    /// 当前皮肤背景壁纸的 wash 渐变色（hex），无自定义皮肤时返回空（走内置氛围皮肤）
+    var currentWash: [String] {
+        guard CustomSkinManager.shared.skin != nil else { return [] }
+        let w = CustomSkinManager.shared.skin?.wash ?? []
+        return w.count >= 2 ? w : ["#101820", "#05080c"]
+    }
+
     func applyPreset(_ p: Preset) {
         switch p {
         case .cyber:

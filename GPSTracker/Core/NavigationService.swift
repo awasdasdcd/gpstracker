@@ -151,12 +151,11 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(v, "showScale", false)          // 比例尺可选，先关
         AMapBridge.setProperty(v, "mapShowTraffic", true)      // 路况直接上色到路线，不靠按钮
 
-        // 【关掉高德原生的顶部横幅引导面板】用户嫌它像横幅、抢画面。
-        // showUIElements=NO 是官方"自定义界面"做法：DriveView 不再画顶部横幅/浮动按钮，
-        // 但图面引导元素（路线/转向箭头/车道/电子眼/红绿灯/车标）由下面的 show* 独立控制，照常保留。
-        AMapBridge.setProperty(v, "showUIElements", false)
-        AMapBridge.setProperty(v, "showLaneInfoView", false)  // 原生车道条兜底（有则关）
-        // 显式保留图面引导元素（showUIElements 只管浮动 UI；这些是独立 show* 属性，双保险打开）
+        // 【v2.1.0 路线显示修复】某些高德 SDK 版本 showUIElements=false 会连路线一起隐藏，
+        // 用户实测"导航没有路线"。改回 true 让高德完整绘制路线与引导面板，路线优先。
+        AMapBridge.setProperty(v, "showUIElements", true)
+        AMapBridge.setProperty(v, "showLaneInfoView", true)   // 车道引导条恢复
+        // 显式打开全部图面引导元素，双保险
         AMapBridge.setProperty(v, "showRoute", true)          // 路线（连带电子眼/红绿灯/转向箭头/牵引线）
         AMapBridge.setProperty(v, "showTurnArrow", true)
         AMapBridge.setProperty(v, "showTrafficLights", true)
@@ -164,9 +163,8 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(v, "showCar", true)
 
         // 【朝向跟随】高德默认 trackingMode=MapNorth(正北朝上)，转手机/转向时地图不跟随。
-        // 设为 CarNorth(1)=车头朝上，地图随车头转动；用真实方法 setTrackingMode: 而非 KVC 更可靠。
+        // 【v2.1.0】只用 KVC（有 responds 保护，属性缺失安全返回），移除裸 IMP setTrackingMode: 以根治闪退。
         AMapBridge.setProperty(v, "trackingMode", trackMode.rawValue)
-        AMapBridge.callInstance(v, "setTrackingMode:", [trackMode.rawValue])
 
         // 应用视角（3D 低镜头 / 2D 俯视）。
         applyViewMode()
@@ -185,13 +183,18 @@ final class NavigationService: NSObject, ObservableObject {
     }
 
     /// 用户切换朝向：车头朝上 <-> 正北朝上（转手机是否跟随）
+    /// 【v2.1.0 闪退根治】移除裸 IMP 调用 setTrackingMode:（签名/内部状态易崩），
+    /// 只保留 KVC（高德 DriveView 的 trackingMode 支持 KVC）；并延迟到下一帧执行，
+    /// 避免与高德内部动画/布局在同一 runloop 帧争抢导致崩溃。
     func toggleTrackMode() {
         trackMode = (trackMode == .carNorth) ? .mapNorth : .carNorth
-        if let v = driveView {
-            AMapBridge.setProperty(v, "trackingMode", trackMode.rawValue)
-            AMapBridge.callInstance(v, "setTrackingMode:", [trackMode.rawValue])
-        }
         Diagnostics.shared.write("navi: 朝向切换 -> \(trackMode == .carNorth ? "车头朝上" : "正北朝上")")
+        let mode = trackMode.rawValue
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self = self, let v = self.driveView else { return }
+            // 只用 KVC，setProperty 内部有 respondsToSelector 保护，属性不存在会安全返回 false
+            _ = AMapBridge.setProperty(v, "trackingMode", mode)
+        }
     }
 
     private func applyViewMode() {
@@ -315,8 +318,8 @@ final class NavigationService: NSObject, ObservableObject {
     private func reapplyOrientation(delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self = self, let v = self.driveView, self.phase == .navigating else { return }
-            AMapBridge.setProperty(v, "trackingMode", self.trackMode.rawValue)
-            AMapBridge.callInstance(v, "setTrackingMode:", [self.trackMode.rawValue])
+            // v2.1.0：只用 KVC，移除裸 IMP setTrackingMode:
+            _ = AMapBridge.setProperty(v, "trackingMode", self.trackMode.rawValue)
             self.applyViewMode()
         }
     }

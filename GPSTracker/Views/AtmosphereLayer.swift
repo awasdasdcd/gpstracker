@@ -6,15 +6,36 @@ import SwiftUI
 struct AtmosphereLayer: View {
     var skin: AtmosphereSkin
     var size: CGSize
-    /// 用户上传的自定义壁纸（只作用于背景遮罩，不影响盘面与地图）
+    /// 用户手动上传的自定义壁纸（优先级最高）
     var wallpaper: UIImage? = nil
-    /// 开窗形状（v2.0.5：来自网址皮肤 winShape），nil=默认圆角窗
+    /// 当前皮肤自带的壁纸文件名（v2.1.0：来自 RideSpeed-skins，铺满全屏）
+    var wallpaperName: String = ""
+    /// 当前皮肤的 wash 渐变（hex），无壁纸时作为背景底色
+    var washHex: [String] = []
+    /// 开窗形状（来自 winShape），nil=默认圆角窗
     var windowShape: WindowShape? = nil
 
     private var p: AtmospherePalette { skin.palette }
-    private var showsLayer: Bool { skin != .none || wallpaper != nil }
+    /// 皮肤自带壁纸（从 Bundle 加载）
+    private var builtInWallpaper: UIImage? {
+        guard !wallpaperName.isEmpty else { return nil }
+        return SkinWallpaper.image(named: wallpaperName)
+    }
+    /// 最终壁纸：手动上传优先，其次皮肤自带
+    private var effectiveWallpaper: UIImage? { wallpaper ?? builtInWallpaper }
+    /// 有壁纸时铺全屏；否则按氛围皮肤/渐变显示
+    private var showsLayer: Bool { skin != .none || effectiveWallpaper != nil || !washHex.isEmpty }
     private var w: CGFloat { size.width }
     private var h: CGFloat { size.height }
+
+    /// wash 渐变色（来自当前皮肤，兜底用氛围调色板）
+    private var washColors: [Color] {
+        if washHex.count >= 2 {
+            return [SafeColor.make(washHex[0], fallback: p.wash.first ?? .black),
+                    SafeColor.make(washHex[1], fallback: p.wash.last ?? .black)]
+        }
+        return p.wash
+    }
 
     /// 开窗：中间地图保持清晰（左右各留一块暗区）
     private var windowHalf: CGFloat { w * 0.245 }
@@ -23,38 +44,39 @@ struct AtmosphereLayer: View {
         Group {
             if showsLayer {
                 ZStack {
-                    // 1) 氛围底色（对角渐变）
-                    LinearGradient(colors: p.wash, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    // 1) 氛围底色（对角渐变）—— 来自当前皮肤 wash，无壁纸时可见
+                    LinearGradient(colors: washColors, startPoint: .topLeading, endPoint: .bottomTrailing)
 
-                    // 1.5) 用户自定义壁纸：铺满，只作用于背景遮罩
-                    if let wp = wallpaper {
+                    // 1.5) 壁纸铺满全屏（v2.1.0）：皮肤自带壁纸 / 用户上传壁纸，清晰可见
+                    if let wp = effectiveWallpaper {
                         Image(uiImage: wp)
                             .resizable()
                             .scaledToFill()
                             .frame(width: w, height: h)
                             .clipped()
-                            .opacity(0.55)
+                            .opacity(0.82)
                     }
 
-                    // 2) 氛围光斑
+                    // 2) 氛围光斑（有壁纸时减弱，避免糊住画面）
                     ForEach(Array(p.spots.indices), id: \.self) { i in
                         let s = p.spots[i]
                         Circle()
                             .fill(RadialGradient(
-                                colors: [s.color.opacity(s.opacity), s.color.opacity(0)],
+                                colors: [s.color.opacity(effectiveWallpaper != nil ? s.opacity * 0.35 : s.opacity),
+                                         s.color.opacity(0)],
                                 center: .center, startRadius: 0, endRadius: w * s.r))
                             .frame(width: w * s.r * 2, height: w * s.r * 2)
                             .position(x: w * s.x, y: h * s.y)
                     }
 
-                    // 3) 装饰纹理
-                    decoLayer
+                    // 3) 装饰纹理（有壁纸时不叠，保持画面干净）
+                    if effectiveWallpaper == nil { decoLayer }
 
-                    // 4) 轻压暗
-                    p.tint.opacity(p.tintOpacity)
+                    // 4) 轻压暗（有壁纸时大幅减弱，让背景可见）
+                    p.tint.opacity(effectiveWallpaper != nil ? 0.12 : p.tintOpacity)
 
-                    // 5) 四边暗角
-                    vignetteLayer
+                    // 5) 四边暗角（有壁纸时减弱）
+                    vignetteLayer.opacity(effectiveWallpaper != nil ? 0.55 : 1.0)
                 }
                 .mask(
                     // 中间圆角开窗：even-odd 填充，外框减内窗，只保留左右两条暗区

@@ -44,14 +44,31 @@ struct SettingsView: View {
                     .padding(.top, 4)
     }
 
-    /// 皮肤色块形状：圆盘=圆形，方盘=圆角方（v2.0.5 形状可视化，iOS15 兼容不用 AnyShape）
+    /// 皮肤缩略图（v2.1.0）：优先显示真实壁纸，无壁纸则用 wash 渐变色块
     @ViewBuilder
     private func presetSwatch(_ p: SkinPreset) -> some View {
-        if p.shape == .squircle {
-            RoundedRectangle(cornerRadius: 8).fill(SafeColor.make(p.accent, fallback: Theme.cyan))
-        } else {
-            Circle().fill(SafeColor.make(p.accent, fallback: Theme.cyan))
+        let wp = SkinWallpaper.image(named: p.wallpaper)
+        ZStack {
+            if let img = wp {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .clipped()
+            } else {
+                LinearGradient(colors: [SafeColor.make(p.washTop, fallback: .black),
+                                        SafeColor.make(p.washBottom, fallback: .black)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
         }
+        .overlay(
+            Group {
+                if p.shape == .squircle {
+                    RoundedRectangle(cornerRadius: 8).stroke(SafeColor.make(p.accent, fallback: Theme.cyan), lineWidth: 2)
+                } else {
+                    Circle().stroke(SafeColor.make(p.accent, fallback: Theme.cyan), lineWidth: 2)
+                }
+            }
+        )
     }
 
     /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
@@ -63,12 +80,12 @@ struct SettingsView: View {
                     Image(systemName: "square.grid.3x3.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Theme.cyan)
-                    Text("网址内置皮肤，点选即生效，重启后完全生效")
+                    Text("RideSpeed 官方皮肤 · 壁纸铺满背景，点选即生效")
                         .font(.system(size: 11))
                         .foregroundColor(Theme.textDim)
                 }
 
-                let cols = [GridItem(.adaptive(minimum: 84), spacing: 10)]
+                let cols = [GridItem(.adaptive(minimum: 96), spacing: 10)]
                 LazyVGrid(columns: cols, spacing: 10) {
                     ForEach(SkinLibrary.all) { preset in
                         let selected = CustomSkinManager.shared.sourceURL == "内置·\(preset.key)"
@@ -79,18 +96,27 @@ struct SettingsView: View {
                         } label: {
                             VStack(spacing: 5) {
                                 ZStack {
-                                    // 圆盘=圆形色块 / 方盘=圆角方色块，直观区分形状（v2.0.5）
-                                    presetSwatch(preset)
-                                        .frame(width: 30, height: 30)
+                                    // v2.1.0：壁纸缩略图，圆盘裁圆/方盘裁圆角方（iOS15 兼容不用 AnyShape）
+                                    Group {
+                                        if preset.shape == .squircle {
+                                            presetSwatch(preset)
+                                                .frame(width: 54, height: 54)
+                                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        } else {
+                                            presetSwatch(preset)
+                                                .frame(width: 54, height: 54)
+                                                .clipShape(Circle())
+                                        }
+                                    }
                                     if selected {
                                         Group {
                                             if preset.shape == .squircle {
-                                                RoundedRectangle(cornerRadius: 11).stroke(Color.white, lineWidth: 2)
+                                                RoundedRectangle(cornerRadius: 11).stroke(Color.white, lineWidth: 2.5)
                                             } else {
-                                                Circle().stroke(Color.white, lineWidth: 2)
+                                                Circle().stroke(Color.white, lineWidth: 2.5)
                                             }
                                         }
-                                        .frame(width: 38, height: 38)
+                                        .frame(width: 58, height: 58)
                                     }
                                 }
                                 Text(preset.name)
