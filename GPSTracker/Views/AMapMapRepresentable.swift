@@ -35,7 +35,7 @@ struct AMapMapRepresentable: UIViewRepresentable {
         // updateInternalMapStatus → objc_initWeak 对未初始化对象建 weak → _objc_fatal 崩溃。
         // 崩溃栈：MapHeadingBar.body → makeUIView → setValue:forKey → MAMapView → objc_initWeak。
         let map: UIView
-        if let v = AMapBridge.makeView("MAMapView", frame: UIScreen.main.bounds) {
+        if let v = AMapBridge.makeView("MAMapView", frame: UIScreen.main.bounds) as? UIView {
             map = v
         } else if let v = AMapBridge.makeInstance("MAMapView") as? UIView {
             // 极端降级：makeView 不可用才退回旧方式（此时跳过会触发崩溃的 cameraDegree）
