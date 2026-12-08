@@ -32,6 +32,7 @@ struct RootView: View {
     @ObservedObject private var navi = NavigationService.shared
     @State private var tab: MainTab = .speedometer
     @State private var showNaviSearch = false
+    @State private var showSplash = AppSettings.shared.splashEnabled
 
     private let barHeight: CGFloat = 44
     private var navigating: Bool { navi.phase == .navigating }
@@ -87,6 +88,17 @@ struct RootView: View {
                 if location.denied { permissionBanner }
             }
             .background(Color.black.ignoresSafeArea())
+            // 【v2.1.6】诗词开屏画面：3 秒自动进入或点击跳过，可朗读
+            .overlay {
+                if showSplash {
+                    SplashView {
+                        withAnimation(.easeOut(duration: 0.5)) {
+                            showSplash = false
+                        }
+                    }
+                    .transition(.opacity)
+                }
+            }
             .fullScreenCover(isPresented: $showNaviSearch) {
                 NaviPageView()
                     .environmentObject(location)

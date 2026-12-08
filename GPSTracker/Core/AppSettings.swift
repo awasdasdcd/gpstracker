@@ -207,6 +207,10 @@ final class AppSettings: ObservableObject {
     @Published var deletedSkinKeys: [String] {
         didSet { UserDefaults.standard.set(deletedSkinKeys, forKey: "gpstracker.deletedSkinKeys") }
     }
+    /// 开屏画面开关（v2.1.6：诗词开屏，默认开）
+    @Published var splashEnabled: Bool {
+        didSet { UserDefaults.standard.set(splashEnabled, forKey: "gpstracker.splashEnabled") }
+    }
 
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
@@ -292,6 +296,12 @@ final class AppSettings: ObservableObject {
         let wsRaw = UserDefaults.standard.double(forKey: "gpstracker.windowScale")
         windowScale = wsRaw > 0 ? min(1.4, max(0.6, wsRaw)) : 1.0
         deletedSkinKeys = UserDefaults.standard.stringArray(forKey: "gpstracker.deletedSkinKeys") ?? []
+        // 开屏画面：首次升级默认开启
+        if let on = UserDefaults.standard.object(forKey: "gpstracker.splashEnabled") as? Bool {
+            splashEnabled = on
+        } else {
+            splashEnabled = true
+        }
     }
 
     /// 最终开窗形状：用户手动覆盖优先，否则跟随当前皮肤

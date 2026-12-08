@@ -329,6 +329,20 @@ struct SettingsView: View {
                             .labelsHidden()
                             .tint(Theme.cyan)
                     }
+
+                    Divider().background(Theme.stroke)
+
+                    // v2.1.6：诗词开屏画面
+                    HStack {
+                        label("text.book.closed.fill", "开屏画面")
+                        Spacer()
+                        Toggle("", isOn: $settings.splashEnabled)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+                    Text("每次打开 App 展示诗词开屏，3 秒后进入或点击跳过，可朗读")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.textFaint)
                 }
 
                 section("仪表盘皮肤") {
