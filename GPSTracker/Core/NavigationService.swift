@@ -64,10 +64,10 @@ final class NavigationService: NSObject, ObservableObject {
             return
         }
 
-        // 【接口修正】CruiseService 用 setDelegate: 占用了单例的主 delegate，
-        // 高德 SDK 支持 addDelegate: 多代理（IPA 里确认存在该方法），用它注册不会顶掉巡航。
-        // 之前用的 addEventListener: 在 AMapNaviDriveManager 上并不生效，导致收不到 didStartNavi。
-        AMapBridge.callInstanceObject(m, "addDelegate:", self)
+        // 用 addEventListener 而不是 delegate，避免把 CruiseService 的代理顶掉。
+        // 算路成功回调（driveManagerOnCalculateRouteSuccess:）已验证通过它正常收到。
+        // didStartNavi 即使收不到也无妨：startNavi() 里会主动把 phase 切到 .navigating。
+        AMapBridge.callInstanceObject(m, "addEventListener:", self)
         // 注册为"数据代表"，才能收到车道信息 / 导航信息 / 路况等实时数据
         AMapBridge.callInstanceObject(m, "addDataRepresentative:", self)
         AMapBridge.setProperty(m, "updateTrafficInfo", true)
