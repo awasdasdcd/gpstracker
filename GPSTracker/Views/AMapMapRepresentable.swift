@@ -44,16 +44,25 @@ struct AMapMapRepresentable: UIViewRepresentable {
         AMapBridge.setProperty(map, "userTrackingMode", Self.trackingFollowHeading)
         setNumber(map, "cameraDegree", 55)              // 俯角，和原版车道级构图一致
         setNumber(map, "zoomLevel", Self.defaultZoom)
-        if #available(iOS 13.0, *) {
-            map.overrideUserInterfaceStyle = .dark
-        }
+        AMapBridge.setProperty(map, "showsCompass", false) // 指南针交给底部方位尺，避免遮挡画面
+        // 按本地时间切日夜间底图：白天 Standard(0) 浅色，夜间 StandardNight(2) 暗色
+        let night = Self.isNighttime()
+        applyMapStyle(map, night: night)
+        context.coordinator.lastNight = night
 
-        Diagnostics.shared.write("map: AMap 底图就绪 (followHeading, traffic=\(showTraffic))")
+        Diagnostics.shared.write("map: AMap 底图就绪 (followHeading, traffic=\(showTraffic), night=\(night))")
         return map
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
         let c = context.coordinator
+        // 时间跨越白天/夜晚时自动切换底图（例如 18:00 到点、清晨 6:00 到点）
+        let night = Self.isNighttime()
+        if c.lastNight != night {
+            c.lastNight = night
+            applyMapStyle(uiView, night: night)
+            Diagnostics.shared.write("map: 日夜间切换 night=\(night)")
+        }
         if c.appliedTraffic != showTraffic {
             c.appliedTraffic = showTraffic
             AMapBridge.setProperty(uiView, "showTraffic", showTraffic)
@@ -94,6 +103,17 @@ struct AMapMapRepresentable: UIViewRepresentable {
         }
     }
 
+    /// 本地时间判断夜间：18:00–06:00 为暗色，其余为白天浅色
+    static func isNighttime() -> Bool {
+        let h = Calendar.current.component(.hour, from: Date())
+        return h >= 18 || h < 6
+    }
+
+    /// 高德 mapType：0=MAMapTypeStandard(白天浅色)  2=MAMapTypeStandardNight(夜间暗色)
+    private func applyMapStyle(_ obj: NSObject, night: Bool) {
+        AMapBridge.setProperty(obj, "mapType", night ? 2 : 0)
+    }
+
     private func setNumber(_ obj: NSObject, _ key: String, _ value: Float) {
         obj.setValue(NSNumber(value: value), forKey: key)
     }
@@ -106,6 +126,7 @@ struct AMapMapRepresentable: UIViewRepresentable {
         var lastTick = 0
         var appliedBuildings = true
         var appliedTraffic = false
+        var lastNight: Bool? = nil
         // 跟随、车头朝上、坐标转换全部由 SDK 内部处理，不设 delegate，
         // 避免依赖不同 SDK 版本的方法签名。
     }

@@ -33,6 +33,10 @@ struct SpeedometerView: View {
                               skin: settings.skin,
                               style: settings.dialStyle,
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad)
+                    .overlay(alignment: .top) {
+                        WeatherBadge(radius: faceR)
+                            .padding(.top, faceR * 0.30)
+                    }
                     .position(x: geo.size.width * 0.209, y: geo.size.height * 0.423)
 
                 MusicDialView(size: faceR * 2,
@@ -57,6 +61,29 @@ struct SpeedometerView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
+    }
+}
+
+/// 表盘内天气角标：小图标 + 天气文字（+ 温度），跟随实时天气自动变化
+private struct WeatherBadge: View {
+    @ObservedObject private var weather = WeatherService.shared
+    var radius: CGFloat
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: weather.kind.icon)
+            Text(weather.kind.title)
+            if let t = weather.temperature {
+                Text("\(t)°")
+            }
+        }
+        .font(.system(size: max(8, radius * 0.105), weight: .semibold))
+        .foregroundColor(.white.opacity(0.92))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Color.black.opacity(0.34)))
+        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+        .fixedSize()
     }
 }
 

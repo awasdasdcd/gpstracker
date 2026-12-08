@@ -71,15 +71,14 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(m, "updateTrafficInfo", true)
         AMapBridge.setProperty(m, "allowsBackgroundLocationUpdates", false)
 
-        // 红绿灯开关：该方法参数是 BOOL（1=开），不是 key。失败不影响导航
-        trafficLightEnabled = AMapBridge.callInstance(m, "setIsOpenTrafficLight:", [1])
+        // 【闪退修复】高德 iOS SDK 没有公开的 setIsOpenTrafficLight: 方法。
+        // 之前反射调用它的 IMP，签名不匹配（参数个数/类型不符）会在真机上直接崩溃。
+        // 红绿灯倒计时由官方 AMapNaviDriveView 在导航时自动绘制，不需要也不能手动开关。
+        trafficLightEnabled = true
 
-        prepareDriveView()
-        // 部分版本开关在 DriveView 上，创建后再补一次（幂等，失败无害）
-        if let dv = driveView {
-            _ = AMapBridge.callInstance(dv, "setIsOpenTrafficLight:", [1])
-        }
-        Diagnostics.shared.write("navi: configured sdk=\(AMapBridge.hasClass("AMapNaviDriveView")) tl=\(trafficLightEnabled)")
+        // 【闪退修复】DriveView 不在进页面时创建，推迟到真正点击「开始导航」时再建，
+        // 避免搜索页还没点导航就因裸创建 AMapNaviDriveView 崩溃。
+        Diagnostics.shared.write("navi: configured sdk=\(AMapBridge.hasClass("AMapNaviDriveView"))")
     }
 
     private func prepareDriveView() {
@@ -123,7 +122,7 @@ final class NavigationService: NSObject, ObservableObject {
     func calculateRoute(from: CLLocationCoordinate2D, to poi: POIItem) {
         configure()
         guard let m = manager else { return }
-        prepareDriveView()
+        // 算路阶段不需要 DriveView，不再在这里创建（推迟到 startNavi）
 
         destName = poi.name
         endCoord = poi.coordinate
@@ -155,6 +154,8 @@ final class NavigationService: NSObject, ObservableObject {
 
     func startNavi() {
         guard let m = manager else { return }
+        // 到真正开始导航时才创建 DriveView，且用 try 保护，避免裸创建崩溃
+        prepareDriveView()
         // 导航与巡航互斥
         AMapBridge.setProperty(m, "detectedMode", 0)
         // AMapNaviModeGPS = 1
