@@ -118,7 +118,7 @@ struct RootView: View {
         switch tab {
         case .compass:     CompassView()
         case .map:         MapPageView()
-        case .speedometer: SpeedometerView()
+        case .speedometer: SpeedometerView(navigationActive: navigating)
         case .settings:    SettingsView()
         }
     }

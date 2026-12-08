@@ -3,6 +3,9 @@ import SwiftUI
 /// 车速表页：左右两块表盘浮在地图"开窗"上，顶部日期 + 行程数据
 struct SpeedometerView: View {
 
+    /// 导航进行中：隐藏为巡航地图设计的缩放控件，避免与高德导航视图自带控件重叠
+    var navigationActive: Bool = false
+
     @EnvironmentObject var loc: LocationService
     @EnvironmentObject var stats: MotionStats
     @EnvironmentObject var settings: AppSettings
@@ -49,8 +52,11 @@ struct SpeedometerView: View {
                     .position(x: geo.size.width * 0.792, y: geo.size.height * 0.421)
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
-                MapZoomControls(compact: true)
-                    .position(x: geo.size.width * 0.545, y: geo.size.height * 0.655)
+                // 导航时隐藏：高德 DriveView 自带缩放/车标，两套叠加会图标错乱
+                if !navigationActive {
+                    MapZoomControls(compact: true)
+                        .position(x: geo.size.width * 0.545, y: geo.size.height * 0.655)
+                }
 
                 TopStatusBar(duration: stats.duration,
                              distanceText: String(format: "%.3f公里", settings.unit.distance(fromKm: stats.distanceKm)),

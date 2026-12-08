@@ -93,7 +93,23 @@ final class NavigationService: NSObject, ObservableObject {
         if let v = AMapBridge.makeView("AMapNaviDriveView", frame: frame) {
             driveView = v
             AMapBridge.callInstanceObject(m, "addDataRepresentative:", v)
+            configureDriveViewUI(v)
+            Diagnostics.shared.write("navi: DriveView 已创建并精简 UI")
         }
+    }
+
+    /// 精简高德导航视图的原生控件：本 App 用 SwiftUI 自绘了双表盘、车道条、HUD。
+    /// 关掉与自定义层重复/遮挡的控件，避免"图标错乱"；保留路线/车标/电子眼/转向/红绿灯。
+    private func configureDriveViewUI(_ v: NSObject) {
+        // 只关掉与 SwiftUI 层重复的辅助控件；转向箭头/车道/电子眼/红绿灯/车标/路线全部保留，
+        // 不用 showUIElements 总开关（那会把导航引导一起关掉）。
+        AMapBridge.setProperty(v, "showCompass", false)        // 我们有底部方位尺
+        AMapBridge.setProperty(v, "showScale", false)          // 比例尺可选，先关
+        AMapBridge.setProperty(v, "showTrafficButton", false)  // 路况按钮
+        AMapBridge.setProperty(v, "showMoreButton", false)     // 更多设置
+        AMapBridge.setProperty(v, "showRefreshButton", false)  // 刷新
+        AMapBridge.setProperty(v, "showBrowseRouteButton", false) // 浏览路线
+        AMapBridge.setProperty(v, "mapShowTraffic", true)      // 路况直接上色到路线，不靠按钮
     }
 
     var driveViewObject: UIView? { driveView as? UIView }
@@ -265,9 +281,18 @@ extension NavigationService {
     }
 
     @objc func driveManager(_ dm: NSObject, didStopNavi stopped: Bool) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            if self.phase == .navigating { self.phase = .ready }
+        // 【防自动消失】GPS 信号抖动/偏航重算时高德会短暂回调 stop，随后立即恢复。
+        // 立即把 phase 打回 ready 会让导航画面"闪一下就没了"。延迟复查 naviMode：
+        // 仍在导航(1=GPS/2=模拟)就保持；确实归 0 才回退。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self = self, self.phase == .navigating else { return }
+            let mode = AMapBridge.intProperty(dm, "naviMode") ?? 0
+            if mode == 0 {
+                self.phase = .ready
+                Diagnostics.shared.write("navi: didStopNavi 确认停止 naviMode=0")
+            } else {
+                Diagnostics.shared.write("navi: didStopNavi 抖动忽略 naviMode=\(mode)")
+            }
         }
     }
 
