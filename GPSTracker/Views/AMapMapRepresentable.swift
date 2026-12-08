@@ -29,8 +29,19 @@ struct AMapMapRepresentable: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         ensureKey()
 
-        guard let map = AMapBridge.makeInstance("MAMapView") as? UIView else {
-            // 理论上不会发生（makeUIView 只在 hasClass 分支被调用），兜个底
+        // 【闪退修复 v1.9.4】必须用 initWithFrame: 正规初始化 MAMapView。
+        // 旧的 makeInstance 是 class_createInstance + 裸调 init，对象内部的 delegate /
+        // weak 引用相关 ivar 没初始化完整；紧接着 KVC 设 cameraDegree 触发高德
+        // updateInternalMapStatus → objc_initWeak 对未初始化对象建 weak → _objc_fatal 崩溃。
+        // 崩溃栈：MapHeadingBar.body → makeUIView → setValue:forKey → MAMapView → objc_initWeak。
+        let map: UIView
+        if let v = AMapBridge.makeView("MAMapView", frame: UIScreen.main.bounds) {
+            map = v
+        } else if let v = AMapBridge.makeInstance("MAMapView") as? UIView {
+            // 极端降级：makeView 不可用才退回旧方式（此时跳过会触发崩溃的 cameraDegree）
+            map = v
+            context.coordinator.skipCamera = true
+        } else {
             let fallback = UIView()
             fallback.backgroundColor = .black
             return fallback
@@ -42,22 +53,32 @@ struct AMapMapRepresentable: UIViewRepresentable {
         AMapBridge.setProperty(map, "isZoomEnabled", true)
         AMapBridge.setProperty(map, "isScrollEnabled", true)
         AMapBridge.setProperty(map, "isRotateEnabled", false)
-        // 车头朝上 + 连续跟随：高德内部完成 GCJ-02 转换与旋转
-        AMapBridge.setProperty(map, "userTrackingMode", Self.trackingFollowHeading)
-        setNumber(map, "cameraDegree", 55)              // 俯角，和原版车道级构图一致
-        setNumber(map, "zoomLevel", Self.defaultZoom)
+        // userTrackingMode / cameraDegree / zoomLevel 都不在 makeUIView 里设：此时视图
+        // 还没进层级、高德内部 delegate/weak 引用未就绪，KVC 会触发 objc_initWeak 崩溃。
+        // 全部延后到 updateUIView 首次调用再设（车头朝上 + 俯角 + 车道级缩放）。
         AMapBridge.setProperty(map, "showsCompass", false) // 指南针交给底部方位尺，避免遮挡画面
         // 按本地时间切日夜间底图：白天 Standard(0) 浅色，夜间 StandardNight(2) 暗色
         let night = Self.isNighttime()
         applyMapStyle(map, night: night)
         context.coordinator.lastNight = night
 
-        Diagnostics.shared.write("map: AMap 底图就绪 (followHeading, traffic=\(showTraffic), night=\(night))")
+        Diagnostics.shared.write("map: AMap 底图就绪 (initWithFrame, traffic=\(showTraffic), night=\(night))")
         return map
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
         let c = context.coordinator
+        // 【闪退修复】相机俯角/缩放延后到这里设：此时视图已在层级、高德内部 delegate
+        // 已就绪，KVC 设 cameraDegree 不会再触发 objc_initWeak 崩溃。只设一次。
+        if !c.cameraApplied {
+            c.cameraApplied = true
+            // 车头朝上 + 连续跟随（高德内部完成 GCJ-02 转换与旋转）
+            AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
+            if !c.skipCamera {
+                setNumber(uiView, "cameraDegree", 55)
+            }
+            setNumber(uiView, "zoomLevel", Self.defaultZoom)
+        }
         // 时间跨越白天/夜晚时自动切换底图（例如 18:00 到点、清晨 6:00 到点）
         let night = Self.isNighttime()
         if c.lastNight != night {
@@ -139,6 +160,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
         var appliedBuildings = true
         var appliedTraffic = false
         var lastNight: Bool? = nil
+        var cameraApplied = false     // cameraDegree/zoomLevel 是否已延后设置
+        var skipCamera = false        // 降级创建时跳过 cameraDegree（避免裸对象 weak 崩溃）
         // 跟随、车头朝上、坐标转换全部由 SDK 内部处理，不设 delegate，
         // 避免依赖不同 SDK 版本的方法签名。
     }

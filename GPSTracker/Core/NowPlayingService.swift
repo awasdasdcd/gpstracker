@@ -127,12 +127,19 @@ final class NowPlayingService: ObservableObject {
 
         guard !observing else { return }
         observing = true
-        // 【闪退修复 v1.9.3】绝不在这里对私有符号做 Unmanaged<CFString>.fromOpaque：
-        // dlsym 拿到的是「指向 CFStringRef 变量的指针」，直接 takeUnretainedValue 会
-        // 把变量地址当对象 retain，iOS 16.3 真机启动 2.5s 后必崩（EXC_BAD_ACCESS，
-        // x0=kMRMediaRemoteNowPlayingInfoDidChangeNotification，x1=retain）。
-        // 改为纯定时器驱动抓取 —— 不碰任何私有符号内存，最稳；间隔已缩短到 1 秒。
-        Diagnostics.shared.write("music: 跳过私有通知注册，改定时器驱动")
+        // 【音乐抓取恢复】用字符串名注册通知（v1.9.1 及以前的可行写法，安全不碰私有内存）。
+        // 绝不在这里对私有符号做 Unmanaged<CFString>.fromOpaque —— 那会在 iOS 16.3
+        // 真机启动 2.5s 后必崩（v1.9.2 的教训）。
+        let names = ["kMRMediaRemoteNowPlayingInfoDidChangeNotification",
+                     "kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification"]
+        for n in names {
+            NotificationCenter.default.addObserver(
+                forName: Notification.Name(n), object: nil, queue: .main) { [weak self] _ in
+                self?.fetch()
+            }
+        }
+        // 定时器兜底（1 秒）：即使通知名在个别 iOS 版本收不到，也能持续抓到后台音乐
+        Diagnostics.shared.write("music: 通知注册(字符串名) + 1s 定时兜底")
         NotificationCenter.default.addObserver(
             self, selector: #selector(onActive),
             name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -165,8 +172,10 @@ final class NowPlayingService: ObservableObject {
         // 之前直接写成 C 函数类型的 block 参数，Swift 会按结构体 ABI 传 → brk 1 崩溃。
         let block: InfoBlock = { [weak self] dict in
             guard let self else { return }
-            if let info = dict as? [String: Any], !info.isEmpty,
-               info["kMRMediaRemoteNowPlayingInfoTitle"] != nil {
+            // 【音乐抓取修复】回到 v1.9.1 及以前可用的判断：只要 info 非空就交给
+            // applyMediaRemote 解析。之前误加的 `Title != nil` 条件会把 title key
+            // 名不同的后台 App（QQ音乐/网易云等）误判为空 → 卡片丢失。
+            if let info = dict as? [String: Any], !info.isEmpty {
                 self.emptyStreak = 0
                 self.applyMediaRemote(info)
             } else {
