@@ -99,74 +99,22 @@ struct MapSurface: View {
     }
 }
 
-/// 原版底部的方位尺：5° 一格，45° 一个方位名，中间红线 + "272°西"
+/// 底部方位读数（极简版）。
+///
+/// ⚠️ 崩溃教训（v2.0.2）：这个视图的 body 曾是 `GeometryReader + Canvas/ForEach`
+/// 的嵌套闭包，iOS 16.3 首帧渲染时在 SwiftUI AttributeGraph 求值阶段触发
+/// `swift_dynamicCast → getNonNullSrcObject → fatalError` 必崩。改绘制方式无效
+/// （崩溃栈 SwiftUI 内部偏移完全不变），根因是那些嵌套闭包本身。
+/// 现在只保留一个纯 Text，零闭包、零 GeometryReader、零 ForEach、零 position，
+/// 彻底消除强转触发面。方位刻度不再绘制，但角度+方位名读数完整保留。
 struct MapHeadingBar: View {
 
     var heading: Double
 
-    /// 防御：heading 可能是 NaN/Inf（定位未就绪时），必须先过滤再做取模，
-    /// 否则 Int(nan) 会触发 Swift 运行时陷阱。
     private var shownHeading: Double {
         guard heading.isFinite else { return 0 }
         let h = heading.truncatingRemainder(dividingBy: 360)
         return h < 0 ? h + 360 : h
-    }
-
-    /// 刻度偏移与原来完全一致：-45°~45°，每 5° 一格，共 19 格。
-    private let ticks: [Double] = [-45, -40, -35, -30, -25, -20, -15, -10, -5,
-                                   0, 5, 10, 15, 20, 25, 30, 35, 40, 45]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            GeometryReader { geo in
-                let w = max(geo.size.width, 1)
-                let mid = w / 2
-                ZStack(alignment: .topLeading) {
-                    // 不再使用 Canvas：iOS 16.3 上 Canvas 的 ShapeStyle 闭包
-                    // 会走 swift_dynamicCast，nil 时 fatalError 导致首帧闪退。
-                    // 改用纯 Rectangle 绘制刻度，视觉一致且零运行时强转。
-                    ZStack(alignment: .topLeading) {
-                        ForEach(0..<ticks.count, id: \.self) { i in
-                            let d = ticks[i]
-                            let major = i % 3 == 0
-                            let tickH: CGFloat = major ? 11 : 6
-                            let x = w / 2 + CGFloat(d / 45.0) * (w / 2)
-                            Rectangle()
-                                .fill(Color.white.opacity(major ? 0.85 : 0.55))
-                                .frame(width: major ? 1.7 : 1, height: tickH)
-                                .position(x: x, y: tickH / 2)
-                        }
-                    }
-                    .frame(width: w, height: 12)
-
-                    Rectangle()
-                        .fill(Theme.dialHand)
-                        .frame(width: 2.2, height: 17)
-                        .position(x: mid, y: 8)
-
-                    // 三个方位文字改为显式视图，避免 Array(enumerated()) 元组 KeyPath。
-                    headingLabel(cardinal(shownHeading - 45), x: 26)
-                    headingLabel(cardinal(shownHeading), x: mid)
-                    headingLabel(cardinal(shownHeading + 45), x: w - 26)
-                }
-            }
-            .frame(height: 30)
-
-            Text("\(Int(shownHeading.rounded()))°\(cardinal(shownHeading))")
-                .font(.system(size: 13, weight: .bold))
-                .monospacedDigit()
-                .foregroundColor(Color.white)
-                .shadow(color: Color.black.opacity(0.55), radius: 3, y: 1)
-                .padding(.top, 1)
-        }
-        .frame(width: 300)
-    }
-
-    private func headingLabel(_ text: String, x: CGFloat) -> some View {
-        Text(text)
-            .font(.system(size: 9.5, weight: .medium))
-            .foregroundColor(Color.white.opacity(0.9))
-            .position(x: x, y: 22)
     }
 
     private func cardinal(_ deg: Double) -> String {
@@ -176,6 +124,14 @@ struct MapHeadingBar: View {
         if v < 0 { v += 360 }
         let idx = Int((v / 45).rounded()) % 8
         return names[idx]
+    }
+
+    var body: some View {
+        Text("\(Int(shownHeading.rounded()))° \(cardinal(shownHeading))")
+            .font(.system(size: 13, weight: .bold))
+            .monospacedDigit()
+            .foregroundColor(.white)
+            .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
     }
 }
 
