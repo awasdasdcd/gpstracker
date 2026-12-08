@@ -104,8 +104,12 @@ struct DialBackdrop: View {
     var faceImage: String? = nil
     /// 盘面外形：nil=自动跟随当前皮肤（v2.0.5 形状加载）。显式传入可覆盖。
     var shape: SkinShape? = nil
+    /// v2.1.2：边框辉光增强（来自换肤台 BEZEL_STYLES.glow/glass）
+    var glowBoost: Bool = false
 
     private var r: CGFloat { size / 2 }
+    private var bezelGlowRadius: CGFloat { glowBoost ? r * 0.40 : r * 0.18 }
+    private var bezelGlowOpacity: Double { glowBoost ? 1.0 : 0.9 }
     /// 当前生效形状：优先显式指定，否则读当前皮肤（内置/网址）
     private var effectiveShape: SkinShape { shape ?? AppSettings.shared.currentShape }
     /// squircle 圆角矩形的圆角（iOS 15 用旧初始化器，无 .continuous）
@@ -124,7 +128,7 @@ struct DialBackdrop: View {
                 RoundedRectangle(cornerRadius: corner * DialG.bezelR)
                     .stroke(palette.bezel, lineWidth: r * DialG.bezelW)
                     .frame(width: size * DialG.bezelR, height: size * DialG.bezelR)
-                    .shadow(color: palette.bezelGlow.opacity(0.9), radius: r * 0.18)
+                    .shadow(color: palette.bezelGlow.opacity(bezelGlowOpacity), radius: bezelGlowRadius)
             } else {
                 Circle()
                     .stroke(palette.rim, lineWidth: max(0.6, r * DialG.rimW))
@@ -133,7 +137,7 @@ struct DialBackdrop: View {
                 Circle()
                     .stroke(palette.bezel, lineWidth: r * DialG.bezelW)
                     .frame(width: size * DialG.bezelR, height: size * DialG.bezelR)
-                    .shadow(color: palette.bezelGlow.opacity(0.9), radius: r * 0.18)
+                    .shadow(color: palette.bezelGlow.opacity(bezelGlowOpacity), radius: bezelGlowRadius)
             }
         }
     }
@@ -193,6 +197,10 @@ struct SpeedDialView: View {
     var palette: SkinPalette
     var skin: DialSkin = .classic
     var style: DialStyle = .classic
+    /// v2.1.2：指针样式 / 特效 / 边框辉光（来自换肤台 NEEDLE_STYLES / NEEDLE_FX / BEZEL_STYLES）
+    var needleStyle: NeedleStyle = .standard
+    var needleFx: NeedleFx = .off
+    var bezelGlowBoost: Bool = false
     /// 当前道路名，供"仪表内车道级"显示
     var roadName: String = ""
 
@@ -247,7 +255,8 @@ struct SpeedDialView: View {
 
     private var classicDial: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor,
+                         faceImage: skin.faceImage, glowBoost: bezelGlowBoost)
 
             // 皮肤主题弧：随速度填充，让每套皮肤在速度盘上一眼可辨
             if fraction > 0.001 {
@@ -303,7 +312,10 @@ struct SpeedDialView: View {
             Needle(center: CGPoint(x: r, y: r),
                    radius: r,
                    deg: DialG.tickStart + DialG.tickSweep * fraction,
-                   color: palette.needle)
+                   color: palette.needle,
+                   style: needleStyle,
+                   fx: needleFx,
+                   accent: palette.accent)
         }
         .frame(width: size, height: size)
     }
@@ -329,20 +341,105 @@ struct SpeedDialView: View {
     }
 }
 
-/// 指针
+/// 指针（v2.1.2：6 种造型 + 脉冲/激光光效，来自换肤台 NEEDLE_STYLES / NEEDLE_FX）
 private struct Needle: View {
     var center: CGPoint
     var radius: CGFloat
     var deg: Double
     var color: Color
+    var style: NeedleStyle = .standard
+    var fx: NeedleFx = .off
+    var accent: Color = .cyan
+
+    /// 脉冲：慢速呼吸辉光；激光：指尖射出的一束细光
+    private var pulseOn: Bool { fx == .pulse || fx == .both }
+    private var laserOn: Bool { fx == .laser || fx == .both }
 
     var body: some View {
-        Path { p in
+        ZStack {
+            if style != .none {
+                // 光效层：脉冲辉光 + 激光束（用具体 Path 类型才能 .stroke）
+                if pulseOn {
+                    needlePath()
+                        .stroke(color.opacity(0.55), lineWidth: max(3, radius * DialG.needleW * 3))
+                        .shadow(color: color.opacity(0.9), radius: radius * 0.14)
+                }
+                if laserOn {
+                    laserBeam
+                        .stroke(accent.opacity(0.75),
+                                style: StrokeStyle(lineWidth: max(1, radius * 0.010),
+                                                   dash: [radius * 0.05, radius * 0.03]))
+                }
+                // 指针主体
+                needlePath()
+                    .stroke(color, lineWidth: lineWidth)
+            }
+        }
+    }
+
+    /// 指针线宽按造型微调
+    private var lineWidth: CGFloat {
+        switch style {
+        case .blade, .diamond: return max(2.4, radius * DialG.needleW * 2.2)
+        case .slim, .glow: return max(1.3, radius * DialG.needleW * 0.75)
+        default: return max(1.6, radius * DialG.needleW)
+        }
+    }
+
+    /// 各造型的纯路径（统一由外部 stroke，避免 fill/stroke 混合导致类型不符）
+    private func needlePath() -> Path {
+        switch style {
+        case .standard, .glow, .none:
+            var p = Path()
             p.move(to: polar(center, radius * DialG.needleIn, deg))
             p.addLine(to: polar(center, radius * DialG.needleOut, deg))
+            return p
+        case .slim:
+            var p = Path()
+            let a = polar(center, radius * DialG.needleIn, deg)
+            let b = polar(center, radius * DialG.needleOut, deg)
+            let perp = deg + 90
+            let mid = polar(center, radius * 0.72, deg)
+            let w = radius * 0.020
+            p.move(to: a)
+            p.addLine(to: CGPoint(x: mid.x + w * CGFloat(cos(perp * D2R)),
+                                  y: mid.y + w * CGFloat(sin(perp * D2R))))
+            p.addLine(to: b)
+            p.addLine(to: CGPoint(x: mid.x - w * CGFloat(cos(perp * D2R)),
+                                  y: mid.y - w * CGFloat(sin(perp * D2R))))
+            p.closeSubpath()
+            return p
+        case .blade:
+            var p = Path()
+            let tip = polar(center, radius * DialG.needleOut, deg)
+            let baseA = polar(center, radius * DialG.needleIn, deg - 2.2)
+            let baseB = polar(center, radius * DialG.needleIn, deg + 2.2)
+            p.move(to: baseA); p.addLine(to: tip); p.addLine(to: baseB); p.closeSubpath()
+            return p
+        case .diamond:
+            var p = Path()
+            let tip = polar(center, radius * DialG.needleOut, deg)
+            let tail = polar(center, radius * DialG.needleIn, deg)
+            let mid = polar(center, radius * 0.70, deg)
+            let perp = deg + 90
+            let w = radius * 0.030
+            p.move(to: tip)
+            p.addLine(to: CGPoint(x: mid.x + w * CGFloat(cos(perp * D2R)),
+                                  y: mid.y + w * CGFloat(sin(perp * D2R))))
+            p.addLine(to: tail)
+            p.addLine(to: CGPoint(x: mid.x - w * CGFloat(cos(perp * D2R)),
+                                  y: mid.y - w * CGFloat(sin(perp * D2R))))
+            p.closeSubpath()
+            return p
         }
-        .stroke(color,
-                style: StrokeStyle(lineWidth: max(1.6, radius * DialG.needleW), lineCap: .butt))
+    }
+
+    /// 激光束：从指针尖端向外延伸到刻度
+    private var laserBeam: Path {
+        Path { p in
+            p.move(to: polar(center, radius * DialG.needleOut * 0.98, deg))
+            p.addLine(to: polar(center, radius * 1.09, deg))
+        }
     }
 }
 

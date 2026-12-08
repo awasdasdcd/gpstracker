@@ -16,8 +16,14 @@ struct AtmosphereLayer: View {
     var windowShape: WindowShape? = nil
     /// 开窗描边主题色（来自当前皮肤 accent），用于参考图那种玻璃描边
     var accentColor: Color = .cyan
+    /// 开窗大小档位（v2.1.2：来自换肤台 MAP_SIZE）
+    var windowSize: MapWindowSize = .mid
+    /// 沉浸透明（v2.1.2：来自 IMMERSIVE.flush，遮罩近乎全透明）
+    var immersiveTransparent: Bool = false
 
     private var p: AtmospherePalette { skin.palette }
+    /// 沉浸透明时遮罩整体透明度降到很低（只剩极淡暗角与开窗描边）
+    private var veilOpacity: CGFloat { immersiveTransparent ? 0.12 : 1.0 }
     /// 皮肤自带壁纸（从 Bundle 加载）
     private var builtInWallpaper: UIImage? {
         guard !wallpaperName.isEmpty else { return nil }
@@ -42,8 +48,8 @@ struct AtmosphereLayer: View {
     /// 【参考图适配 v2.1.1】中间地图开窗：居中圆角矩形小窗。
     /// 参考换肤台画布 852×393：窗 halfW≈100(宽200/852=23%)、halfH≈106(高212/393=54%)、圆角 rx=22。
     /// 当前竖屏 App 按屏宽比例换算：窗宽约 34%、高约 47%，居中偏上，表盘浮在窗两侧壁纸上。
-    private var windowW: CGFloat { w * 0.34 }
-    private var windowH: CGFloat { h * 0.47 }
+    private var windowW: CGFloat { w * windowSize.widthRatio }
+    private var windowH: CGFloat { h * windowSize.heightRatio }
     private var windowX: CGFloat { (w - windowW) / 2 }
     private var windowY: CGFloat { h * 0.245 }   // 顶部状态栏下方起，与双表盘中心对齐
     private var windowCorner: CGFloat {
@@ -93,14 +99,21 @@ struct AtmosphereLayer: View {
                         // 5) 四边暗角（有壁纸时减弱）
                         vignetteLayer.opacity(effectiveWallpaper != nil ? 0.55 : 1.0)
                     }
+                    // v2.1.2 沉浸透明：整层暗区透明度降低，地图壁纸几乎全透
+                    .opacity(veilOpacity)
                     // 【参考图适配】even-odd：外框减中间圆角窗，只保留窗外暗区，窗内露底图
                     .mask(
                         Canvas { ctx, s in
                             var path = Path()
                             path.addRect(CGRect(origin: .zero, size: s))
                             let win = windowRect(s)
-                            path.addRoundedRect(in: win,
-                                                cornerSize: CGSize(width: windowCorner, height: windowCorner))
+                            let shape = windowShape ?? .arc
+                            if shape == .circle {
+                                path.addEllipse(in: win)
+                            } else {
+                                path.addRoundedRect(in: win,
+                                                    cornerSize: CGSize(width: windowCorner, height: windowCorner))
+                            }
                             ctx.fill(path, with: .color(.white), style: FillStyle(eoFill: true))
                         }
                     )
@@ -117,10 +130,15 @@ struct AtmosphereLayer: View {
     private func windowRect(_ s: CGSize) -> CGRect {
         let sw = s.width > 0 ? s.width : w
         let sh = s.height > 0 ? s.height : h
-        let ww = sw * 0.34
-        let wh = sh * 0.47
+        let ww = sw * windowSize.widthRatio
+        let wh = sh * windowSize.heightRatio
         let wx = (sw - ww) / 2
         let wy = sh * 0.245
+        // 圆形窗：用正方形居中
+        if (windowShape ?? .arc) == .circle {
+            let side = min(ww, wh)
+            return CGRect(x: (sw - side) / 2, y: wy + (wh - side) / 2, width: side, height: side)
+        }
         return CGRect(x: wx, y: wy, width: ww, height: wh)
     }
 
@@ -129,19 +147,23 @@ struct AtmosphereLayer: View {
         Canvas { ctx, s in
             let r = windowRect(s)
             let cr = windowCorner
+            let isCircle = (windowShape ?? .arc) == .circle
             // 外辉光：主题色粗线低透明度
             var glow = Path()
-            glow.addRoundedRect(in: r.insetBy(dx: -2, dy: -2),
-                                cornerSize: CGSize(width: cr + 2, height: cr + 2))
+            if isCircle { glow.addEllipse(in: r.insetBy(dx: -2, dy: -2)) }
+            else { glow.addRoundedRect(in: r.insetBy(dx: -2, dy: -2),
+                                       cornerSize: CGSize(width: cr + 2, height: cr + 2)) }
             ctx.stroke(glow, with: .color(accentColor.opacity(0.16)), lineWidth: 6)
             // 主题色细线
             var line = Path()
-            line.addRoundedRect(in: r, cornerSize: CGSize(width: cr, height: cr))
+            if isCircle { line.addEllipse(in: r) }
+            else { line.addRoundedRect(in: r, cornerSize: CGSize(width: cr, height: cr)) }
             ctx.stroke(line, with: .color(accentColor.opacity(0.55)), lineWidth: 1.5)
             // 白色内高光
             var inner = Path()
-            inner.addRoundedRect(in: r.insetBy(dx: 1.5, dy: 1.5),
-                                 cornerSize: CGSize(width: max(0, cr - 1.5), height: max(0, cr - 1.5)))
+            if isCircle { inner.addEllipse(in: r.insetBy(dx: 1.5, dy: 1.5)) }
+            else { inner.addRoundedRect(in: r.insetBy(dx: 1.5, dy: 1.5),
+                                        cornerSize: CGSize(width: max(0, cr - 1.5), height: max(0, cr - 1.5))) }
             ctx.stroke(inner, with: .color(Color.white.opacity(0.14)), lineWidth: 0.8)
         }
     }

@@ -133,6 +133,42 @@ final class AppSettings: ObservableObject {
     @Published var dialOffsetY: Double {
         didSet { UserDefaults.standard.set(dialOffsetY, forKey: "gpstracker.dialOffsetY") }
     }
+    /// 表盘整体水平偏移（v2.1.2：盘上左右拖动调节，负=左移，正=右移，单位=屏宽比例）
+    @Published var dialOffsetX: Double {
+        didSet { UserDefaults.standard.set(dialOffsetX, forKey: "gpstracker.dialOffsetX") }
+    }
+
+    /// 地图开窗大小档位（v2.1.2：来自换肤台 MAP_SIZE）
+    @Published var mapWindowSize: MapWindowSize {
+        didSet { UserDefaults.standard.set(mapWindowSize.rawValue, forKey: "gpstracker.mapWindowSize") }
+    }
+    /// 开窗形状手动覆盖（v2.1.2：nil=跟随皮肤，非 nil=用户强制指定）
+    @Published var windowShapeOverride: WindowShape? {
+        didSet {
+            if let v = windowShapeOverride {
+                UserDefaults.standard.set(v.rawValue, forKey: "gpstracker.windowShapeOverride")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "gpstracker.windowShapeOverride")
+            }
+        }
+    }
+    /// 沉浸透明（v2.1.2：来自换肤台 IMMERSIVE.flush，遮罩全透明只剩表盘+开窗描边）
+    @Published var immersiveTransparent: Bool {
+        didSet { UserDefaults.standard.set(immersiveTransparent, forKey: "gpstracker.immersiveTransparent") }
+    }
+
+    /// 指针样式（v2.1.2：来自换肤台 NEEDLE_STYLES）
+    @Published var needleStyle: NeedleStyle {
+        didSet { UserDefaults.standard.set(needleStyle.rawValue, forKey: "gpstracker.needleStyle") }
+    }
+    /// 指针特效（v2.1.2：来自换肤台 NEEDLE_FX）
+    @Published var needleFx: NeedleFx {
+        didSet { UserDefaults.standard.set(needleFx.rawValue, forKey: "gpstracker.needleFx") }
+    }
+    /// 表盘边框辉光增强（v2.1.2：来自换肤台 BEZEL_STYLES.glow/glass）
+    @Published var bezelGlowBoost: Bool {
+        didSet { UserDefaults.standard.set(bezelGlowBoost, forKey: "gpstracker.bezelGlowBoost") }
+    }
 
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
@@ -174,6 +210,25 @@ final class AppSettings: ObservableObject {
         let scaleRaw = UserDefaults.standard.double(forKey: "gpstracker.dialScale")
         dialScale = scaleRaw > 0 ? min(1.35, max(0.55, scaleRaw)) : 1.0
         dialOffsetY = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetY")
+        dialOffsetX = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetX")
+
+        let mwRaw = UserDefaults.standard.string(forKey: "gpstracker.mapWindowSize") ?? ""
+        mapWindowSize = MapWindowSize(rawValue: mwRaw) ?? .mid
+        if let wsRaw = UserDefaults.standard.string(forKey: "gpstracker.windowShapeOverride") {
+            windowShapeOverride = WindowShape(rawValue: wsRaw)
+        } else { windowShapeOverride = nil }
+        immersiveTransparent = UserDefaults.standard.bool(forKey: "gpstracker.immersiveTransparent")
+
+        let needleRaw = UserDefaults.standard.string(forKey: "gpstracker.needleStyle") ?? ""
+        needleStyle = NeedleStyle(rawValue: needleRaw) ?? .standard
+        let fxRaw = UserDefaults.standard.string(forKey: "gpstracker.needleFx") ?? ""
+        needleFx = NeedleFx(rawValue: fxRaw) ?? .off
+        bezelGlowBoost = UserDefaults.standard.bool(forKey: "gpstracker.bezelGlowBoost")
+    }
+
+    /// 最终开窗形状：用户手动覆盖优先，否则跟随当前皮肤
+    var effectiveWindowShape: WindowShape {
+        windowShapeOverride ?? currentWindowShape
     }
 
     /// 成套预设（移植自换肤预览台 PRESETS）：一键套用四层配色与形态

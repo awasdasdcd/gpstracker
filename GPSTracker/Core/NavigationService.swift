@@ -27,6 +27,7 @@ final class NavigationService: NSObject, ObservableObject {
 
     private override init() {
         super.init()
+        voiceDelegate.owner = self
         let raw = UserDefaults.standard.integer(forKey: "gpstracker.naviViewMode")
         if let mode = ViewMode(rawValue: raw) { viewMode = mode }
         // 【v2.1.1 箭头随方向转】默认改为正北朝上(MapNorth=0)：地图固定不转，车标随方向转，
@@ -69,6 +70,14 @@ final class NavigationService: NSObject, ObservableObject {
     private let speechSynthesizer = AVSpeechSynthesizer()
     private var lastSpoken: String = ""
     private var lastSpokenAt: TimeInterval = 0
+
+    /// 【v2.1.2 闪退根治】独立的语音代理对象：只实现**一个**精确签名的语音回调。
+    /// v2.1.1 把 NavigationService 自己（实现了十几个 @objc 回调、其中多个是老签名）
+    /// 设为 AMapNaviDriveManagerDelegate → 高德回调 updateNaviInfo:/showLaneBackInfo 等方法时，
+    /// 因 self 同时挂在 delegate + eventListener + dataRepresentative 三处，同一方法被多次/签名不符调用，
+    /// 在 startGPSNavi 启动瞬间触发野指针/参数错配 → 闪退。
+    /// 改为单一职责代理：它只暴露语音回调，其他回调仍由 eventListener/dataRepresentative 承接，彻底隔离。
+    private let voiceDelegate = VoiceDelegateProxy()
 
     func toggleVoice() {
         voiceEnabled.toggle()
@@ -303,12 +312,12 @@ final class NavigationService: NSObject, ObservableObject {
 
     func startNavi() {
         guard let m = manager else { return }
-        // 【v2.1.1 没声音根治 ②】语音回调 playNaviSoundString 走 AMapNaviDriveManagerDelegate，
-        // 而 delegate 平时被 CruiseService 占着。导航期间接管 delegate，才能收到语音回调；
-        // 导航和巡航本就互斥（下面 detectedMode=0 关巡航），接管无副作用，stopNavi 时归还。
-        AMapBridge.setProperty(m, "delegate", self)
+        // 【v2.1.2 闪退根治 ②】delegate 改为单一职责的 voiceDelegate：
+        // v2.1.1 把 self（实现了十几个高德回调、且同时挂在 delegate/eventListener/dataRepresentative
+        // 三处）设为 delegate，startGPSNavi 启动瞬间高德回调方法签名错配 → 闪退。
+        // 现在 delegate 只指向只含一个语音回调的 VoiceDelegateProxy，从根上隔离冲突。
+        AMapBridge.setProperty(m, "delegate", voiceDelegate)
         // 【没声音根治 ③】激活 playback 音频会话：系统 TTS 默认走 ambient，静音键一拨就没声。
-        // playback 让导航语音在静音/锁屏也能播报，duckOthers 播报时自动压低背景音乐。
         activateAudioSession()
 
         // 到真正开始导航时才创建 DriveView，且用 try 保护，避免裸创建崩溃
@@ -497,7 +506,8 @@ extension NavigationService {
     }
 
     /// 真正的播报实现：用系统中文 TTS，主线程执行，1.2 秒内相同文本去重
-    private func speakNaviText(_ soundString: String) {
+    /// internal 供 VoiceDelegateProxy 调用
+    func speakNaviText(_ soundString: String) {
         guard voiceEnabled, !soundString.isEmpty else { return }
         Diagnostics.shared.write("navi: 收到语音回调 \"\(soundString)\"")
         let now = Date().timeIntervalSince1970
@@ -561,5 +571,24 @@ extension NavigationService {
             guard let self = self else { return }
             if self.laneVisible { self.laneVisible = false }
         }
+    }
+}
+
+/// 【v2.1.2 闪退根治】单一职责的导航语音代理。
+/// 只实现高德 AMapNaviDriveManagerDelegate 里的**语音回调**，其余回调一概不碰。
+/// 这样即使把它设为 delegate，高德也只会调这一个签名正确的方法，
+/// 不会像 v2.1.1 那样把实现了十几个老签名回调的 NavigationService 自己设为 delegate 而错配崩溃。
+final class VoiceDelegateProxy: NSObject {
+    weak var owner: NavigationService?
+
+    /// 官方三参数签名：driveManager:playNaviSoundString:soundStringType:
+    @objc func driveManager(_ dm: NSObject, playNaviSoundString soundString: String,
+                            soundStringType type: Int) {
+        owner?.speakNaviText(soundString)
+    }
+
+    /// 兼容两参数版本（部分 SDK 版本/eventListener 走这个）
+    @objc func playNaviSoundString(_ soundString: String, soundStringType type: Int) {
+        owner?.speakNaviText(soundString)
     }
 }

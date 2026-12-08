@@ -19,6 +19,8 @@ struct SpeedometerView: View {
     @State private var lastStoredScale: Double = 1.0
     @State private var dragStartY: CGFloat = 0
     @State private var dragStartOffset: Double = 0
+    @State private var dragStartX: CGFloat = 0
+    @State private var dragStartOffsetX: Double = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -27,6 +29,7 @@ struct SpeedometerView: View {
             let effectiveScale = lastStoredScale * gestureScale
             let faceR = baseR * CGFloat(effectiveScale)
             let dy = geo.size.height * CGFloat(settings.dialOffsetY)
+            let dx = geo.size.width * CGFloat(settings.dialOffsetX)
             let centerY = geo.size.height * 0.422 + dy
 
             ZStack {
@@ -35,8 +38,10 @@ struct SpeedometerView: View {
                                 wallpaper: wallpaper.image,
                                 wallpaperName: settings.currentWallpaperName,
                                 washHex: settings.currentWash,
-                                windowShape: settings.currentWindowShape,
-                                accentColor: settings.effectivePalette.accent)
+                                windowShape: settings.effectiveWindowShape,
+                                accentColor: settings.effectivePalette.accent,
+                                windowSize: settings.mapWindowSize,
+                                immersiveTransparent: settings.immersiveTransparent)
                     .frame(width: geo.size.width, height: geo.size.height)
 
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
@@ -48,12 +53,15 @@ struct SpeedometerView: View {
                               palette: settings.effectivePalette,
                               skin: settings.skin,
                               style: settings.dialStyle,
+                              needleStyle: settings.needleStyle,
+                              needleFx: settings.needleFx,
+                              bezelGlowBoost: settings.bezelGlowBoost,
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad)
                     .overlay(alignment: .top) {
                         WeatherBadge(radius: faceR)
                             .padding(.top, faceR * 0.30)
                     }
-                    .position(x: geo.size.width * 0.209, y: centerY)
+                    .position(x: geo.size.width * 0.209 + dx, y: centerY)
 
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
@@ -62,7 +70,7 @@ struct SpeedometerView: View {
                               skin: settings.skin,
                               lyricsEnabled: true,
                               face: settings.musicFace)
-                    .position(x: geo.size.width * 0.792, y: centerY - geo.size.height * 0.002)
+                    .position(x: geo.size.width * 0.792 + dx, y: centerY - geo.size.height * 0.002)
 
                 // 【v2.1.1】开窗中心：本机 GPS 驱动的蓝色箭头车标，随方向实时转动。
                 // 覆盖在高德静态蓝点之上，正北朝上模式下地图不转、箭头转（符合参考图）。
@@ -100,14 +108,18 @@ struct SpeedometerView: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 18)
                     .onChanged { g in
-                        if dragStartY == 0 {
+                        if dragStartY == 0 && dragStartX == 0 {
                             dragStartY = g.startLocation.y
+                            dragStartX = g.startLocation.x
                             dragStartOffset = settings.dialOffsetY
+                            dragStartOffsetX = settings.dialOffsetX
                         }
                         let dy = (g.location.y - dragStartY) / geo.size.height
+                        let ddx = (g.location.x - dragStartX) / geo.size.width
                         settings.dialOffsetY = min(0.22, max(-0.22, dragStartOffset + Double(dy)))
+                        settings.dialOffsetX = min(0.20, max(-0.20, dragStartOffsetX + Double(ddx)))
                     }
-                    .onEnded { _ in dragStartY = 0 }
+                    .onEnded { _ in dragStartY = 0; dragStartX = 0 }
             )
             .onAppear { lastStoredScale = settings.dialScale }
         }

@@ -142,18 +142,19 @@ struct SettingsView: View {
 
                 Divider().background(Theme.stroke)
 
-                // 表盘大小：盘上双指捏合缩放、单指上下拖动，这里显示比例并可一键复位
+                // 表盘大小：盘上双指捏合缩放、单指拖动（上下+左右），这里显示比例并可一键复位
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Theme.cyan)
-                    Text("表盘大小 \(Int(settings.dialScale * 100))%（在表盘上捏合缩放 / 上下拖动）")
+                    Text("表盘 \(Int(settings.dialScale * 100))% · 捏合缩放 / 拖动定位")
                         .font(.system(size: 11))
                         .foregroundColor(Theme.textDim)
                     Spacer()
                     Button {
                         settings.dialScale = 1.0
                         settings.dialOffsetY = 0
+                        settings.dialOffsetX = 0
                     } label: {
                         Text("复位")
                             .font(.system(size: 11, weight: .semibold))
@@ -164,8 +165,87 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                Divider().background(Theme.stroke)
+
+                // v2.1.2：开窗形状（来自换肤台 WIN_SHAPE）
+                tuneRow(icon: "square.dashed", title: "开窗形状") {
+                    Picker("", selection: Binding(
+                        get: { settings.effectiveWindowShape },
+                        set: { settings.windowShapeOverride = $0 })) {
+                        ForEach(WindowShape.allCases, id: \.self) { s in
+                            Text(s.label).tag(s)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 200)
+                }
+
+                // v2.1.2：开窗大小档位（来自换肤台 MAP_SIZE）
+                tuneRow(icon: "aspectratio", title: "开窗大小") {
+                    Picker("", selection: $settings.mapWindowSize) {
+                        ForEach(MapWindowSize.allCases, id: \.self) { s in
+                            Text(s.label).tag(s)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 170)
+                }
+
+                // v2.1.2：沉浸透明（来自换肤台 IMMERSIVE.flush）
+                tuneRow(icon: "square.transparent", title: "沉浸透明") {
+                    Toggle("", isOn: $settings.immersiveTransparent)
+                        .labelsHidden().tint(Theme.cyan)
+                }
+
+                Divider().background(Theme.stroke)
+
+                // v2.1.2：指针样式（来自换肤台 NEEDLE_STYLES）
+                tuneRow(icon: "clock", title: "指针样式") {
+                    Picker("", selection: $settings.needleStyle) {
+                        ForEach(NeedleStyle.allCases, id: \.self) { s in
+                            Text(s.label).tag(s)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 230)
+                }
+
+                // v2.1.2：指针特效（来自换肤台 NEEDLE_FX）
+                tuneRow(icon: "bolt", title: "指针光效") {
+                    Picker("", selection: $settings.needleFx) {
+                        ForEach(NeedleFx.allCases, id: \.self) { s in
+                            Text(s.label).tag(s)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 230)
+                }
+
+                // v2.1.2：边框辉光增强（来自换肤台 BEZEL_STYLES.glow）
+                tuneRow(icon: "sparkles", title: "边框辉光") {
+                    Toggle("", isOn: $settings.bezelGlowBoost)
+                        .labelsHidden().tint(Theme.cyan)
+                }
             }
         }
+    }
+
+    /// v2.1.2：皮肤微调通用行（图标 + 标题 + 右侧控件）
+    @ViewBuilder
+    private func tuneRow<C: View>(icon: String, title: String, @ViewBuilder control: () -> C) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.cyan)
+                .frame(width: 18)
+            Text(title)
+                .font(.system(size: 11))
+                .foregroundColor(Theme.text)
+            Spacer(minLength: 4)
+            control()
+        }
+        .padding(.vertical, 2)
     }
 
     @ViewBuilder

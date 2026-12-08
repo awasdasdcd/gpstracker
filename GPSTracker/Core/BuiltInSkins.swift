@@ -7,11 +7,91 @@ enum SkinShape: String, CaseIterable {
     case squircle
 }
 
-/// 中间开窗形状：arc=圆弧开窗，round=圆角矩形，square=方形（来自 winShape 字段）
+/// 中间开窗形状：来自换肤台 WIN_SHAPE（arc贴盘弧形/round圆角方窗/circle圆窗/square小方块）
 enum WindowShape: String, CaseIterable {
     case arc
     case round
     case square
+    case circle
+
+    /// 设置页展示名
+    var label: String {
+        switch self {
+        case .arc: return "贴盘弧形"
+        case .round: return "圆角方窗"
+        case .square: return "小方块"
+        case .circle: return "圆形窗"
+        }
+    }
+}
+
+/// 地图开窗大小档位：来自换肤台 MAP_SIZE（narrow/mid/wide）
+enum MapWindowSize: String, CaseIterable {
+    case narrow
+    case mid
+    case wide
+
+    var label: String {
+        switch self {
+        case .narrow: return "收窄"
+        case .mid: return "标准"
+        case .wide: return "放宽"
+        }
+    }
+    /// 开窗宽度占屏宽比例（v2.1.2：按档位可调）
+    var widthRatio: CGFloat {
+        switch self {
+        case .narrow: return 0.28
+        case .mid: return 0.34
+        case .wide: return 0.44
+        }
+    }
+    /// 开窗高度占屏高比例
+    var heightRatio: CGFloat {
+        switch self {
+        case .narrow: return 0.40
+        case .mid: return 0.47
+        case .wide: return 0.55
+        }
+    }
+}
+
+/// 表盘指针样式：来自换肤台 NEEDLE_STYLES（精选常用款，避免全量 16 种把设置页撑爆）
+enum NeedleStyle: String, CaseIterable {
+    case standard   // 标准细针（默认，对应原版）
+    case slim       // 柳叶针
+    case blade      // 刀形针
+    case diamond    // 菱形针
+    case glow       // 辉光针
+    case none       // 无指针
+
+    var label: String {
+        switch self {
+        case .standard: return "标准"
+        case .slim: return "柳叶"
+        case .blade: return "刀形"
+        case .diamond: return "菱形"
+        case .glow: return "辉光"
+        case .none: return "无指针"
+        }
+    }
+}
+
+/// 指针特效：来自换肤台 NEEDLE_FX
+enum NeedleFx: String, CaseIterable {
+    case off
+    case pulse
+    case laser
+    case both
+
+    var label: String {
+        switch self {
+        case .off: return "关闭"
+        case .pulse: return "脉冲"
+        case .laser: return "激光"
+        case .both: return "脉冲+激光"
+        }
+    }
 }
 
 /// 内置皮肤库：完整取自用户提供的 RideSpeed-skins（47 套预设）。
