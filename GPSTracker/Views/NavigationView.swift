@@ -9,7 +9,9 @@ struct NaviPageView: View {
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var navi = NavigationService.shared
+    @ObservedObject private var favorites = FavoritePlaces.shared
     @State private var keyword = ""
+    @State private var toastText: String = ""
 
     var body: some View {
         ZStack {
@@ -25,6 +27,21 @@ struct NaviPageView: View {
                     topBar
                     Spacer(minLength: 0)
                 }
+            }
+
+            // 操作提示（保存到家/公司/常用等）
+            if !toastText.isEmpty {
+                VStack {
+                    Spacer()
+                    Text(toastText)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(Color.black.opacity(0.82)))
+                        .padding(.bottom, 40)
+                }
+                .allowsHitTesting(false)
             }
         }
         .onAppear { navi.configure() }
@@ -141,6 +158,8 @@ struct NaviPageView: View {
         VStack(alignment: .leading, spacing: 14) {
             searchBar
 
+            shortcutsBar
+
             if navi.phase == .ready {
                 routeCard
             }
@@ -185,6 +204,77 @@ struct NaviPageView: View {
         .padding(.horizontal, 18)
         .padding(.top, 76)
         .padding(.bottom, 24)
+    }
+
+    /// 常用地点快捷栏：家 / 公司 / 常用。点按直接算路，长按用当前搜索结果或定位重新设置。
+    private var shortcutsBar: some View {
+        HStack(spacing: 10) {
+            ForEach(FavoritePlaces.Slot.allCases) { slot in
+                let place = favorites.place(for: slot)
+                Button {
+                    routeToFavorite(slot)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: slot.icon)
+                            .font(.system(size: 13, weight: .bold))
+                        Text(place?.name ?? slot.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(place == nil ? Theme.textDim : .white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 11)
+                        .fill(place == nil ? Color.white.opacity(0.06) : Theme.cyan.opacity(0.16)))
+                    .overlay(RoundedRectangle(cornerRadius: 11)
+                        .stroke(place == nil ? Theme.stroke : Theme.cyan.opacity(0.35), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                        beginAssign(slot)
+                    }
+                )
+            }
+        }
+    }
+
+    /// 点快捷地点：有坐标直接算路；没设置则提示长按设置
+    private func routeToFavorite(_ slot: FavoritePlaces.Slot) {
+        guard let poi = favorites.poi(for: slot) else {
+            showToast("长按「\(slot.title)」可设置为常用地点")
+            return
+        }
+        guard loc.hasFix else {
+            navi.errorText = "还没拿到定位，稍等几秒再试"
+            return
+        }
+        let from = CLLocationCoordinate2D(latitude: loc.latitude, longitude: loc.longitude)
+        navi.calculateRoute(from: from, to: poi)
+    }
+
+    /// 长按槽位：若已有搜索结果，把最近一个结果设为该地点；否则提示先搜索
+    private func beginAssign(_ slot: FavoritePlaces.Slot) {
+        if let poi = navi.results.first {
+            favorites.set(poi, for: slot)
+            showToast("已设为「\(slot.title)」：\(poi.name)")
+        } else if loc.hasFix {
+            // 没有搜索结果时，把当前定位设为该地点
+            favorites.setCurrentLocation(lat: loc.latitude, lng: loc.longitude,
+                                         address: "", for: slot)
+            showToast("已把当前位置设为「\(slot.title)」")
+        } else {
+            showToast("先搜索地点，再长按「\(slot.title)」保存")
+        }
+    }
+
+    private func showToast(_ text: String) {
+        toastText = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+            guard self?.toastText == text else { return }
+            self?.toastText = ""
+        }
     }
 
     private var searchBar: some View {

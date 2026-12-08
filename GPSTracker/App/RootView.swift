@@ -186,6 +186,21 @@ struct RootView: View {
                 Spacer(minLength: 0)
 
                 // 2D/3D 视角切换：点一下在「正俯视」与「低镜头立体」间切换
+                Button { navi.toggleTrackMode() } label {
+                    HStack(spacing: 3) {
+                        Image(systemName: "location.north.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .rotationEffect(.degrees(navi.trackMode == .carNorth ? 0 : 180))
+                        Text(navi.trackMode == .carNorth ? "车头" : "北向")
+                            .font(.system(size: 11, weight: .heavy))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8)
+                    .frame(height: 30)
+                    .background(Capsule().fill(Theme.blue.opacity(0.85)))
+                }
+                .buttonStyle(.plain)
+
                 Button { navi.toggleViewMode() } label: {
                     Text(navi.viewMode == .threeD ? "3D" : "2D")
                         .font(.system(size: 12, weight: .heavy))

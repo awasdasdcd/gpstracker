@@ -22,15 +22,22 @@ final class LocationService: NSObject, ObservableObject {
     private var lastLocation: CLLocation?
     private var speedSample: CLLocation?
     private var smoothed: Double = 0
+    // 位移算速的滑动窗口：连续几点求平均，抑制单点抖动（隧道/高楼跳点）
+    private var speedWindow: [(t: TimeInterval, d: Double)] = []
+    private var lastHeading: Double = 0
 
     private override init() {
         super.init()
         manager.delegate = self
+        // 导航级精度 + 车载活动类型：让系统用 GPS+GLONASS+Wi-Fi+气压计融合，冷启动更快定位
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.activityType = .automotiveNavigation
-        manager.distanceFilter = 1
+        // distanceFilter 设 kCLDistanceFilterNone 让每一次 GPS 原始点都送到，速度最跟手；
+        // 系统导航模式本身会做合理节流，不会过耗电。
+        manager.distanceFilter = kCLDistanceFilterNone
         manager.pausesLocationUpdatesAutomatically = false
         manager.allowsBackgroundLocationUpdates = false
+        // headingFilter=1 度：车头转向时罗盘跟得更细；didUpdateHeading 内部再做平滑防抖
         manager.headingFilter = 1
     }
 
@@ -58,21 +65,41 @@ final class LocationService: NSObject, ObservableObject {
 extension LocationService: CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let loc = locations.last else { return }
-        // 剔除明显无效点。高速行驶时精度常超过 60m，卡在 60 会让表盘"有定位却没速度"
+        // 用最新点；一次回调里可能有多个缓存点，取最后（时间戳最新）的
+        guard let loc = locations.max(by: { $0.timestamp < $1.timestamp }) else { return }
+        // 精度过滤分级：精度越差越不可信。>150m 直接丢；>60m 只更新位置不更新速度，
+        // 避免高楼/隧道里跳点把速度带飞，但定位仍保住。
         guard loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 150 else { return }
+        let accuracyOK = loc.horizontalAccuracy < 60
 
-        // CLLocation.speed 在 iOS 上经常返回 -1（无效），尤其是低速或高楼区。
-        // 用相邻两点的位移 ÷ 时间自算一路兜底，保证表盘读到的是实时速度。
+        // —— 位移算速 + 时间加权滑动窗口 ——
+        // CLLocation.speed 在 iOS 上经常返回 -1（低速/高楼区），必须靠相邻点位移兜底。
+        // 用最近 ~2.5 秒的位移/时间做加权平均，单点跳变被摊薄，速度更稳。
         var computed: Double = -1
         if let prev = speedSample {
             let dt = loc.timestamp.timeIntervalSince(prev.timestamp)
-            if dt >= 0.2 && dt <= 3.0 {
+            if dt >= 0.15 && dt <= 3.0 {
                 let dist = loc.distance(from: prev)
-                if dist >= 0.3 {
-                    computed = dist / dt * 3.6
-                } else if dt >= 0.9 {
+                // 位移小于 0.3m 且间隔够长 → 视为静止（过滤 GPS 微抖）
+                if dist < 0.3 && dt >= 0.8 {
                     computed = 0
+                } else if dist >= 0.3 {
+                    computed = dist / dt * 3.6
+                }
+                // 记录窗口：时间戳 + 本段位移
+                if accuracyOK {
+                    speedWindow.append((loc.timestamp.timeIntervalSince1970, dist))
+                    let cutoff = loc.timestamp.timeIntervalSince1970 - 2.5
+                    speedWindow.removeAll { $0.t < cutoff }
+                    // 窗口内总位移/总时长，得到平滑位移速度
+                    if speedWindow.count >= 2 {
+                        let totalD = speedWindow.reduce(0) { $0 + $1.d }
+                        let span = speedWindow.last!.t - speedWindow.first!.t
+                        if span > 0.3 {
+                            let avg = totalD / span * 3.6
+                            computed = computed * 0.4 + avg * 0.6
+                        }
+                    }
                 }
             }
         }
@@ -87,37 +114,50 @@ extension LocationService: CLLocationManagerDelegate {
 
             let gps = loc.speed >= 0 ? loc.speed * 3.6 : -1
             var kmh: Double
-            if computed >= 0, gps >= 0 {
-                kmh = computed * 0.65 + gps * 0.35   // 以位移自算为主，GPS 结果修正
+            if computed >= 0, gps >= 0, accuracyOK {
+                kmh = computed * 0.7 + gps * 0.3    // 位移为主，GPS 修正
             } else if computed >= 0 {
                 kmh = computed
+            } else if gps >= 0, accuracyOK {
+                kmh = gps
             } else {
-                kmh = max(0, gps)
+                kmh = self.smoothed                 // 精度差且无有效速度：保持上一值，不乱跳
             }
-            if kmh < 1.2 { kmh = 0 }          // 静止抖动归零
+            if kmh < 1.2 { kmh = 0 }                 // 静止死区归零
+            if kmh > 260 { kmh = 260 }               // 异常跳点封顶
             self.rawSpeedKmh = kmh
 
-            // 指数平滑：新值权重更高，表盘跟得上油门，又不至于乱跳
+            // 自适应指数平滑：静止立即归零；加速快跟（0.7），减速稍缓（0.5）防止急停拖尾
             if kmh == 0 {
                 self.smoothed = 0
+            } else if self.smoothed == 0 {
+                self.smoothed = kmh
             } else {
-                self.smoothed = self.smoothed == 0 ? kmh : self.smoothed * 0.35 + kmh * 0.65
+                let w = kmh > self.smoothed ? 0.7 : 0.5
+                self.smoothed = self.smoothed * (1 - w) + kmh * w
             }
             self.speedKmh = self.smoothed
 
             let delta = self.consumeDeltaKm(current: loc)
             MotionStats.shared.ingest(speedKmh: self.smoothed, deltaKm: delta)
 
-            // 道路名反查（每 50m 一次），供仪表内车道级显示
+            // 道路名反查（服务内部每 50m 一次），供仪表内车道级显示
             RoadService.shared.update(loc)
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        guard newHeading.headingAccuracy >= 0 else { return }
-        let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        // 精度 <0 表示磁力计受干扰；>40° 抖动太大也不采信，避免罗盘乱转
+        guard newHeading.headingAccuracy >= 0, newHeading.headingAccuracy <= 40 else { return }
+        let raw = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
         DispatchQueue.main.async {
-            self.heading = value
+            // 环形平滑：处理 359°→1° 跨零，滤掉单帧抖动，转手机更顺滑
+            var diff = raw - self.lastHeading
+            if diff > 180 { diff -= 360 }
+            if diff < -180 { diff += 360 }
+            let smoothed = self.lastHeading + diff * 0.5
+            self.lastHeading = (smoothed + 360).truncatingRemainder(dividingBy: 360)
+            self.heading = self.lastHeading
         }
     }
 

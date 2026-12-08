@@ -28,6 +28,9 @@ final class NavigationService: NSObject, ObservableObject {
         super.init()
         let raw = UserDefaults.standard.integer(forKey: "gpstracker.naviViewMode")
         if let mode = ViewMode(rawValue: raw) { viewMode = mode }
+        // 未设置时默认车头朝上（修复"转手机不跟随"）；用 object(forKey:) 区分"未设置"与 0
+        if let tRaw = UserDefaults.standard.object(forKey: "gpstracker.naviTrackMode") as? Int,
+           let t = TrackMode(rawValue: tRaw) { trackMode = t }
     }
 
     @Published var phase: NaviPhase = .idle
@@ -57,6 +60,13 @@ final class NavigationService: NSObject, ObservableObject {
     /// 3D 镜头俯仰角（越大越贴近地面、越立体）。2D 用 0=正俯视。
     private let degree3D: CGFloat = 58
     private let degree2D: CGFloat = 0
+
+    /// 导航朝向：车头朝上(随车转) / 正北朝上。高德枚举 AMapNaviViewTrackingMode：
+    /// MapNorth=0(默认，正北朝上)，CarNorth=1(车头朝上)。默认改成车头朝上，转手机/转向时地图跟随。
+    enum TrackMode: Int { case carNorth = 1, mapNorth = 0 }
+    @Published var trackMode: TrackMode = .carNorth {
+        didSet { UserDefaults.standard.set(trackMode.rawValue, forKey: "gpstracker.naviTrackMode") }
+    }
 
     private var manager: NSObject?
     private var driveView: NSObject?
@@ -132,7 +142,12 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(v, "showCamera", true)
         AMapBridge.setProperty(v, "showCar", true)
 
-        // 应用视角（3D 低镜头 / 2D 俯视）。必须用 setCameraDegree:animated:duration: 才生效。
+        // 【朝向跟随】高德默认 trackingMode=MapNorth(正北朝上)，转手机/转向时地图不跟随。
+        // 设为 CarNorth(1)=车头朝上，地图随车头转动；用真实方法 setTrackingMode: 而非 KVC 更可靠。
+        AMapBridge.setProperty(v, "trackingMode", trackMode.rawValue)
+        AMapBridge.callInstance(v, "setTrackingMode:", [trackMode.rawValue])
+
+        // 应用视角（3D 低镜头 / 2D 俯视）。
         applyViewMode()
         // DriveView 刚创建时内部地图可能还没挂上，延迟再补一次
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -146,6 +161,16 @@ final class NavigationService: NSObject, ObservableObject {
         viewMode = (viewMode == .threeD) ? .twoD : .threeD
         applyViewMode()
         Diagnostics.shared.write("navi: 视角切换 -> \(viewMode == .threeD ? "3D" : "2D")")
+    }
+
+    /// 用户切换朝向：车头朝上 <-> 正北朝上（转手机是否跟随）
+    func toggleTrackMode() {
+        trackMode = (trackMode == .carNorth) ? .mapNorth : .carNorth
+        if let v = driveView {
+            AMapBridge.setProperty(v, "trackingMode", trackMode.rawValue)
+            AMapBridge.callInstance(v, "setTrackingMode:", [trackMode.rawValue])
+        }
+        Diagnostics.shared.write("navi: 朝向切换 -> \(trackMode == .carNorth ? "车头朝上" : "正北朝上")")
     }
 
     private func applyViewMode() {
