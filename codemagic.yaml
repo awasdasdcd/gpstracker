@@ -1,0 +1,70 @@
+workflows:
+  build-ipa:
+    name: GPSTracker 无签名 IPA
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        XCODE_SCHEME: "GPSTracker"
+    scripts:
+      - name: 显示 Xcode 版本
+        script: xcodebuild -version
+
+      - name: 安装 XcodeGen（已装则跳过）
+        script: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: 生成 Xcode 工程
+        script: xcodegen generate
+
+      - name: 拉取高德 SDK（失败可降级）
+        script: |
+          set +e
+          COCOAPODS_DISABLE_STATS=true pod install --no-repo-update
+          POD_RC=$?
+          set -e
+          if [ $POD_RC -eq 0 ] && [ -f GPSTracker.xcworkspace ]; then
+            echo "WORKSPACE=1" > .build_mode
+            echo "使用 CocoaPods 工程（含高德巡航 SDK）"
+          else
+            echo "WORKSPACE=0" > .build_mode
+            echo "CocoaPods 失败，降级为无巡航 SDK 编译"
+          fi
+
+      - name: 编译（无签名）
+        script: |
+          set -e
+          . .build_mode
+          if [ "$WORKSPACE" = "1" ]; then
+            TARGET="-workspace GPSTracker.xcworkspace"
+          else
+            TARGET="-project GPSTracker.xcodeproj"
+          fi
+          xcodebuild $TARGET \
+            -scheme "$XCODE_SCHEME" \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: 打包 IPA
+        script: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "找到 App: $APP"
+          test -n "$APP"
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          codesign --force --deep --sign - out/Payload/*.app || true
+          cd out
+          zip -qry "$CM_BUILD_DIR/GPSTracker-unsigned.ipa" Payload
+          cd ..
+          ls -lh GPSTracker-unsigned.ipa
+
+    artifacts:
+      - GPSTracker-unsigned.ipa
