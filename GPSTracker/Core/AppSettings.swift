@@ -118,6 +118,13 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 天气滤镜（雨/雪/雾/沙尘，按实时天气自动切换）
+    @Published var weatherFilterEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(weatherFilterEnabled, forKey: "gpstracker.weatherFilter")
+        }
+    }
+
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
         unit = SpeedUnit(rawValue: raw) ?? .kmh
@@ -149,6 +156,11 @@ final class AppSettings: ObservableObject {
             showScale = s
         } else {
             showScale = false
+        }
+        if let w = UserDefaults.standard.object(forKey: "gpstracker.weatherFilter") as? Bool {
+            weatherFilterEnabled = w
+        } else {
+            weatherFilterEnabled = true
         }
     }
 

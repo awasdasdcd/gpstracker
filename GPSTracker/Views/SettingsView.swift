@@ -7,6 +7,7 @@ struct SettingsView: View {
     @EnvironmentObject var loc: LocationService
     @EnvironmentObject var stats: MotionStats
     @EnvironmentObject var cruise: CruiseService
+    @EnvironmentObject var weather: WeatherService
     @ObservedObject private var music = NowPlayingService.shared
     @ObservedObject private var road = RoadService.shared
     @ObservedObject private var wallpaper = WallpaperManager.shared
@@ -220,6 +221,45 @@ struct SettingsView: View {
                         Toggle("", isOn: $settings.showScale)
                             .labelsHidden()
                             .tint(Theme.cyan)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    // 天气滤镜：按实时天气自动切换雨雪雾沙尘
+                    HStack {
+                        label(weather.kind.icon, "天气滤镜")
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(weather.kind.title +
+                                 (weather.temperature.map { " \($0)°" } ?? ""))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(Theme.textDim)
+                            if let at = weather.updatedAt {
+                                Text("更新于 " + Self.timeText(at))
+                                    .font(.system(size: 9))
+                                    .foregroundColor(Theme.textFaint)
+                            }
+                        }
+                        Toggle("", isOn: $settings.weatherFilterEnabled)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+
+                    HStack {
+                        Button {
+                            if loc.hasFix {
+                                weather.refreshNow(latitude: loc.latitude, longitude: loc.longitude)
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.clockwise")
+                                Text("立即刷新天气")
+                            }
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Theme.cyan)
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
                     }
                 }
     }
@@ -469,6 +509,13 @@ struct SettingsView: View {
         if !cruise.currentRoad.isEmpty { return cruise.currentRoad }
         if !road.roadName.isEmpty { return road.roadName }
         return "等待定位"
+    }
+
+    /// 天气更新时间（本地时区 HH:mm）
+    private static func timeText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: date)
     }
 
     /// 氛围皮肤预览卡

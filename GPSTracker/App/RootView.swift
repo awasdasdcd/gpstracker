@@ -28,6 +28,7 @@ struct RootView: View {
     @EnvironmentObject var location: LocationService
     @EnvironmentObject var cruise: CruiseService
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var weather: WeatherService
     @State private var tab: MainTab = .speedometer
 
     private let barHeight: CGFloat = 44
@@ -38,6 +39,10 @@ struct RootView: View {
                        show3DBuildings: settings.show3DBuildings,
                        showTraffic: settings.showTraffic,
                        showScale: settings.showScale)
+                .ignoresSafeArea()
+
+            // 天气滤镜只铺地图区：在底图之上、表盘内容之下
+            WeatherEffectView(kind: weather.kind, enabled: settings.weatherFilterEnabled)
                 .ignoresSafeArea()
 
             content
@@ -56,6 +61,7 @@ struct RootView: View {
             Diagnostics.shared.write("root: appeared")
             location.start()
             cruise.configureIfNeeded()
+            refreshWeatherIfPossible()
 
             // 音乐服务延后 2.5s 启动：不占用启动关键路径，
             // 万一 MediaRemote 不受支持也只是少一块内容，不会整机崩。
@@ -64,6 +70,15 @@ struct RootView: View {
                 NowPlayingService.shared.start()
             }
         }
+        // 定位到位 / 坐标变化时刷新天气（服务内部有 10 分钟 + 3km 节流）
+        .onChange(of: location.latitude) { _ in
+            refreshWeatherIfPossible()
+        }
+    }
+
+    private func refreshWeatherIfPossible() {
+        guard location.hasFix else { return }
+        weather.updateIfNeeded(latitude: location.latitude, longitude: location.longitude)
     }
 
     @ViewBuilder
