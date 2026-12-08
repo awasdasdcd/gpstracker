@@ -256,6 +256,8 @@ struct SpeedDialView: View {
         // v2.1.5：律动感动画
         .modifier(RhythmEffect(rhythm: rhythm))
     }
+
+    private var classicDial: some View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor,
                          faceImage: skin.faceImage, glowBoost: bezelGlowBoost)
