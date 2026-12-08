@@ -64,8 +64,10 @@ final class NavigationService: NSObject, ObservableObject {
             return
         }
 
-        // 用 addEventListener 而不是 delegate，避免把 CruiseService 的代理顶掉
-        AMapBridge.callInstanceObject(m, "addEventListener:", self)
+        // 【接口修正】CruiseService 用 setDelegate: 占用了单例的主 delegate，
+        // 高德 SDK 支持 addDelegate: 多代理（IPA 里确认存在该方法），用它注册不会顶掉巡航。
+        // 之前用的 addEventListener: 在 AMapNaviDriveManager 上并不生效，导致收不到 didStartNavi。
+        AMapBridge.callInstanceObject(m, "addDelegate:", self)
         // 注册为"数据代表"，才能收到车道信息 / 导航信息 / 路况等实时数据
         AMapBridge.callInstanceObject(m, "addDataRepresentative:", self)
         AMapBridge.setProperty(m, "updateTrafficInfo", true)
@@ -156,10 +158,20 @@ final class NavigationService: NSObject, ObservableObject {
         guard let m = manager else { return }
         // 到真正开始导航时才创建 DriveView，且用 try 保护，避免裸创建崩溃
         prepareDriveView()
-        // 导航与巡航互斥
+        // 导航与巡航互斥：关掉电子狗巡航播报
         AMapBridge.setProperty(m, "detectedMode", 0)
-        // AMapNaviModeGPS = 1
-        AMapBridge.callInstance(m, "startNavi:", [1])
+
+        // 【闪退/无反应修复】高德 AMapNaviDriveManager 没有 startNavi: 方法（IPA 符号确认），
+        // 官方启动实时导航的方法是无参 startGPSNavi。之前调 startNavi: 静默失败，
+        // 导航根本没启动、didStartNavi 也不会回调，表现为「点了没反应」。
+        let started = AMapBridge.callInstance(m, "startGPSNavi", [])
+        Diagnostics.shared.write("navi: startGPSNavi call=\(started)")
+
+        // 保险：不单纯依赖 didStartNavi 回调（delegate 可能被巡航占用/回调丢失），
+        // 主动切到导航态，确保界面一定进入导航视图。高德若真失败会走 error 回调再回退。
+        DispatchQueue.main.async { [weak self] in
+            self?.phase = .navigating
+        }
     }
 
     func stopNavi() {
