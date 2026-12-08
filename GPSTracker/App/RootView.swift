@@ -210,6 +210,16 @@ struct RootView: View {
                         .background(Capsule().fill(Theme.cyan.opacity(0.85)))
                 }
                 .buttonStyle(.plain)
+
+                // 语音播报开关：点一下静音/恢复
+                Button { navi.toggleVoice() } label: {
+                    Image(systemName: navi.voiceEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Theme.blue.opacity(navi.voiceEnabled ? 0.85 : 0.4)))
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)

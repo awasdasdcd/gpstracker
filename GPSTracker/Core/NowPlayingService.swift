@@ -52,6 +52,7 @@ final class NowPlayingService: ObservableObject {
     private var baseStamp = Date()
     private var rate: Double = 0
     private var lastArtworkData: Data?
+    private var emptyStreak = 0             // 连续空数据次数（切歌间隙容错）
     private lazy var systemPlayer = MPMusicPlayerController.systemMusicPlayer
 
     private init() {
@@ -63,15 +64,23 @@ final class NowPlayingService: ObservableObject {
     /// 由 RootView 在启动 2.5s 后调用；重复调用无副作用
     func start() {
         guard enabled else { source = "已关闭"; return }
-        guard !Diagnostics.shared.safeMode else { source = "安全模式"; return }
+        // 【音乐卡片丢失修复】旧版这里遇到「安全模式」直接 return，导致上次崩溃后
+        // 音乐抓取被永久关停、卡片消失。私有符号读取本身已是 dlopen 延后 + 参数用
+        // NSDictionary 桥接的安全做法，安全模式下仍照常抓取，只是不重试危险路径。
         guard !started else { return }
         started = true
 
-        Diagnostics.shared.write("music: start")
+        Diagnostics.shared.write("music: start (safe=\(Diagnostics.shared.safeMode))")
         loadSymbols()
         registerFn?(.main)
         startTimer()
         fetch()
+        // 音乐 App 常在稍后才发布 nowPlayingInfo，补几次抓取确保卡片出现
+        for d in [0.5, 1.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+                self?.fetch()
+            }
+        }
     }
 
     func stop() {
@@ -118,14 +127,25 @@ final class NowPlayingService: ObservableObject {
 
         guard !observing else { return }
         observing = true
-        let names = ["kMRMediaRemoteNowPlayingInfoDidChangeNotification",
-                     "kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification"]
-        for n in names {
+        // 【音乐抓取失效修复】通知名必须用 dlsym 取「符号指向的真实 CFString」。
+        // kMRMediaRemote... 是全局 CFStringRef 变量，它的值（如 "com.apple..."）才是
+        // NotificationCenter 里发的名字。旧版直接把符号名字符串当通知名注册 → 永远收不到
+        // 变化通知，只能靠定时器 3 秒碰运气，表现为「音乐卡片丢失/不更新」。
+        let symbols = ["kMRMediaRemoteNowPlayingInfoDidChangeNotification",
+                       "kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification"]
+        var registered = 0
+        for sym in symbols {
+            guard let p = dlsym(h, sym) else { continue }
+            let cfName = Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue()
+            let name = Notification.Name(cfName as String)
             NotificationCenter.default.addObserver(
-                forName: Notification.Name(n), object: nil, queue: .main) { [weak self] _ in
+                forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.fetch()
             }
+            registered += 1
         }
+        Diagnostics.shared.write("music: 通知注册 \(registered)/\(symbols.count)")
+        // 兜底：即使通知名取值失败，也监听 App 回到前台时刷新
         NotificationCenter.default.addObserver(
             self, selector: #selector(onActive),
             name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -157,10 +177,14 @@ final class NowPlayingService: ObservableObject {
         // 之前直接写成 C 函数类型的 block 参数，Swift 会按结构体 ABI 传 → brk 1 崩溃。
         let block: InfoBlock = { [weak self] dict in
             guard let self else { return }
-            if let info = dict as? [String: Any], !info.isEmpty {
+            if let info = dict as? [String: Any], !info.isEmpty,
+               info["kMRMediaRemoteNowPlayingInfoTitle"] != nil {
+                self.emptyStreak = 0
                 self.applyMediaRemote(info)
             } else {
-                self.readLegacy()
+                // 空数据先走系统兜底；只有连续多次都空才真正清空卡片（避免切歌闪丢）
+                self.emptyStreak += 1
+                self.readLegacy(allowClear: self.emptyStreak >= 4)
             }
         }
         get(.main, unsafeBitCast(block, to: AnyObject.self))
@@ -217,10 +241,11 @@ final class NowPlayingService: ObservableObject {
     }
 
     /// 拿不到 MediaRemote 时的兜底：本 App / 系统音乐
-    private func readLegacy() {
+    /// allowClear=false 时即使没数据也不清空（切歌间隙容忍）
+    private func readLegacy(allowClear: Bool = true) {
         guard let info = MPNowPlayingInfoCenter.default().nowPlayingInfo,
               let t = info[MPMediaItemPropertyTitle] as? String, !t.isEmpty else {
-            if available {
+            if available && allowClear {
                 available = false
                 source = "—"
                 title = ""

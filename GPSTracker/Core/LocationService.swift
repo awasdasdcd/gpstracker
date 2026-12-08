@@ -72,32 +72,31 @@ extension LocationService: CLLocationManagerDelegate {
         guard loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 150 else { return }
         let accuracyOK = loc.horizontalAccuracy < 60
 
-        // —— 位移算速 + 时间加权滑动窗口 ——
-        // CLLocation.speed 在 iOS 上经常返回 -1（低速/高楼区），必须靠相邻点位移兜底。
-        // 用最近 ~2.5 秒的位移/时间做加权平均，单点跳变被摊薄，速度更稳。
-        var computed: Double = -1
+        // 系统速度：iOS 内部已用 Kalman 滤波，静止最稳、加速也跟手，作为首选速度源。
+        // CLLocation.speed 在低速/高楼区常返回 -1，那时才用下面的位移算速兜底。
+        let gpsSpeed: Double = loc.speed >= 0 ? loc.speed * 3.6 : -1
+
+        // —— 位移算速（兜底）——
+        // 【乱跑根因】静止时 GPS 每点有 0.2~0.5m 漂移，旧逻辑把每段 dist 全累加，
+        // 2.5 秒窗口攒下 1~2m → 算出 1.8km/h，越过 1.2 死区，表盘就乱跳。
+        // 修法：设「噪声地板」——单段位移小于 max(0.6m, 精度*0.25) 直接当作 0，
+        // 漂移不再累加；窗口跨度要求 >=0.8s，避免短突发抖动。
+        var derivedSpeed: Double = -1
         if let prev = speedSample {
             let dt = loc.timestamp.timeIntervalSince(prev.timestamp)
-            if dt >= 0.15 && dt <= 3.0 {
+            if dt >= 0.2 && dt <= 3.0 {
                 let dist = loc.distance(from: prev)
-                // 位移小于 0.3m 且间隔够长 → 视为静止（过滤 GPS 微抖）
-                if dist < 0.3 && dt >= 0.8 {
-                    computed = 0
-                } else if dist >= 0.3 {
-                    computed = dist / dt * 3.6
-                }
-                // 记录窗口：时间戳 + 本段位移
+                let noiseFloor = max(0.6, loc.horizontalAccuracy * 0.25)
+                let effectiveDist = dist > noiseFloor ? (dist - noiseFloor) : 0
                 if accuracyOK {
-                    speedWindow.append((loc.timestamp.timeIntervalSince1970, dist))
+                    speedWindow.append((loc.timestamp.timeIntervalSince1970, effectiveDist))
                     let cutoff = loc.timestamp.timeIntervalSince1970 - 2.5
                     speedWindow.removeAll { $0.t < cutoff }
-                    // 窗口内总位移/总时长，得到平滑位移速度
                     if speedWindow.count >= 2 {
                         let totalD = speedWindow.reduce(0) { $0 + $1.d }
                         let span = speedWindow.last!.t - speedWindow.first!.t
-                        if span > 0.3 {
-                            let avg = totalD / span * 3.6
-                            computed = computed * 0.4 + avg * 0.6
+                        if span >= 0.8 {
+                            derivedSpeed = totalD / span * 3.6
                         }
                     }
                 }
@@ -112,28 +111,33 @@ extension LocationService: CLLocationManagerDelegate {
             self.longitude = loc.coordinate.longitude
             if loc.verticalAccuracy >= 0 { self.altitude = loc.altitude }
 
-            let gps = loc.speed >= 0 ? loc.speed * 3.6 : -1
+            // 【实时准确】优先用系统 Kalman 速度；系统速度不可用（-1）才用位移算速兜底。
+            // 两者都可用时以系统为准，位移只做轻微修正，避免漂移累加带飞表盘。
             var kmh: Double
-            if computed >= 0, gps >= 0, accuracyOK {
-                kmh = computed * 0.7 + gps * 0.3    // 位移为主，GPS 修正
-            } else if computed >= 0 {
-                kmh = computed
-            } else if gps >= 0, accuracyOK {
-                kmh = gps
+            if gpsSpeed >= 0, accuracyOK {
+                if derivedSpeed >= 0 {
+                    kmh = gpsSpeed * 0.85 + derivedSpeed * 0.15
+                } else {
+                    kmh = gpsSpeed
+                }
+            } else if derivedSpeed >= 0 {
+                kmh = derivedSpeed
+            } else if gpsSpeed >= 0 {
+                kmh = gpsSpeed
             } else {
                 kmh = self.smoothed                 // 精度差且无有效速度：保持上一值，不乱跳
             }
-            if kmh < 1.2 { kmh = 0 }                 // 静止死区归零
+            if kmh < 2.0 { kmh = 0 }                 // 静止死区归零（2km/h 更稳，杜绝低速乱跳）
             if kmh > 260 { kmh = 260 }               // 异常跳点封顶
             self.rawSpeedKmh = kmh
 
-            // 自适应指数平滑：静止立即归零；加速快跟（0.7），减速稍缓（0.5）防止急停拖尾
+            // 自适应指数平滑：静止立即归零；加速快跟（0.8），减速稍缓（0.6）防止急停拖尾
             if kmh == 0 {
                 self.smoothed = 0
             } else if self.smoothed == 0 {
                 self.smoothed = kmh
             } else {
-                let w = kmh > self.smoothed ? 0.7 : 0.5
+                let w = kmh > self.smoothed ? 0.8 : 0.6
                 self.smoothed = self.smoothed * (1 - w) + kmh * w
             }
             self.speedKmh = self.smoothed

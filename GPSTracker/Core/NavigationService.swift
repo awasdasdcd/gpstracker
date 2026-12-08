@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import CoreLocation
 import UIKit
+import AVFoundation
 
 /// 导航阶段
 enum NaviPhase: Equatable {
@@ -31,6 +32,10 @@ final class NavigationService: NSObject, ObservableObject {
         // 未设置时默认车头朝上（修复"转手机不跟随"）；用 object(forKey:) 区分"未设置"与 0
         if let tRaw = UserDefaults.standard.object(forKey: "gpstracker.naviTrackMode") as? Int,
            let t = TrackMode(rawValue: tRaw) { trackMode = t }
+        // 语音播报默认开启
+        if let v = UserDefaults.standard.object(forKey: "gpstracker.naviVoice") as? Bool {
+            voiceEnabled = v
+        }
     }
 
     @Published var phase: NaviPhase = .idle
@@ -40,6 +45,22 @@ final class NavigationService: NSObject, ObservableObject {
     @Published var routeSeconds: Int = 0
     @Published var destName: String = ""
     @Published var trafficLightEnabled = false
+
+    // MARK: 语音播报（系统 AVSpeechSynthesizer，无需联网/语音包）
+    /// 高德通过 eventListener 回调 playNaviSoundString:soundStringType: 把播报文本给我们，
+    /// 我们再用系统中文 TTS 念出来。默认开启，可一键静音。
+    @Published var voiceEnabled: Bool = true {
+        didSet { UserDefaults.standard.set(voiceEnabled, forKey: "gpstracker.naviVoice") }
+    }
+    private let speechSynthesizer = AVSpeechSynthesizer()
+    private var lastSpoken: String = ""
+    private var lastSpokenAt: TimeInterval = 0
+
+    func toggleVoice() {
+        voiceEnabled.toggle()
+        if !voiceEnabled { speechSynthesizer.stopSpeaking(at: .immediate) }
+        Diagnostics.shared.write("navi: 语音播报 \(voiceEnabled ? "开" : "关")")
+    }
 
     // MARK: 导航中实时数据（来自 updateNaviInfo / 车道回调）
     @Published var currentRoad: String = ""
@@ -270,6 +291,13 @@ final class NavigationService: NSObject, ObservableObject {
         let started = AMapBridge.callInstance(m, "startGPSNavi", [])
         Diagnostics.shared.write("navi: startGPSNavi call=\(started)")
 
+        // 【车头朝向修复】高德在 startGPSNavi 内部会重建/重置 DriveView 的 trackingMode
+        // 与 cameraDegree，导致之前设的「车头朝上」被冲掉（表现为转手机地图不跟随）。
+        // 必须在导航启动后分几次重新应用，确保用户选的朝向/视角最终生效。
+        reapplyOrientation(delay: 0.3)
+        reapplyOrientation(delay: 1.0)
+        reapplyOrientation(delay: 2.0)
+
         // 保险：不单纯依赖 didStartNavi 回调（delegate 可能被巡航占用/回调丢失），
         // 主动切到导航态，确保界面一定进入导航视图。高德若真失败会走 error 回调再回退。
         DispatchQueue.main.async { [weak self] in
@@ -277,7 +305,19 @@ final class NavigationService: NSObject, ObservableObject {
         }
     }
 
+    /// 导航启动后重新把「车头朝上 + 视角角度」写回 DriveView（高德会在启动瞬间重置它们）
+    private func reapplyOrientation(delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self = self, let v = self.driveView, self.phase == .navigating else { return }
+            AMapBridge.setProperty(v, "trackingMode", self.trackMode.rawValue)
+            AMapBridge.callInstance(v, "setTrackingMode:", [self.trackMode.rawValue])
+            self.applyViewMode()
+        }
+    }
+
     func stopNavi() {
+        // 停止语音播报，避免退出导航后还在念
+        speechSynthesizer.stopSpeaking(at: .immediate)
         guard let m = manager else { return }
         AMapBridge.callInstance(m, "stopNavi", [])
         DispatchQueue.main.async { [weak self] in
@@ -387,6 +427,29 @@ extension NavigationService {
         DispatchQueue.main.async { [weak self] in
             self?.phase = .ready
         }
+    }
+
+    // MARK: - 语音播报
+    /// 高德通过 eventListener 把要播报的文本回调过来（IPA 已确认 selector：
+    /// playNaviSoundString:soundStringType:，签名 v36@0:8@16@24i32）。
+    /// 之前没实现这个方法 → 高德以为我们自行处理 TTS，结果没有任何声音。
+    /// 现在用系统 AVSpeechSynthesizer 念中文，无需联网、无需高德语音包。
+    @objc func playNaviSoundString(_ soundString: String, soundStringType: Int) {
+        guard voiceEnabled, !soundString.isEmpty else { return }
+        // 高德常把同一句拆成多次回调/重复播，1.2 秒内相同文本只念一次
+        let now = Date().timeIntervalSince1970
+        if soundString == lastSpoken && now - lastSpokenAt < 1.2 { return }
+        lastSpoken = soundString
+        lastSpokenAt = now
+
+        let utterance = AVSpeechUtterance(string: soundString)
+        // 优先中文普通话，找不到就用系统默认语音
+        utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+            ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
+        utterance.pitchMultiplier = 1.0
+        utterance.volume = 1.0
+        speechSynthesizer.speak(utterance)
     }
 
     // MARK: - 实时导航数据（AMapNaviDriveDataRepresentable）
