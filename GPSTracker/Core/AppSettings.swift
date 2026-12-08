@@ -238,13 +238,16 @@ final class AppSettings: ObservableObject {
         }
         let scaleRaw = UserDefaults.standard.double(forKey: "gpstracker.dialScale")
         dialScale = scaleRaw > 0 ? min(1.35, max(0.55, scaleRaw)) : 1.0
-        dialOffsetY = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetY")
-        dialOffsetX = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetX")
+        // 用局部变量承接，避免 init 中通过 self 访问尚未全部初始化的属性
+        let offY = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetY")
+        let offX = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetX")
+        dialOffsetY = offY
+        dialOffsetX = offX
         // 【v2.1.3】右盘独立位置：首次升级时跟随左盘，之后各自记忆
         let ud = UserDefaults.standard
         if ud.object(forKey: "gpstracker.dialRightOffsetX") == nil {
-            dialRightOffsetX = dialOffsetX
-            dialRightOffsetY = dialOffsetY
+            dialRightOffsetX = offX
+            dialRightOffsetY = offY
         } else {
             dialRightOffsetX = ud.double(forKey: "gpstracker.dialRightOffsetX")
             dialRightOffsetY = ud.double(forKey: "gpstracker.dialRightOffsetY")
