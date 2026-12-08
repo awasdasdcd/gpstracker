@@ -200,6 +200,12 @@ struct SettingsView: View {
                         .labelsHidden().tint(Theme.cyan)
                 }
 
+                // v2.1.4：表盘外装饰框（参考图那圈彩色描边+控制点）
+                tuneRow(icon: "square.dashed", title: "表盘装饰框") {
+                    Toggle("", isOn: $settings.dialFrameEnabled)
+                        .labelsHidden().tint(Theme.cyan)
+                }
+
                 Divider().background(Theme.stroke)
 
                 // v2.1.2：指针样式（来自换肤台 NEEDLE_STYLES）

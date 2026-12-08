@@ -191,6 +191,10 @@ final class AppSettings: ObservableObject {
     @Published var bezelGlowBoost: Bool {
         didSet { UserDefaults.standard.set(bezelGlowBoost, forKey: "gpstracker.bezelGlowBoost") }
     }
+    /// 表盘外装饰框（v2.1.4：参考图那圈彩色描边+控制点，默认开）
+    @Published var dialFrameEnabled: Bool {
+        didSet { UserDefaults.standard.set(dialFrameEnabled, forKey: "gpstracker.dialFrameEnabled") }
+    }
 
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
@@ -265,6 +269,12 @@ final class AppSettings: ObservableObject {
         let fxRaw = UserDefaults.standard.string(forKey: "gpstracker.needleFx") ?? ""
         needleFx = NeedleFx(rawValue: fxRaw) ?? .off
         bezelGlowBoost = UserDefaults.standard.bool(forKey: "gpstracker.bezelGlowBoost")
+        // 表盘外装饰框：首次升级默认开启（用 object(forKey:) 区分"没设过"与"设为false"）
+        if let frameOn = UserDefaults.standard.object(forKey: "gpstracker.dialFrameEnabled") as? Bool {
+            dialFrameEnabled = frameOn
+        } else {
+            dialFrameEnabled = true
+        }
     }
 
     /// 最终开窗形状：用户手动覆盖优先，否则跟随当前皮肤

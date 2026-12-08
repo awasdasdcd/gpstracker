@@ -142,29 +142,34 @@ struct AtmosphereLayer: View {
         return CGRect(x: wx, y: wy, width: ww, height: wh)
     }
 
-    /// 开窗主题色玻璃描边（参考图：外辉光 + 主题色细线 + 白色内高光）
+    /// 开窗主题色玻璃描边（v2.1.4 加强：参考图那种清晰可见的金色/主题色圆角框）
+    /// 四层：深色外衬(对比) → 主题色辉光 → 主题色主线 → 白色内高光
     private var windowBorder: some View {
         Canvas { ctx, s in
             let r = windowRect(s)
             let cr = windowCorner
             let isCircle = (windowShape ?? .arc) == .circle
-            // 外辉光：主题色粗线低透明度
-            var glow = Path()
-            if isCircle { glow.addEllipse(in: r.insetBy(dx: -2, dy: -2)) }
-            else { glow.addRoundedRect(in: r.insetBy(dx: -2, dy: -2),
-                                       cornerSize: CGSize(width: cr + 2, height: cr + 2)) }
-            ctx.stroke(glow, with: .color(accentColor.opacity(0.16)), lineWidth: 6)
-            // 主题色细线
-            var line = Path()
-            if isCircle { line.addEllipse(in: r) }
-            else { line.addRoundedRect(in: r, cornerSize: CGSize(width: cr, height: cr)) }
-            ctx.stroke(line, with: .color(accentColor.opacity(0.55)), lineWidth: 1.5)
-            // 白色内高光
-            var inner = Path()
-            if isCircle { inner.addEllipse(in: r.insetBy(dx: 1.5, dy: 1.5)) }
-            else { inner.addRoundedRect(in: r.insetBy(dx: 1.5, dy: 1.5),
-                                        cornerSize: CGSize(width: max(0, cr - 1.5), height: max(0, cr - 1.5))) }
-            ctx.stroke(inner, with: .color(Color.white.opacity(0.14)), lineWidth: 0.8)
+
+            func path(_ rect: CGRect, _ radius: CGFloat) -> Path {
+                var pth = Path()
+                if isCircle { pth.addEllipse(in: rect) }
+                else { pth.addRoundedRect(in: rect,
+                                          cornerSize: CGSize(width: max(0, radius), height: max(0, radius))) }
+                return pth
+            }
+
+            // 1) 深色外衬：让边框在亮色地图上也有清晰轮廓
+            ctx.stroke(path(r.insetBy(dx: -3.5, dy: -3.5), cr + 3.5),
+                       with: .color(Color.black.opacity(0.55)), lineWidth: 4.5)
+            // 2) 主题色外辉光
+            ctx.stroke(path(r.insetBy(dx: -2, dy: -2), cr + 2),
+                       with: .color(accentColor.opacity(0.30)), lineWidth: 9)
+            // 3) 主题色主线（明显，参考图的金色描边）
+            ctx.stroke(path(r, cr),
+                       with: .color(accentColor.opacity(0.95)), lineWidth: 2.6)
+            // 4) 白色内高光
+            ctx.stroke(path(r.insetBy(dx: 2.2, dy: 2.2), max(0, cr - 2.2)),
+                       with: .color(Color.white.opacity(0.45)), lineWidth: 1.0)
         }
     }
 

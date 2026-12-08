@@ -69,6 +69,12 @@ struct SpeedometerView: View {
                         WeatherBadge(radius: faceR)
                             .padding(.top, faceR * 0.30)
                     }
+                    // 【v2.1.4】表盘外装饰框（参考图那圈彩色描边+控制点）
+                    .overlay {
+                        DialDecorFrame(side: faceR * 2.12,
+                                       accent: settings.effectivePalette.accent,
+                                       enabled: settings.dialFrameEnabled)
+                    }
                     .position(x: geo.size.width * 0.209 + dxL, y: centerYL)
 
                 MusicDialView(size: faceR * 2,
@@ -81,6 +87,12 @@ struct SpeedometerView: View {
                               lyricSizeStep: settings.lyricSizeStep,
                               lyricRainbow: settings.lyricRainbow,
                               lyricMarquee: settings.lyricMarquee)
+                    // 【v2.1.4】表盘外装饰框
+                    .overlay {
+                        DialDecorFrame(side: faceR * 2.12,
+                                       accent: settings.effectivePalette.accent,
+                                       enabled: settings.dialFrameEnabled)
+                    }
                     .position(x: geo.size.width * 0.792 + dxR, y: centerYR - geo.size.height * 0.002)
 
                 // 【v2.1.1】开窗中心：本机 GPS 驱动的蓝色箭头车标，随方向实时转动。
