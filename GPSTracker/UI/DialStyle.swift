@@ -645,7 +645,7 @@ struct SegDial: View {
         let dh = r * 0.44
         return HStack(spacing: r * 0.045) {
             ForEach(Array(digits.enumerated()), id: \.offset) { _, d in
-                sevenSeg(d, dw, dh, on: palette.accent, off: palette.tick)
+                sevenSeg(d, w: dw, h: dh, on: palette.accent, off: palette.tick)
             }
         }
         .offset(y: -r * 0.06)
