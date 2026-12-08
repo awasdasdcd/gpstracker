@@ -44,6 +44,14 @@ struct SettingsView: View {
                     .padding(.top, 4)
     }
 
+    /// 皮肤色块形状：圆盘=圆形，方盘=圆角方（v2.0.5 形状可视化）
+    private func presetSwatch(_ p: SkinPreset) -> AnyShape {
+        if p.shape == .squircle {
+            return AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        return AnyShape(Circle())
+    }
+
     /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
     @ViewBuilder
     private var skinLibrarySection: some View {
@@ -69,11 +77,12 @@ struct SettingsView: View {
                         } label: {
                             VStack(spacing: 5) {
                                 ZStack {
-                                    Circle()
+                                    // 圆盘=圆形色块 / 方盘=圆角方色块，直观区分形状（v2.0.5）
+                                    presetSwatch(preset)
                                         .fill(SafeColor.make(preset.accent, fallback: Theme.cyan))
                                         .frame(width: 30, height: 30)
                                     if selected {
-                                        Circle()
+                                        presetSwatch(preset)
                                             .stroke(Color.white, lineWidth: 2)
                                             .frame(width: 38, height: 38)
                                     }
@@ -83,6 +92,9 @@ struct SettingsView: View {
                                     .foregroundColor(selected ? .white : Theme.textDim)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
+                                Text(preset.shape == .squircle ? "方盘" : "圆盘")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(Theme.textFaint)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 7)
@@ -94,6 +106,31 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                         .id("\(preset.key)-\(skinVersion)")
                     }
+                }
+
+                Divider().background(Theme.stroke)
+
+                // 表盘大小：盘上双指捏合缩放、单指上下拖动，这里显示比例并可一键复位
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.cyan)
+                    Text("表盘大小 \(Int(settings.dialScale * 100))%（在表盘上捏合缩放 / 上下拖动）")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.textDim)
+                    Spacer()
+                    Button {
+                        settings.dialScale = 1.0
+                        settings.dialOffsetY = 0
+                    } label: {
+                        Text("复位")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(Theme.blue))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

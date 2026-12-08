@@ -102,23 +102,39 @@ struct DialBackdrop: View {
     var face: Color = .black
     /// AI 绘制的盘面纹理资源名；非空且资源存在时替代纯色盘面
     var faceImage: String? = nil
+    /// 盘面外形：nil=自动跟随当前皮肤（v2.0.5 形状加载）。显式传入可覆盖。
+    var shape: SkinShape? = nil
 
     private var r: CGFloat { size / 2 }
+    /// 当前生效形状：优先显式指定，否则读当前皮肤（内置/网址）
+    private var effectiveShape: SkinShape { shape ?? AppSettings.shared.currentShape }
+    /// squircle 圆角矩形的圆角率（占半径比例），连续圆角≈iOS 原生 squircle
+    private var corner: CGFloat { r * 0.46 }
 
     var body: some View {
         ZStack {
             faceLayer
                 .shadow(color: palette.bezelGlow.opacity(0.95), radius: r * 0.24)
 
-            Circle()
-                .stroke(palette.rim,
-                        lineWidth: max(0.6, r * DialG.rimW))
-                .frame(width: size * DialG.rimR, height: size * DialG.rimR)
+            if effectiveShape == .squircle {
+                RoundedRectangle(cornerRadius: corner * DialG.rimR, style: .continuous)
+                    .stroke(palette.rim, lineWidth: max(0.6, r * DialG.rimW))
+                    .frame(width: size * DialG.rimR, height: size * DialG.rimR)
 
-            Circle()
-                .stroke(palette.bezel, lineWidth: r * DialG.bezelW)
-                .frame(width: size * DialG.bezelR, height: size * DialG.bezelR)
-                .shadow(color: palette.bezelGlow.opacity(0.9), radius: r * 0.18)
+                RoundedRectangle(cornerRadius: corner * DialG.bezelR, style: .continuous)
+                    .stroke(palette.bezel, lineWidth: r * DialG.bezelW)
+                    .frame(width: size * DialG.bezelR, height: size * DialG.bezelR)
+                    .shadow(color: palette.bezelGlow.opacity(0.9), radius: r * 0.18)
+            } else {
+                Circle()
+                    .stroke(palette.rim, lineWidth: max(0.6, r * DialG.rimW))
+                    .frame(width: size * DialG.rimR, height: size * DialG.rimR)
+
+                Circle()
+                    .stroke(palette.bezel, lineWidth: r * DialG.bezelW)
+                    .frame(width: size * DialG.bezelR, height: size * DialG.bezelR)
+                    .shadow(color: palette.bezelGlow.opacity(0.9), radius: r * 0.18)
+            }
         }
     }
 
@@ -129,21 +145,28 @@ struct DialBackdrop: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: size, height: size)
-                .clipShape(Circle())
-                // 纹理上压一层暗罩 + 中心径向压暗，保证刻度与中央数字始终可读
-                .overlay(Circle().fill(Color.black.opacity(0.30)))
+                .clipShape(faceClipShape)
+                .overlay(faceClipShape.fill(Color.black.opacity(0.30)))
                 .overlay(
                     RadialGradient(colors: [Color.black.opacity(0.55),
                                             Color.black.opacity(0.10)],
                                    center: .center,
                                    startRadius: 0,
                                    endRadius: size * 0.40)
-                        .clipShape(Circle())
+                        .clipShape(faceClipShape)
                 )
         } else {
-            Circle()
-                .fill(face)
+            faceClipShape.fill(face)
                 .frame(width: size, height: size)
+        }
+    }
+
+    /// 盘面裁剪形状（随皮肤外形切换），用 AnyShape 抹平类型
+    private var faceClipShape: AnyShape {
+        if effectiveShape == .squircle {
+            return AnyShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        } else {
+            return AnyShape(Circle())
         }
     }
 }

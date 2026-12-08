@@ -125,6 +125,15 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 表盘缩放比例（v2.0.5：盘上捏合调节，0.55~1.35，1.0=原始大小）
+    @Published var dialScale: Double {
+        didSet { UserDefaults.standard.set(dialScale, forKey: "gpstracker.dialScale") }
+    }
+    /// 表盘整体垂直偏移（v2.0.5：盘上拖动调节，负=上移，正=下移，单位=屏高比例）
+    @Published var dialOffsetY: Double {
+        didSet { UserDefaults.standard.set(dialOffsetY, forKey: "gpstracker.dialOffsetY") }
+    }
+
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
         unit = SpeedUnit(rawValue: raw) ?? .kmh
@@ -162,6 +171,9 @@ final class AppSettings: ObservableObject {
         } else {
             weatherFilterEnabled = true
         }
+        let scaleRaw = UserDefaults.standard.double(forKey: "gpstracker.dialScale")
+        dialScale = scaleRaw > 0 ? min(1.35, max(0.55, scaleRaw)) : 1.0
+        dialOffsetY = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetY")
     }
 
     /// 成套预设（移植自换肤预览台 PRESETS）：一键套用四层配色与形态
@@ -206,6 +218,15 @@ final class AppSettings: ObservableObject {
             cardBg: col(c.musicCard.first, base.cardBg),
             accent: col(c.accent.isEmpty ? nil : c.accent, base.accent)
         )
+    }
+
+    /// 当前皮肤的表盘外形（网址皮肤/内置预设优先，否则圆盘）
+    var currentShape: SkinShape {
+        CustomSkinManager.shared.skin?.skinShape ?? .circle
+    }
+    /// 当前皮肤的开窗形状（网址皮肤/内置预设优先，否则弧开窗）
+    var currentWindowShape: WindowShape {
+        CustomSkinManager.shared.skin?.windowShape ?? .arc
     }
 
     func applyPreset(_ p: Preset) {

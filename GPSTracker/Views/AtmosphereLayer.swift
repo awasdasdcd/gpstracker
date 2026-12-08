@@ -8,6 +8,8 @@ struct AtmosphereLayer: View {
     var size: CGSize
     /// 用户上传的自定义壁纸（只作用于背景遮罩，不影响盘面与地图）
     var wallpaper: UIImage? = nil
+    /// 开窗形状（v2.0.5：来自网址皮肤 winShape），nil=默认圆角窗
+    var windowShape: WindowShape? = nil
 
     private var p: AtmospherePalette { skin.palette }
     private var showsLayer: Bool { skin != .none || wallpaper != nil }
@@ -64,7 +66,11 @@ struct AtmosphereLayer: View {
                         let win = CGRect(x: (s.width - winW) / 2,
                                          y: (s.height - winH) / 2,
                                          width: winW, height: winH)
-                        path.addRoundedRect(in: win, cornerSize: CGSize(width: 28, height: 28))
+                        // 开窗圆角随皮肤形状切换：arc=大圆角(近椭圆)、round=中圆角、square=直角
+                        let shape = windowShape ?? .arc
+                        let cr: CGFloat = shape == .arc ? min(winW, winH) * 0.30
+                                        : (shape == .round ? 28 : 0)
+                        path.addRoundedRect(in: win, cornerSize: CGSize(width: cr, height: cr))
                         ctx.fill(path, with: .color(.white), style: FillStyle(eoFill: true))
                     }
                 )

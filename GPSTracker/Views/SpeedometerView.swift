@@ -15,15 +15,25 @@ struct SpeedometerView: View {
     @ObservedObject private var road = RoadService.shared
     @ObservedObject private var wallpaper = WallpaperManager.shared
 
+    @State private var gestureScale: Double = 1.0
+    @State private var lastStoredScale: Double = 1.0
+    @State private var dragStartY: CGFloat = 0
+    @State private var dragStartOffset: Double = 0
+
     var body: some View {
         GeometryReader { geo in
-            // 全部按 tuner 定稿：盘面半径 = 0.134 × 宽，盘心 (0.209w, 0.423h) / (0.792w, 0.421h)
-            let faceR = geo.size.width * 0.134
+            // 基准半径 × 用户捏合缩放（v2.0.5）
+            let baseR = geo.size.width * 0.134
+            let effectiveScale = lastStoredScale * gestureScale
+            let faceR = baseR * CGFloat(effectiveScale)
+            let dy = geo.size.height * CGFloat(settings.dialOffsetY)
+            let centerY = geo.size.height * 0.422 + dy
 
             ZStack {
                 // 氛围遮罩层：地图之上、双盘之下，中间开窗露地图（含自定义壁纸）
                 AtmosphereLayer(skin: settings.atmosphere, size: geo.size,
-                                wallpaper: wallpaper.image)
+                                wallpaper: wallpaper.image,
+                                windowShape: settings.currentWindowShape)
                     .frame(width: geo.size.width, height: geo.size.height)
 
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
@@ -40,7 +50,7 @@ struct SpeedometerView: View {
                         WeatherBadge(radius: faceR)
                             .padding(.top, faceR * 0.30)
                     }
-                    .position(x: geo.size.width * 0.209, y: geo.size.height * 0.423)
+                    .position(x: geo.size.width * 0.209, y: centerY)
 
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
@@ -49,7 +59,7 @@ struct SpeedometerView: View {
                               skin: settings.skin,
                               lyricsEnabled: true,
                               face: settings.musicFace)
-                    .position(x: geo.size.width * 0.792, y: geo.size.height * 0.421)
+                    .position(x: geo.size.width * 0.792, y: centerY - geo.size.height * 0.002)
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
                 // 导航时隐藏：高德 DriveView 自带缩放/车标，两套叠加会图标错乱
@@ -66,6 +76,32 @@ struct SpeedometerView: View {
                     .padding(.top, 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
+            // 双指捏合缩放表盘 + 单指上下拖动调整位置（v2.0.5）
+            // 只放一个透明拾取层在双盘之间的中间区域，避免遮挡盘上信息与按钮
+            .gesture(
+                MagnificationGesture()
+                    .onChanged { v in gestureScale = Double(v) }
+                    .onEnded { v in
+                        let new = min(1.35 / lastStoredScale, max(0.55 / lastStoredScale, Double(v)))
+                        let final = min(1.35, max(0.55, lastStoredScale * new))
+                        settings.dialScale = final
+                        lastStoredScale = final
+                        gestureScale = 1.0
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18)
+                    .onChanged { g in
+                        if dragStartY == 0 {
+                            dragStartY = g.startLocation.y
+                            dragStartOffset = settings.dialOffsetY
+                        }
+                        let dy = (g.location.y - dragStartY) / geo.size.height
+                        settings.dialOffsetY = min(0.22, max(-0.22, dragStartOffset + Double(dy)))
+                    }
+                    .onEnded { _ in dragStartY = 0 }
+            )
+            .onAppear { lastStoredScale = settings.dialScale }
         }
     }
 }

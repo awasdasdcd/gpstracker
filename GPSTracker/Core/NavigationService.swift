@@ -251,13 +251,19 @@ final class NavigationService: NSObject, ObservableObject {
         // 算路阶段不需要 DriveView，不再在这里创建（推迟到 startNavi）
 
         destName = poi.name
+        // 终点 poi.coordinate 已是 GCJ-02（TiandituSearch 里转换过），直接用。
         endCoord = poi.coordinate
         phase = .calculating
         errorText = ""
 
+        // 【导航偏移根治 v2.0.5】起点 from 来自 CLLocation，是 WGS-84；高德算路期望 GCJ-02。
+        // 起点 WGS-84 + 终点 GCJ-02 混用会让路线整体偏几百米（车标压不上道路）。
+        // 统一转成 GCJ-02。已转换过的坐标再转误差 <1m，可忽略，幂等容错。
+        let startGCJ = CoordTransform.wgs84ToGcj02(lat: from.latitude, lon: from.longitude)
+
         guard let sp = AMapBridge.classDouble2("AMapNaviPoint",
                                                "locationWithLatitude:longitude:",
-                                               from.latitude, from.longitude),
+                                               startGCJ.latitude, startGCJ.longitude),
               let ep = AMapBridge.classDouble2("AMapNaviPoint",
                                                "locationWithLatitude:longitude:",
                                                endCoord!.latitude, endCoord!.longitude) else {

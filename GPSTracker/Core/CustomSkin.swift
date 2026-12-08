@@ -30,8 +30,16 @@ struct CustomSkin: Equatable {
     var musicCard: [String] = []
     var musicTitle: String = ""
     var musicSub: String = ""
+    // 形状（v2.0.5：来自网址预设 shape/winShape，让圆盘/方盘 + 开窗形状真正生效）
+    var shape: String = "circle"      // circle / squircle
+    var winShape: String = "arc"      // arc / round / square
 
     var displayName: String { name.isEmpty ? "网址皮肤" : name }
+
+    /// 当前皮肤的表盘外形（含缺省保护）
+    var skinShape: SkinShape { SkinShape(rawValue: shape) ?? .circle }
+    /// 当前皮肤的开窗形状（含缺省保护）
+    var windowShape: WindowShape { WindowShape(rawValue: winShape) ?? .arc }
 
     /// 把任意 hex 字符串转 Color，宽松处理，失败返回 fallback。
     /// v2.0.4：统一走 SafeColor（deviceRGB），彻底移除 Color(.sRGB,...) 桥接构造。
@@ -135,7 +143,8 @@ final class CustomSkinManager: ObservableObject {
             "dialArc": s.dialArc, "dialTick": s.dialTick, "dialBig": s.dialBig,
             "dialUnit": s.dialUnit, "needle": s.needle, "dialFace": s.dialFace,
             "wash": s.wash, "background": s.background,
-            "musicCard": s.musicCard, "musicTitle": s.musicTitle, "musicSub": s.musicSub
+            "musicCard": s.musicCard, "musicTitle": s.musicTitle, "musicSub": s.musicSub,
+            "shape": s.shape, "winShape": s.winShape
         ]
     }
     private static func fromDict(_ d: [String: Any]) -> CustomSkin {
@@ -153,6 +162,8 @@ final class CustomSkinManager: ObservableObject {
         s.musicCard = d["musicCard"] as? [String] ?? []
         s.musicTitle = d["musicTitle"] as? String ?? ""
         s.musicSub = d["musicSub"] as? String ?? ""
+        s.shape = d["shape"] as? String ?? "circle"
+        s.winShape = d["winShape"] as? String ?? "arc"
         return s
     }
 
@@ -266,7 +277,23 @@ final class CustomSkinManager: ObservableObject {
         s.musicCard = SkinJSParser.array(mu, key: "card")
         s.musicTitle = SkinJSParser.string(mu, key: "title") ?? ""
         s.musicSub = SkinJSParser.string(mu, key: "sub") ?? ""
+        // 形状：从 PRESETS 中 state 选中的预设读取（v2.0.5）
+        if let pb = Self.presetBody(forMask: maskKey, in: html) {
+            s.shape = SkinJSParser.string(pb, key: "shape") ?? "circle"
+            s.winShape = SkinJSParser.string(pb, key: "winShape") ?? "arc"
+        }
         return s
+    }
+
+    /// 在 PRESETS 表里按 mask key 找到对应预设对象体（用于取 shape/winShape）
+    private static func presetBody(forMask mask: String, in html: String) -> String? {
+        guard let body = SkinJSParser.objectBody(html, named: "PRESETS") else { return nil }
+        // 找 "mask:\"cyber\"" 所在的那一项 {...}
+        let pattern = "\\{[^}]*mask\\s*:\\s*\"\(mask)\"[^}]*\\}"
+        guard let re = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
+        let ns = body as NSString
+        guard let m = re.firstMatch(in: body, options: [], range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return ns.substring(with: m.range)
     }
 
     /// v2.0.4：直接套用一套内置皮肤（来自网址皮肤库），无需联网、无需粘贴网址。
