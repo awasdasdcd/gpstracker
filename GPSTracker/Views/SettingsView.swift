@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var skinURLText: String = ""
     @State private var skinLoading = false
     @State private var skinMessage: String = ""
+    @State private var skinVersion: Int = 0  // 选皮肤后强制刷新选中态
 
     var body: some View {
         ScrollView {
@@ -41,6 +42,61 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundColor(Theme.textFaint)
                     .padding(.top, 4)
+    }
+
+    /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
+    @ViewBuilder
+    private var skinLibrarySection: some View {
+        section("皮肤库 · \(SkinLibrary.all.count) 套") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.grid.3x3.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.cyan)
+                    Text("网址内置皮肤，点选即生效，重启后完全生效")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.textDim)
+                }
+
+                let cols = [GridItem(.adaptive(minimum: 84), spacing: 10)]
+                LazyVGrid(columns: cols, spacing: 10) {
+                    ForEach(SkinLibrary.all) { preset in
+                        let selected = CustomSkinManager.shared.sourceURL == "内置·\(preset.key)"
+                        Button {
+                            CustomSkinManager.shared.apply(preset: preset)
+                            skinVersion += 1
+                            skinMessage = "已套用「\(preset.name)」，重启应用后完全生效"
+                        } label: {
+                            VStack(spacing: 5) {
+                                ZStack {
+                                    Circle()
+                                        .fill(SafeColor.make(preset.accent, fallback: Theme.cyan))
+                                        .frame(width: 30, height: 30)
+                                    if selected {
+                                        Circle()
+                                            .stroke(Color.white, lineWidth: 2)
+                                            .frame(width: 38, height: 38)
+                                    }
+                                }
+                                Text(preset.name)
+                                    .font(.system(size: 9.5, weight: selected ? .bold : .medium))
+                                    .foregroundColor(selected ? .white : Theme.textDim)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 10)
+                                .fill(selected ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.04)))
+                            .overlay(RoundedRectangle(cornerRadius: 10)
+                                .stroke(selected ? Theme.cyan.opacity(0.6) : Color.clear, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .id("\(preset.key)-\(skinVersion)")
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -103,6 +159,9 @@ struct SettingsView: View {
                         .frame(height: 68)
                     }
                 }
+
+                // 内置皮肤库：从网址提取的全部预设，点选即用（v2.0.4）
+                skinLibrarySection
 
                 // 网址换肤：粘贴皮肤预览台网址，解析其中的配色并重启生效
                 section("网址换肤") {

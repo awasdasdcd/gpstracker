@@ -186,28 +186,25 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// 实时生效的调色板：若用户通过网址加载了自定义皮肤，优先用它的配色，
+    /// 实时生效的调色板：若用户通过网址加载或内置预设选了皮肤，优先用它的配色，
     /// 缺失字段回退到内置皮肤。这样视图层无需区分内置/自定义。
-    /// 【v2.0.3 排除法诊断开关】true=临时忽略网址皮肤配色，只用内置皮肤色。
-    /// 皮肤数据与设置 UI 完全不变，仅不让自定义 Color 进入首屏视图树，
-    /// 用于验证 swift_dynamicCast 首帧崩溃是否来自自定义皮肤注入。
-    private static let diagnosticIgnoreCustomSkin = true
-
+    /// 【v2.0.4 崩溃根治】所有自定义颜色统一走 SafeColor.make（deviceRGB 初始化器），
+    /// 与 v1.9.9 已验证稳定的内置皮肤完全一致，不再使用 Color(.sRGB,...) 桥接构造。
     var effectivePalette: SkinPalette {
         let base = skin.palette
-        if Self.diagnosticIgnoreCustomSkin { return base }
         guard let c = CustomSkinManager.shared.skin else { return base }
+        func col(_ hex: String?, _ fallback: Color) -> Color { SafeColor.make(hex, fallback: fallback) }
         return SkinPalette(
-            bezel: CustomSkin.color(c.dialFace.first, fallback: base.bezel),
-            bezelGlow: CustomSkin.color(c.accent.isEmpty ? nil : c.accent, fallback: base.bezelGlow),
-            rim: CustomSkin.color(c.dialArc.isEmpty ? nil : c.dialArc, fallback: base.rim),
-            tick: CustomSkin.color(c.dialTick.isEmpty ? nil : c.dialTick, fallback: base.tick),
-            bigNum: CustomSkin.color(c.dialBig.isEmpty ? nil : c.dialBig, fallback: base.bigNum),
-            unit: CustomSkin.color(c.dialUnit.isEmpty ? nil : c.dialUnit, fallback: base.unit),
-            needle: CustomSkin.color(c.needle.isEmpty ? nil : c.needle, fallback: base.needle),
-            battery: CustomSkin.color(c.accent.isEmpty ? nil : c.accent, fallback: base.battery),
-            cardBg: CustomSkin.color(c.musicCard.first, fallback: base.cardBg),
-            accent: CustomSkin.color(c.accent.isEmpty ? nil : c.accent, fallback: base.accent)
+            bezel: col(c.dialFace.first, base.bezel),
+            bezelGlow: col(c.accent.isEmpty ? nil : c.accent, base.bezelGlow),
+            rim: col(c.dialArc.isEmpty ? nil : c.dialArc, base.rim),
+            tick: col(c.dialTick.isEmpty ? nil : c.dialTick, base.tick),
+            bigNum: col(c.dialBig.isEmpty ? nil : c.dialBig, base.bigNum),
+            unit: col(c.dialUnit.isEmpty ? nil : c.dialUnit, base.unit),
+            needle: col(c.needle.isEmpty ? nil : c.needle, base.needle),
+            battery: col(c.accent.isEmpty ? nil : c.accent, base.battery),
+            cardBg: col(c.musicCard.first, base.cardBg),
+            accent: col(c.accent.isEmpty ? nil : c.accent, base.accent)
         )
     }
 

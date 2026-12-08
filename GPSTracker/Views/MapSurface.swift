@@ -15,18 +15,13 @@ struct MapSurface: View {
     @EnvironmentObject private var loc: LocationService
     @ObservedObject private var mapCtl = MapController.shared
 
-    /// 【v2.0.3 排除法诊断开关】true=首屏不创建任何 UIViewRepresentable 地图，
-    /// 用纯 SwiftUI 色块占位。用于验证首帧 layoutSublayersOfLayer 强转崩溃是否来自高德地图。
-    /// 定位、皮肤等其他功能完全不变。诊断确认后再决定高德的最终修法。
-    private static let diagnosticDisableMap = true
-
+    /// 【v2.0.4】高德地图已恢复。v2.0.3 诊断版确认：关闭地图+皮肤配色后首帧不再崩溃，
+    /// 而 v1.9.9（有高德、无自定义皮肤注入）本就稳定，故根因为自定义皮肤 Color(.sRGB,..)
+    /// 构造，已在本版改为 SafeColor(deviceRGB)。地图用 v1.9.9 验证过的正规 init 恢复。
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                if Self.diagnosticDisableMap {
-                    // 诊断占位：不创建任何 UIViewRepresentable（高德/Apple 都不建）
-                    Color.black.opacity(0.25)
-                } else if AMapBridge.hasClass("MAMapView") {
+                if AMapBridge.hasClass("MAMapView") {
                     // 高德底图：车标由 SDK 原生绘制（贴路、车头朝上、缩放不飘）
                     AMapMapRepresentable(command: mapCtl.command, speedKmh: loc.speedKmh,
                                          heading: loc.heading,

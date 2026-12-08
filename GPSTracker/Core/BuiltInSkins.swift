@@ -1,0 +1,254 @@
+import Foundation
+import SwiftUI
+
+/// 内置皮肤库：从用户提供的 RideSpeed 换肤预览台网址解析出的全部 47 套预设。
+/// 全部以 hex 字符串保存，视图层按需用安全方式构造 Color（见 SafeColor）。
+struct SkinPreset: Identifiable, Hashable {
+    let key: String
+    let name: String
+    let bezel: String
+    let bezelGlow: String
+    let rim: String
+    let tick: String
+    let bigNum: String
+    let unit: String
+    let needle: String
+    let battery: String
+    let cardBg: String
+    let accent: String
+    var id: String { key }
+}
+
+/// 安全颜色构造：统一使用 deviceRGB 初始化器（Color(red:green:blue:)），
+/// 与 v1.9.9 已验证稳定的内置皮肤完全一致，避免 Color(.sRGB,...) 在
+/// iOS 16.3 首帧 AttributeGraph 求值时触发 CGColor/UIColor 桥接强转崩溃。
+enum SafeColor {
+    static func make(_ hex: String?, fallback: Color) -> Color {
+        guard var s = hex else { return fallback }
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        if s.hasPrefix("0x") || s.hasPrefix("0X") { s.removeFirst(2) }
+        // 8 位带 alpha：只取 RGB，透明度交由调用方 .opacity 处理（这里保持不透明最稳）
+        if s.count == 8 { s = String(s.suffix(6)) }
+        guard s.count == 6, let v = UInt32(s, radix: 16) else { return fallback }
+        return Color(red: Double((v >> 16) & 0xFF) / 255.0,
+                     green: Double((v >> 8) & 0xFF) / 255.0,
+                     blue: Double(v & 0xFF) / 255.0)
+    }
+}
+
+enum SkinLibrary {
+    static let all: [SkinPreset] = [
+        SkinPreset(key: "cyber", name: "青蓝科技",
+                  bezel: "#16232e", bezelGlow: "#38e1d6", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "classic", name: "暖金经典",
+                  bezel: "#1c1914", bezelGlow: "#c8a25a", rim: "#c8a25a", tick: "#e8d9b8",
+                  bigNum: "#fbf3e2", unit: "#b89a62", needle: "#e0483a", battery: "#c8a25a",
+                  cardBg: "#241f14", accent: "#c8a25a"),
+        SkinPreset(key: "blossom", name: "粉紫萌系",
+                  bezel: "#221016", bezelGlow: "#ffb3d9", rim: "#ff5c7a", tick: "#ffd6dc",
+                  bigNum: "#fff0f2", unit: "#ff9aa8", needle: "#ffd23a", battery: "#ff77bb",
+                  cardBg: "#3a1830", accent: "#ff5c7a"),
+        SkinPreset(key: "brand_vw", name: "大众",
+                  bezel: "#18222e", bezelGlow: "#2e9bff", rim: "#2e9bff", tick: "#e6eef7",
+                  bigNum: "#ffffff", unit: "#7fb4e0", needle: "#2e9bff", battery: "#2e9bff",
+                  cardBg: "#16283a", accent: "#2e9bff"),
+        SkinPreset(key: "brand_bmw", name: "宝马",
+                  bezel: "#1c0e12", bezelGlow: "#ff2d3f", rim: "#ff2d3f", tick: "#ffd9dd",
+                  bigNum: "#ffffff", unit: "#ff8a96", needle: "#ff2d3f", battery: "#ff2d3f",
+                  cardBg: "#2a1016", accent: "#ff2d3f"),
+        SkinPreset(key: "brand_audi", name: "奥迪",
+                  bezel: "#171014", bezelGlow: "#e0303e", rim: "#e0303e", tick: "#f2e4e7",
+                  bigNum: "#ffffff", unit: "#e08a94", needle: "#e0303e", battery: "#e0303e",
+                  cardBg: "#241016", accent: "#e0303e"),
+        SkinPreset(key: "brand_xiaomi", name: "小米",
+                  bezel: "#1d140c", bezelGlow: "#ff6a00", rim: "#ff6a00", tick: "#ffe6d0",
+                  bigNum: "#ffffff", unit: "#ffb070", needle: "#ff6a00", battery: "#ff6a00",
+                  cardBg: "#2a1c10", accent: "#ff6a00"),
+        SkinPreset(key: "brand_li", name: "理想",
+                  bezel: "#121a16", bezelGlow: "#2fd07a", rim: "#2fd07a", tick: "#dff5e8",
+                  bigNum: "#ffffff", unit: "#7fd8a4", needle: "#2fd07a", battery: "#2fd07a",
+                  cardBg: "#12281c", accent: "#2fd07a"),
+        SkinPreset(key: "galaxy", name: "星河银河",
+                  bezel: "#16232e", bezelGlow: "#7fb0ff", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "nebula", name: "星盘融合",
+                  bezel: "#16232e", bezelGlow: "#8fb0ff", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "anime_star", name: "星夜云海",
+                  bezel: "#16232e", bezelGlow: "#8fb0ff", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "anime_city", name: "霓虹都市",
+                  bezel: "#16232e", bezelGlow: "#4de8e0", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "anime_dusk", name: "黄昏天空",
+                  bezel: "#16232e", bezelGlow: "#ff9a6a", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_neon", name: "榜1·霓虹雨夜",
+                  bezel: "#16232e", bezelGlow: "#35e0e6", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_aurora", name: "榜2·极光雪原",
+                  bezel: "#16232e", bezelGlow: "#46e6a8", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_space", name: "榜3·星际漂移",
+                  bezel: "#16232e", bezelGlow: "#7aa8ff", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_coast", name: "榜4·落日海岸",
+                  bezel: "#16232e", bezelGlow: "#ff9a5a", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_desert", name: "榜5·破晓沙海",
+                  bezel: "#16232e", bezelGlow: "#ffb454", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_gold", name: "榜6·鎏金暗夜",
+                  bezel: "#16232e", bezelGlow: "#e6c168", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_forest", name: "榜7·雾林秘境",
+                  bezel: "#16232e", bezelGlow: "#7fd6b0", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_guofeng", name: "榜8·国潮山水",
+                  bezel: "#16232e", bezelGlow: "#e8c878", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_cloud", name: "榜9·动漫云海",
+                  bezel: "#16232e", bezelGlow: "#f0a8d0", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "top10_flow", name: "榜10·极简流光",
+                  bezel: "#16232e", bezelGlow: "#5aa8ff", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "season_spring", name: "春·樱语",
+                  bezel: "#221016", bezelGlow: "#ffb3d9", rim: "#ff5c7a", tick: "#ffd6dc",
+                  bigNum: "#fff0f2", unit: "#ff9aa8", needle: "#ffd23a", battery: "#ff77bb",
+                  cardBg: "#3a1830", accent: "#ff5c7a"),
+        SkinPreset(key: "season_summer", name: "夏·晴海",
+                  bezel: "#16232e", bezelGlow: "#ff9a5a", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "season_autumn", name: "秋·枫语",
+                  bezel: "#1c1914", bezelGlow: "#ffb454", rim: "#c8a25a", tick: "#e8d9b8",
+                  bigNum: "#fbf3e2", unit: "#b89a62", needle: "#e0483a", battery: "#c8a25a",
+                  cardBg: "#241f14", accent: "#c8a25a"),
+        SkinPreset(key: "season_winter", name: "冬·雪境",
+                  bezel: "#18222e", bezelGlow: "#46e6a8", rim: "#2e9bff", tick: "#e6eef7",
+                  bigNum: "#ffffff", unit: "#7fb4e0", needle: "#2e9bff", battery: "#2e9bff",
+                  cardBg: "#16283a", accent: "#2e9bff"),
+        SkinPreset(key: "imm_star", name: "套系·星穹沉浸",
+                  bezel: "#16232e", bezelGlow: "#7aa8ff", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "imm_spring", name: "套系·樱语漫舞",
+                  bezel: "#221016", bezelGlow: "#ffb3d9", rim: "#ff5c7a", tick: "#ffd6dc",
+                  bigNum: "#fff0f2", unit: "#ff9aa8", needle: "#ffd23a", battery: "#ff77bb",
+                  cardBg: "#3a1830", accent: "#ff5c7a"),
+        SkinPreset(key: "imm_aurora", name: "套系·极光幻境",
+                  bezel: "#16232e", bezelGlow: "#46e6a8", rim: "#38e1d6", tick: "#cfe3f0",
+                  bigNum: "#f4f9ff", unit: "#8ecfdb", needle: "#ff4d5e", battery: "#38e1d6",
+                  cardBg: "#183440", accent: "#38e1d6"),
+        SkinPreset(key: "imm_guofeng", name: "套系·国潮山水",
+                  bezel: "#1c1914", bezelGlow: "#e8c878", rim: "#c8a25a", tick: "#e8d9b8",
+                  bigNum: "#fbf3e2", unit: "#b89a62", needle: "#e0483a", battery: "#c8a25a",
+                  cardBg: "#241f14", accent: "#c8a25a"),
+        SkinPreset(key: "imm_forest", name: "套系·雾林萤火",
+                  bezel: "#121a16", bezelGlow: "#7fd6b0", rim: "#2fd07a", tick: "#dff5e8",
+                  bigNum: "#ffffff", unit: "#7fd8a4", needle: "#2fd07a", battery: "#2fd07a",
+                  cardBg: "#12281c", accent: "#2fd07a"),
+        SkinPreset(key: "imm_coast", name: "套系·落日海岸",
+                  bezel: "#1c1914", bezelGlow: "#ff9a5a", rim: "#c8a25a", tick: "#e8d9b8",
+                  bigNum: "#fbf3e2", unit: "#b89a62", needle: "#e0483a", battery: "#c8a25a",
+                  cardBg: "#241f14", accent: "#c8a25a"),
+        SkinPreset(key: "set_mecha", name: "机甲·重装",
+                  bezel: "#2a3038", bezelGlow: "#6f96e6", rim: "#ff8a2a", tick: "#d8e0e8",
+                  bigNum: "#f2f6fa", unit: "#ffb066", needle: "#ff5a1f", battery: "#ff8a2a",
+                  cardBg: "#241c12", accent: "#ff8a2a"),
+        SkinPreset(key: "set_holo", name: "科幻·全息",
+                  bezel: "#0e2a3a", bezelGlow: "#7aa8ff", rim: "#46e6ff", tick: "#c8f6ff",
+                  bigNum: "#eafcff", unit: "#6fd8f0", needle: "#7ff0ff", battery: "#46e6ff",
+                  cardBg: "#0e2434", accent: "#46e6ff"),
+        SkinPreset(key: "set_future", name: "未来·极简",
+                  bezel: "#1c2640", bezelGlow: "#5aa8ff", rim: "#8ab4ff", tick: "#e6eeff",
+                  bigNum: "#ffffff", unit: "#a9c2ff", needle: "#cfe0ff", battery: "#8ab4ff",
+                  cardBg: "#16203a", accent: "#8ab4ff"),
+        SkinPreset(key: "set_carbon", name: "赛道·碳纤",
+                  bezel: "#1e1e24", bezelGlow: "#35e0e6", rim: "#ff2d3f", tick: "#e8e8ec",
+                  bigNum: "#ffffff", unit: "#ff8a96", needle: "#ffd23a", battery: "#ff2d3f",
+                  cardBg: "#220e12", accent: "#ff2d3f"),
+        SkinPreset(key: "set_starship", name: "星舰·指挥舱",
+                  bezel: "#0e2a3a", bezelGlow: "#7fb0ff", rim: "#46e6ff", tick: "#c8f6ff",
+                  bigNum: "#eafcff", unit: "#6fd8f0", needle: "#7ff0ff", battery: "#46e6ff",
+                  cardBg: "#0e2434", accent: "#46e6ff"),
+        SkinPreset(key: "set_funny", name: "套系·搞笑日漫",
+                  bezel: "#3a2440", bezelGlow: "#ffb454", rim: "#ff7ab8", tick: "#ffe9a8",
+                  bigNum: "#fff6fb", unit: "#ffb0d4", needle: "#ffd23a", battery: "#ff7ab8",
+                  cardBg: "#3a1c34", accent: "#ff7ab8"),
+        SkinPreset(key: "set_pirate", name: "套系·热血航海",
+                  bezel: "#18283e", bezelGlow: "#ff9a3c", rim: "#e0b25e", tick: "#f0dcae",
+                  bigNum: "#fbf2dc", unit: "#d8b46a", needle: "#e8503a", battery: "#e0b25e",
+                  cardBg: "#241c10", accent: "#e0b25e"),
+        SkinPreset(key: "set_ocean", name: "套系·海底卡通",
+                  bezel: "#0a2c3e", bezelGlow: "#46e0d8", rim: "#46e6ff", tick: "#c8f6ff",
+                  bigNum: "#eafcff", unit: "#6fd8f0", needle: "#ff9a6a", battery: "#46e6ff",
+                  cardBg: "#0e2838", accent: "#46e6ff"),
+        SkinPreset(key: "set_wuxia", name: "套系·国漫武侠",
+                  bezel: "#1c1914", bezelGlow: "#d8b878", rim: "#c8a25a", tick: "#e8d9b8",
+                  bigNum: "#fbf3e2", unit: "#b89a62", needle: "#e0483a", battery: "#c8a25a",
+                  cardBg: "#241f14", accent: "#c8a25a"),
+        SkinPreset(key: "set_xianxia", name: "套系·仙侠修真",
+                  bezel: "#1c2640", bezelGlow: "#a8c0ff", rim: "#8ab4ff", tick: "#e6eeff",
+                  bigNum: "#ffffff", unit: "#a9c2ff", needle: "#cfe0ff", battery: "#8ab4ff",
+                  cardBg: "#16203a", accent: "#8ab4ff"),
+        SkinPreset(key: "set_darkwuxia", name: "套系·暗黑武侠",
+                  bezel: "#1e1e24", bezelGlow: "#d8a050", rim: "#ff2d3f", tick: "#e8e8ec",
+                  bigNum: "#ffffff", unit: "#ff8a96", needle: "#ffd23a", battery: "#ff2d3f",
+                  cardBg: "#220e12", accent: "#ff2d3f"),
+        SkinPreset(key: "set_jianlai", name: "套系·剑来浩然",
+                  bezel: "#0e2c30", bezelGlow: "#7fe0d0", rim: "#7fe0d0", tick: "#d8f6ee",
+                  bigNum: "#f2fffb", unit: "#8fe0d0", needle: "#e8c878", battery: "#e8c878",
+                  cardBg: "#12302e", accent: "#7fe0d0"),
+        SkinPreset(key: "set_xianni", name: "套系·仙逆逆天",
+                  bezel: "#241238", bezelGlow: "#b478ff", rim: "#b478ff", tick: "#ecdfff",
+                  bigNum: "#f8f2ff", unit: "#c8a4ff", needle: "#ff5a6a", battery: "#ff5a6a",
+                  cardBg: "#241238", accent: "#b478ff"),
+        SkinPreset(key: "set_jianxin", name: "套系·剑心山水",
+                  bezel: "#143028", bezelGlow: "#8fd8a8", rim: "#8fd8a8", tick: "#e4f6e8",
+                  bigNum: "#f4fcf6", unit: "#a8d8b4", needle: "#e8c878", battery: "#e8c878",
+                  cardBg: "#163024", accent: "#8fd8a8"),
+    ]
+
+    static func preset(forKey key: String) -> SkinPreset? {
+        all.first { $0.key == key }
+    }
+
+    /// 把内置预设转换成 CustomSkin，复用现有 effectivePalette 注入链路。
+    static func customSkin(_ p: SkinPreset) -> CustomSkin {
+        var s = CustomSkin()
+        s.name = p.name
+        s.accent = p.accent
+        s.dialArc = p.rim
+        s.dialTick = p.tick
+        s.dialBig = p.bigNum
+        s.dialUnit = p.unit
+        s.needle = p.needle
+        s.dialFace = [p.bezel, p.bezelGlow]
+        s.wash = [p.bezel]
+        s.background = p.bezel
+        s.musicCard = [p.cardBg]
+        s.musicTitle = p.bigNum
+        s.musicSub = p.unit
+        return s
+    }
+}

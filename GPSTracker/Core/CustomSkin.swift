@@ -33,23 +33,10 @@ struct CustomSkin: Equatable {
 
     var displayName: String { name.isEmpty ? "网址皮肤" : name }
 
-    /// 把任意 hex 字符串转 Color，宽松处理，失败返回 fallback
+    /// 把任意 hex 字符串转 Color，宽松处理，失败返回 fallback。
+    /// v2.0.4：统一走 SafeColor（deviceRGB），彻底移除 Color(.sRGB,...) 桥接构造。
     static func color(_ hex: String?, fallback: Color) -> Color {
-        guard var s = hex else { return fallback }
-        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        if s.hasPrefix("#") { s.removeFirst() }
-        if s.hasPrefix("0x") || s.hasPrefix("0X") { s.removeFirst(2) }
-        var alpha: Double = 1
-        if s.count == 8, let v = UInt32(s, radix: 16) {
-            alpha = Double((v >> 24) & 0xFF) / 255.0
-            s = String(format: "%06X", v & 0xFFFFFF)
-        }
-        guard s.count == 6, let v = UInt32(s, radix: 16) else { return fallback }
-        return Color(.sRGB,
-                     red: Double((v >> 16) & 0xFF) / 255.0,
-                     green: Double((v >> 8) & 0xFF) / 255.0,
-                     blue: Double(v & 0xFF) / 255.0,
-                     opacity: alpha)
+        SafeColor.make(hex, fallback: fallback)
     }
 }
 
@@ -280,6 +267,16 @@ final class CustomSkinManager: ObservableObject {
         s.musicTitle = SkinJSParser.string(mu, key: "title") ?? ""
         s.musicSub = SkinJSParser.string(mu, key: "sub") ?? ""
         return s
+    }
+
+    /// v2.0.4：直接套用一套内置皮肤（来自网址皮肤库），无需联网、无需粘贴网址。
+    func apply(preset: SkinPreset) {
+        let s = SkinLibrary.customSkin(preset)
+        skin = s
+        sourceURL = "内置·\(preset.key)"
+        lastError = ""
+        UserDefaults.standard.set(sourceURL, forKey: urlKey)
+        UserDefaults.standard.set(self.toDict(s), forKey: archiveKey)
     }
 
     func clear() {
