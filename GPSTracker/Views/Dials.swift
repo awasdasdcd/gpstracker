@@ -20,7 +20,7 @@ enum DialG {
     static let altDy: CGFloat = 0.520
     static let altSize: CGFloat = 0.095
 
-    static let needleIn: CGFloat = 0.540
+    static let needleIn: CGFloat = 0.300     // 指针起点更靠近圆心，成为一根完整的针（原先 0.540 是悬空短线）
     static let needleOut: CGFloat = 1.065
     static let needleW: CGFloat = 0.012
 
@@ -171,8 +171,12 @@ struct SpeedDialView: View {
         return (0..<count).map { maxScale * Double($0) / Double(count - 1) }
     }
 
+    /// 归零死区：极低速（含 GPS 微抖）直接当 0，保证指针精确停在 0 刻度、不漂移。
+    /// 刻度布局与量程不变，只收紧指针的静止判定。
+    private var displaySpeed: Double { speed < 2.0 ? 0 : speed }
+
     private var fraction: Double {
-        max(0, min(1, speed / max(1, maxScale)))
+        max(0, min(1, displaySpeed / max(1, maxScale)))
     }
 
     var body: some View {
@@ -181,28 +185,28 @@ struct SpeedDialView: View {
             case .classic:
                 classicDial
             case .radar:
-                RadarDial(speed: speed, maxScale: maxScale, unit: unit,
+                RadarDial(speed: displaySpeed, maxScale: maxScale, unit: unit,
                           roadName: roadName, size: size, palette: palette, skin: skin)
             case .hud:
-                HUDDial(speed: speed, maxScale: maxScale, unit: unit,
+                HUDDial(speed: displaySpeed, maxScale: maxScale, unit: unit,
                         roadName: roadName, size: size, palette: palette, skin: skin)
             case .ring:
-                RingDial(speed: speed, maxScale: maxScale, unit: unit,
+                RingDial(speed: displaySpeed, maxScale: maxScale, unit: unit,
                          roadName: roadName, size: size, palette: palette, skin: skin)
             case .arc:
-                ArcDial(speed: speed, maxScale: maxScale, unit: unit,
+                ArcDial(speed: displaySpeed, maxScale: maxScale, unit: unit,
                         roadName: roadName, size: size, palette: palette, skin: skin)
             case .wave:
-                WaveDial(speed: speed, maxScale: maxScale, unit: unit,
+                WaveDial(speed: displaySpeed, maxScale: maxScale, unit: unit,
                          roadName: roadName, size: size, palette: palette, skin: skin)
             case .polar:
-                PolarDial(speed: speed, maxScale: maxScale, unit: unit,
+                PolarDial(speed: displaySpeed, maxScale: maxScale, unit: unit,
                           roadName: roadName, size: size, palette: palette, skin: skin)
             case .seg:
-                SegDial(speed: speed, maxScale: maxScale, unit: unit,
+                SegDial(speed: displaySpeed, maxScale: maxScale, unit: unit,
                         roadName: roadName, size: size, palette: palette, skin: skin)
             case .dual:
-                DualDial(speed: speed, maxScale: maxScale, unit: unit,
+                DualDial(speed: displaySpeed, maxScale: maxScale, unit: unit,
                          roadName: roadName, size: size, palette: palette, skin: skin)
             }
         }
@@ -235,7 +239,7 @@ struct SpeedDialView: View {
             }
 
             // 中心大数字
-            Text(String(format: "%.0f", speed))
+            Text(String(format: "%.0f", displaySpeed))
                 .font(.system(size: max(18, r * DialG.bigSize), weight: .bold))
                 .monospacedDigit()
                 .foregroundColor(palette.bigNum)

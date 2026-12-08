@@ -22,9 +22,27 @@ struct MapPageView: View {
         .padding(.top, 10)
         .padding(.bottom, 50)
         .overlay(alignment: .bottomTrailing) {
-            MapZoomControls(compact: true)
-                .padding(.trailing, 6)
-                .padding(.bottom, 104)
+            VStack(spacing: 12) {
+                // 醒目导航入口：常驻右下，确保任何屏幕/旧布局下都能一眼看到并点进导航页
+                Button { showNavi = true } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "location.north.fill")
+                            .font(.system(size: 14, weight: .bold))
+                        Text("导航")
+                            .font(.system(size: 14, weight: .heavy))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 17)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(Theme.cyan))
+                    .shadow(color: Theme.cyan.opacity(0.5), radius: 10, y: 3)
+                }
+                .buttonStyle(.plain)
+
+                MapZoomControls(compact: true)
+            }
+            .padding(.trailing, 6)
+            .padding(.bottom, 104)
         }
         .onAppear {
             cruise.configureIfNeeded()
