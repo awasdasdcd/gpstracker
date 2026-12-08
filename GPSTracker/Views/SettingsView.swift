@@ -19,6 +19,9 @@ struct SettingsView: View {
     @State private var skinLoading = false
     @State private var skinMessage: String = ""
     @State private var skinVersion: Int = 0  // 选皮肤后强制刷新选中态
+    // v2.1.5：长按删除皮肤
+    @State private var deleteTarget: SkinPreset? = nil
+    @State private var showDeleteConfirm = false
 
     var body: some View {
         ScrollView {
@@ -34,6 +37,22 @@ struct SettingsView: View {
             .frame(maxWidth: 620)
         }
         .background(Color.black.opacity(0.55).ignoresSafeArea())
+        // v2.1.5：长按删除皮肤确认弹窗
+        .alert("删除皮肤「\(deleteTarget?.name ?? "")」？", isPresented: $showDeleteConfirm) {
+            Button("删除", role: .destructive) {
+                if let p = deleteTarget {
+                    settings.deletedSkinKeys.append(p.key)
+                    // 如果正在用这套皮肤，清除
+                    if CustomSkinManager.shared.sourceURL == "内置·\(p.key)" {
+                        CustomSkinManager.shared.clear()
+                    }
+                }
+                deleteTarget = nil
+            }
+            Button("取消", role: .cancel) { deleteTarget = nil }
+        } message: {
+            Text("删除后将从皮肤库隐藏，可随时恢复。")
+        }
     }
 
     @ViewBuilder
@@ -72,22 +91,24 @@ struct SettingsView: View {
     }
 
     /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
+    /// v2.1.5：长按可删除（持久化），标题显示当前可用数。
     @ViewBuilder
     private var skinLibrarySection: some View {
-        section("皮肤库 · \(SkinLibrary.all.count) 套") {
+        let available = SkinLibrary.all.filter { !settings.deletedSkinKeys.contains($0.key) }
+        section("皮肤库 · \(available.count) 套") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "square.grid.3x3.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Theme.cyan)
-                    Text("RideSpeed 官方皮肤 · 壁纸铺满背景，点选即生效")
+                    Text("RideSpeed 官方皮肤 · 壁纸铺满背景，点选即生效，长按可删除")
                         .font(.system(size: 11))
                         .foregroundColor(Theme.textDim)
                 }
 
                 let cols = [GridItem(.adaptive(minimum: 96), spacing: 10)]
                 LazyVGrid(columns: cols, spacing: 10) {
-                    ForEach(SkinLibrary.all) { preset in
+                    ForEach(available) { preset in
                         let selected = CustomSkinManager.shared.sourceURL == "内置·\(preset.key)"
                         Button {
                             CustomSkinManager.shared.apply(preset: preset)
@@ -136,6 +157,11 @@ struct SettingsView: View {
                                 .stroke(selected ? Theme.cyan.opacity(0.6) : Color.clear, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
+                        // v2.1.5：长按删除
+                        .onLongPressGesture {
+                            deleteTarget = preset
+                            showDeleteConfirm = true
+                        }
                         .id("\(preset.key)-\(skinVersion)")
                     }
                 }
@@ -192,6 +218,29 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 170)
+                }
+
+                // v2.1.5：开窗大小微调滑块（0.6~1.4，叠加在档位之上）
+                tuneRow(icon: "plus.magnifyingglass", title: "开窗微调") {
+                    HStack(spacing: 6) {
+                        Slider(value: $settings.windowScale, in: 0.6...1.4, step: 0.05)
+                            .frame(width: 140)
+                        Text("\(Int(settings.windowScale * 100))%")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(Theme.textDim)
+                            .frame(width: 38, alignment: .trailing)
+                    }
+                }
+
+                // v2.1.5：律动感（来自换肤台 RHYTHM_STYLES）
+                tuneRow(icon: "waveform", title: "律动感") {
+                    Picker("", selection: $settings.rhythm) {
+                        Text("静止").tag("off")
+                        Text("轻柔").tag("soft")
+                        Text("动感").tag("beat")
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 200)
                 }
 
                 // v2.1.2：沉浸透明（来自换肤台 IMMERSIVE.flush）

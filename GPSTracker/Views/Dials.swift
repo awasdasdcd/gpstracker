@@ -201,6 +201,8 @@ struct SpeedDialView: View {
     var needleStyle: NeedleStyle = .standard
     var needleFx: NeedleFx = .off
     var bezelGlowBoost: Bool = false
+    /// v2.1.5：律动感（off/soft/beat），来自换肤台 RHYTHM_STYLES
+    var rhythm: String = "off"
     /// 当前道路名，供"仪表内车道级"显示
     var roadName: String = ""
 
@@ -251,9 +253,9 @@ struct SpeedDialView: View {
             }
         }
         .frame(width: size, height: size)
+        // v2.1.5：律动感动画
+        .modifier(RhythmEffect(rhythm: rhythm))
     }
-
-    private var classicDial: some View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor,
                          faceImage: skin.faceImage, glowBoost: bezelGlowBoost)
@@ -874,4 +876,31 @@ private struct MarqueeText: View {
                 .fixedSize(horizontal: true, vertical: false)
         }
     }
+}
+
+/// 【v2.1.5】律动感：表盘轻微呼吸缩放（soft）或节拍脉冲（beat）
+struct RhythmEffect: ViewModifier {
+    let rhythm: String
+
+    func body(content: Content) -> some View {
+        switch rhythm {
+        case "soft":
+            // 轻柔律动：缓慢呼吸，缩放 1.0→1.025→1.0，3 秒一周期
+            content
+                .scaleEffect(breath ? 1.025 : 1.0)
+                .animation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true), value: breath)
+                .onAppear { breath.toggle() }
+        case "beat":
+            // 动感节拍：快速脉冲，缩放 1.0→1.04→1.0，0.7 秒一周期
+            content
+                .scaleEffect(beat ? 1.04 : 1.0)
+                .animation(.easeInOut(duration: 0.35).repeatForever(autoreverses: true), value: beat)
+                .onAppear { beat.toggle() }
+        default:
+            content
+        }
+    }
+
+    @State private var breath = false
+    @State private var beat = false
 }

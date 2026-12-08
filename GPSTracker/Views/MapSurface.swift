@@ -71,17 +71,18 @@ struct MapSurface: View {
     /// 四周压暗：v2.1.1 起开窗雾化主要由 AtmosphereLayer 的壁纸遮罩负责，
     /// 这里只保留顶部状态栏/底部 tab 区域极轻压暗，不再盖住圆角窗内地图。
     private func vignette(_ s: CGSize) -> some View {
+        // v2.1.5：减弱暗角，让窗内地图路网更清晰可见
         ZStack {
-            LinearGradient(stops: [.init(color: .black.opacity(0.5), location: 0),
+            LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0),
                                    .init(color: .black.opacity(0), location: 1)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: s.height * 0.12)
+                .frame(height: s.height * 0.10)
                 .frame(maxHeight: .infinity, alignment: .top)
 
             LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
-                                   .init(color: .black.opacity(0.6), location: 1)],
+                                   .init(color: .black.opacity(0.35), location: 1)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: s.height * 0.14)
+                .frame(height: s.height * 0.12)
                 .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .allowsHitTesting(false)

@@ -20,6 +20,8 @@ struct AtmosphereLayer: View {
     var windowSize: MapWindowSize = .mid
     /// 沉浸透明（v2.1.2：来自 IMMERSIVE.flush，遮罩近乎全透明）
     var immersiveTransparent: Bool = false
+    /// 开窗大小微调倍率（v2.1.5：0.6~1.4，叠加在 windowSize 档位之上）
+    var windowScale: Double = 1.0
 
     private var p: AtmospherePalette { skin.palette }
     /// 沉浸透明时遮罩整体透明度降到很低（只剩极淡暗角与开窗描边）
@@ -54,9 +56,9 @@ struct AtmosphereLayer: View {
     private var windowY: CGFloat { h * 0.245 }   // 顶部状态栏下方起，与双表盘中心对齐
     private var windowCorner: CGFloat {
         let base = min(windowW, windowH) * 0.10
-        // arc=大圆角、round=中圆角、square=小圆角（都保留圆角，参考图 square 也是 rx22）
+        // v2.1.5：arc=超大圆角（两端弧形，贴合表盘轮廓）、round=中圆角、square=小圆角
         let shape = windowShape ?? .arc
-        return shape == .arc ? base * 1.8 : (shape == .round ? base * 1.25 : base)
+        return shape == .arc ? base * 2.6 : (shape == .round ? base * 1.25 : base)
     }
 
     var body: some View {
@@ -94,10 +96,10 @@ struct AtmosphereLayer: View {
                         if effectiveWallpaper == nil { decoLayer }
 
                         // 4) 轻压暗（有壁纸时大幅减弱，让背景可见）
-                        p.tint.opacity(effectiveWallpaper != nil ? 0.12 : p.tintOpacity)
+                        p.tint.opacity(effectiveWallpaper != nil ? 0.10 : p.tintOpacity)
 
-                        // 5) 四边暗角（有壁纸时减弱）
-                        vignetteLayer.opacity(effectiveWallpaper != nil ? 0.55 : 1.0)
+                        // 5) 四边暗角（v2.1.5：有壁纸时进一步减弱，避免压暗窗内地图）
+                        vignetteLayer.opacity(effectiveWallpaper != nil ? 0.40 : 0.85)
                     }
                     // v2.1.2 沉浸透明：整层暗区透明度降低，地图壁纸几乎全透
                     .opacity(veilOpacity)
@@ -127,11 +129,13 @@ struct AtmosphereLayer: View {
     }
 
     /// 开窗矩形（按 Canvas 实际 size 用比例换算，横竖屏自适应；w/h 为 0 时兜底）
+    /// v2.1.5：乘 windowScale 微调倍率，实现开窗大小连续可调
     private func windowRect(_ s: CGSize) -> CGRect {
         let sw = s.width > 0 ? s.width : w
         let sh = s.height > 0 ? s.height : h
-        let ww = sw * windowSize.widthRatio
-        let wh = sh * windowSize.heightRatio
+        let scale = CGFloat(windowScale)
+        let ww = sw * windowSize.widthRatio * scale
+        let wh = sh * windowSize.heightRatio * scale
         let wx = (sw - ww) / 2
         let wy = sh * 0.245
         // 圆形窗：用正方形居中

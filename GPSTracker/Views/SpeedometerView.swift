@@ -49,7 +49,8 @@ struct SpeedometerView: View {
                                 windowShape: settings.effectiveWindowShape,
                                 accentColor: settings.effectivePalette.accent,
                                 windowSize: settings.mapWindowSize,
-                                immersiveTransparent: settings.immersiveTransparent)
+                                immersiveTransparent: settings.immersiveTransparent,
+                                windowScale: settings.windowScale)
                     .frame(width: geo.size.width, height: geo.size.height)
 
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
@@ -64,6 +65,7 @@ struct SpeedometerView: View {
                               needleStyle: settings.needleStyle,
                               needleFx: settings.needleFx,
                               bezelGlowBoost: settings.bezelGlowBoost,
+                              rhythm: settings.rhythm,
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad)
                     .overlay(alignment: .top) {
                         WeatherBadge(radius: faceR)

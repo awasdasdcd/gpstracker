@@ -195,6 +195,18 @@ final class AppSettings: ObservableObject {
     @Published var dialFrameEnabled: Bool {
         didSet { UserDefaults.standard.set(dialFrameEnabled, forKey: "gpstracker.dialFrameEnabled") }
     }
+    /// 律动感（v2.1.5：来自换肤台 RHYTHM_STYLES，off/soft/beat）
+    @Published var rhythm: String {
+        didSet { UserDefaults.standard.set(rhythm, forKey: "gpstracker.rhythm") }
+    }
+    /// 开窗大小微调倍率（v2.1.5：0.6~1.4，叠加在 mapWindowSize 档位之上）
+    @Published var windowScale: Double {
+        didSet { UserDefaults.standard.set(windowScale, forKey: "gpstracker.windowScale") }
+    }
+    /// 已删除的内置皮肤 key 列表（v2.1.5：长按删除后持久化）
+    @Published var deletedSkinKeys: [String] {
+        didSet { UserDefaults.standard.set(deletedSkinKeys, forKey: "gpstracker.deletedSkinKeys") }
+    }
 
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
@@ -275,6 +287,11 @@ final class AppSettings: ObservableObject {
         } else {
             dialFrameEnabled = true
         }
+        // v2.1.5：律动感、开窗微调、已删除皮肤
+        rhythm = UserDefaults.standard.string(forKey: "gpstracker.rhythm") ?? "off"
+        let wsRaw = UserDefaults.standard.double(forKey: "gpstracker.windowScale")
+        windowScale = wsRaw > 0 ? min(1.4, max(0.6, wsRaw)) : 1.0
+        deletedSkinKeys = UserDefaults.standard.stringArray(forKey: "gpstracker.deletedSkinKeys") ?? []
     }
 
     /// 最终开窗形状：用户手动覆盖优先，否则跟随当前皮肤
