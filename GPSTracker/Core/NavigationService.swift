@@ -25,8 +25,9 @@ final class NavigationService: NSObject, ObservableObject {
     static let shared = NavigationService()
 
     private init() {
+        super.init()
         let raw = UserDefaults.standard.integer(forKey: "gpstracker.naviViewMode")
-        viewMode = ViewMode(rawValue: raw) ?? .threeD
+        if let mode = ViewMode(rawValue: raw) { viewMode = mode }
     }
 
     @Published var phase: NaviPhase = .idle
@@ -50,7 +51,7 @@ final class NavigationService: NSObject, ObservableObject {
 
     /// 导航视角：2D 正俯视 / 3D 低镜头立体（用户可在导航中点小三角切换）
     enum ViewMode: Int { case threeD = 0, twoD = 1 }
-    @Published var viewMode: ViewMode {
+    @Published var viewMode: ViewMode = .threeD {
         didSet { UserDefaults.standard.set(viewMode.rawValue, forKey: "gpstracker.naviViewMode") }
     }
     /// 3D 镜头俯仰角（越大越贴近地面、越立体）。2D 用 0=正俯视。
@@ -161,7 +162,7 @@ final class NavigationService: NSObject, ObservableObject {
     private func applyInnerMap(_ v: NSObject?, degree: CGFloat) {
         guard let v = v as? UIView, let inner = Self.findMapView(v) else { return }
         AMapBridge.setProperty(inner, "showsBuildings", true)
-        AMapBridge.setCameraDegree(inner, degree, animated: true)
+        AMapBridge.setProperty(inner, "cameraDegree", NSNumber(value: Double(degree)))
         AMapBridge.setProperty(inner, "isRotateCameraEnabled", false)
     }
 
