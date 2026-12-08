@@ -188,8 +188,14 @@ final class AppSettings: ObservableObject {
 
     /// 实时生效的调色板：若用户通过网址加载了自定义皮肤，优先用它的配色，
     /// 缺失字段回退到内置皮肤。这样视图层无需区分内置/自定义。
+    /// 【v2.0.3 排除法诊断开关】true=临时忽略网址皮肤配色，只用内置皮肤色。
+    /// 皮肤数据与设置 UI 完全不变，仅不让自定义 Color 进入首屏视图树，
+    /// 用于验证 swift_dynamicCast 首帧崩溃是否来自自定义皮肤注入。
+    private static let diagnosticIgnoreCustomSkin = true
+
     var effectivePalette: SkinPalette {
         let base = skin.palette
+        if Self.diagnosticIgnoreCustomSkin { return base }
         guard let c = CustomSkinManager.shared.skin else { return base }
         return SkinPalette(
             bezel: CustomSkin.color(c.dialFace.first, fallback: base.bezel),
