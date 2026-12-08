@@ -271,9 +271,8 @@ struct NaviPageView: View {
 
     private func showToast(_ text: String) {
         toastText = text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
-            guard self?.toastText == text else { return }
-            self?.toastText = ""
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            if self.toastText == text { self.toastText = "" }
         }
     }
 

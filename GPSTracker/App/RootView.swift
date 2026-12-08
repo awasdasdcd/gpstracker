@@ -186,7 +186,7 @@ struct RootView: View {
                 Spacer(minLength: 0)
 
                 // 2D/3D 视角切换：点一下在「正俯视」与「低镜头立体」间切换
-                Button { navi.toggleTrackMode() } label {
+                Button { navi.toggleTrackMode() } label: {
                     HStack(spacing: 3) {
                         Image(systemName: "location.north.fill")
                             .font(.system(size: 11, weight: .bold))
