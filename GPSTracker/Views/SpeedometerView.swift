@@ -21,16 +21,24 @@ struct SpeedometerView: View {
     @State private var dragStartOffset: Double = 0
     @State private var dragStartX: CGFloat = 0
     @State private var dragStartOffsetX: Double = 0
+    /// 【v2.1.3】本次拖动作用于右盘（音乐）还是左盘（车速），按拖动起点落在左/右半屏判断
+    @State private var dragIsRight = false
 
     var body: some View {
         GeometryReader { geo in
             // 基准半径 × 用户捏合缩放（v2.0.5）
             let baseR = geo.size.width * 0.134
             let effectiveScale = lastStoredScale * gestureScale
-            let faceR = baseR * CGFloat(effectiveScale)
-            let dy = geo.size.height * CGFloat(settings.dialOffsetY)
-            let dx = geo.size.width * CGFloat(settings.dialOffsetX)
-            let centerY = geo.size.height * 0.422 + dy
+            // 【v2.1.3】导航中双盘自动缩小，把视野让给导航路线；退出导航自动恢复
+            let navFactor: CGFloat = navigationActive ? 0.78 : 1.0
+            let faceR = baseR * CGFloat(effectiveScale) * navFactor
+            // 左右盘各自独立位置（v2.1.3）：左盘 dialOffsetX/Y，右盘 dialRightOffsetX/Y
+            let dyL = geo.size.height * CGFloat(settings.dialOffsetY)
+            let dxL = geo.size.width * CGFloat(settings.dialOffsetX)
+            let dyR = geo.size.height * CGFloat(settings.dialRightOffsetY)
+            let dxR = geo.size.width * CGFloat(settings.dialRightOffsetX)
+            let centerYL = geo.size.height * 0.422 + dyL
+            let centerYR = geo.size.height * 0.422 + dyR
 
             ZStack {
                 // 氛围遮罩层：地图之上、双盘之下，中间开窗露地图（含自定义壁纸）
@@ -61,16 +69,19 @@ struct SpeedometerView: View {
                         WeatherBadge(radius: faceR)
                             .padding(.top, faceR * 0.30)
                     }
-                    .position(x: geo.size.width * 0.209 + dx, y: centerY)
+                    .position(x: geo.size.width * 0.209 + dxL, y: centerYL)
 
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
                               charging: battery.charging,
                               palette: settings.effectivePalette,
                               skin: settings.skin,
-                              lyricsEnabled: true,
-                              face: settings.musicFace)
-                    .position(x: geo.size.width * 0.792 + dx, y: centerY - geo.size.height * 0.002)
+                              lyricsEnabled: settings.lyricsEnabled,
+                              face: settings.musicFace,
+                              lyricSizeStep: settings.lyricSizeStep,
+                              lyricRainbow: settings.lyricRainbow,
+                              lyricMarquee: settings.lyricMarquee)
+                    .position(x: geo.size.width * 0.792 + dxR, y: centerYR - geo.size.height * 0.002)
 
                 // 【v2.1.1】开窗中心：本机 GPS 驱动的蓝色箭头车标，随方向实时转动。
                 // 覆盖在高德静态蓝点之上，正北朝上模式下地图不转、箭头转（符合参考图）。
@@ -111,13 +122,27 @@ struct SpeedometerView: View {
                         if dragStartY == 0 && dragStartX == 0 {
                             dragStartY = g.startLocation.y
                             dragStartX = g.startLocation.x
-                            dragStartOffset = settings.dialOffsetY
-                            dragStartOffsetX = settings.dialOffsetX
+                            // 【v2.1.3】按落点左/右半屏决定拖哪个盘，各自独立记忆位置
+                            dragIsRight = g.startLocation.x >= geo.size.width * 0.5
+                            if dragIsRight {
+                                dragStartOffset = settings.dialRightOffsetY
+                                dragStartOffsetX = settings.dialRightOffsetX
+                            } else {
+                                dragStartOffset = settings.dialOffsetY
+                                dragStartOffsetX = settings.dialOffsetX
+                            }
                         }
                         let dy = (g.location.y - dragStartY) / geo.size.height
                         let ddx = (g.location.x - dragStartX) / geo.size.width
-                        settings.dialOffsetY = min(0.22, max(-0.22, dragStartOffset + Double(dy)))
-                        settings.dialOffsetX = min(0.20, max(-0.20, dragStartOffsetX + Double(ddx)))
+                        let newY = min(0.22, max(-0.22, dragStartOffset + Double(dy)))
+                        let newX = min(0.20, max(-0.20, dragStartOffsetX + Double(ddx)))
+                        if dragIsRight {
+                            settings.dialRightOffsetY = newY
+                            settings.dialRightOffsetX = newX
+                        } else {
+                            settings.dialOffsetY = newY
+                            settings.dialOffsetX = newX
+                        }
                     }
                     .onEnded { _ in dragStartY = 0; dragStartX = 0 }
             )

@@ -37,74 +37,82 @@ struct RootView: View {
     private var navigating: Bool { navi.phase == .navigating }
 
     var body: some View {
-        ZStack {
-            // 底图：导航中显示高德导航视图（车头朝上/车道级/红绿灯），其余显示巡航地图。
-            // 导航视图嵌在底图这一层，表盘照常浮在上面 —— 导航画面就出现在车速表界面里。
-            if navigating, let dv = navi.driveViewObject {
-                DriveHost(view: dv)
+        GeometryReader { geo in
+            // 【v2.1.3】用视图实际宽高判断横竖屏（比方向传感器可靠）。
+            // 横屏隐藏底部黑栏，把整屏视野让给导航/地图，突出横屏优势。
+            let landscape = geo.size.width > geo.size.height
+            ZStack {
+                // 底图：导航中显示高德导航视图（车头朝上/车道级/红绿灯），其余显示巡航地图。
+                // 导航视图嵌在底图这一层，表盘照常浮在上面 —— 导航画面就出现在车速表界面里。
+                if navigating, let dv = navi.driveViewObject {
+                    DriveHost(view: dv)
+                        .ignoresSafeArea()
+                } else {
+                    MapSurface(bottomInset: landscape ? 0 : barHeight,
+                               show3DBuildings: settings.show3DBuildings,
+                               showTraffic: settings.showTraffic,
+                               showScale: settings.showScale,
+                               mapMode: tab == .map)
+                        .ignoresSafeArea()
+                }
+
+                // 天气滤镜只铺地图区：导航中不叠加，避免遮挡车道/红绿灯；非导航时且非地图 tab 才铺
+                if !navigating, tab != .map {
+                    WeatherEffectView(kind: weather.kind, enabled: settings.weatherFilterEnabled)
+                        .ignoresSafeArea()
+                }
+
+                content
                     .ignoresSafeArea()
-            } else {
-                MapSurface(bottomInset: barHeight,
-                           show3DBuildings: settings.show3DBuildings,
-                           showTraffic: settings.showTraffic,
-                           showScale: settings.showScale,
-                           mapMode: tab == .map)
-                    .ignoresSafeArea()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                // 导航 HUD：车道条 + 结束按钮，叠在表盘之上、tabBar 之上
+                if navigating {
+                    naviHud(landscape: landscape)
+                }
+
+                // 悬浮「导航」入口：非导航时、且在车速表/地图/指南针页显示（设置页不显示）
+                if !navigating, tab != .settings {
+                    naviEntryButton
+                }
+
+                // 【v2.1.3】底部标签栏仅竖屏显示；横屏彻底隐藏，释放整屏给导航/表盘
+                if !landscape {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        tabBar
+                    }
+                }
+
+                if location.denied { permissionBanner }
             }
-
-            // 天气滤镜只铺地图区：导航中不叠加，避免遮挡车道/红绿灯；非导航时且非地图 tab 才铺
-            if !navigating, tab != .map {
-                WeatherEffectView(kind: weather.kind, enabled: settings.weatherFilterEnabled)
-                    .ignoresSafeArea()
+            .background(Color.black.ignoresSafeArea())
+            .fullScreenCover(isPresented: $showNaviSearch) {
+                NaviPageView()
+                    .environmentObject(location)
+                    .environmentObject(settings)
             }
-
-            content
-                .ignoresSafeArea()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            // 导航 HUD：车道条 + 结束按钮，叠在表盘之上、tabBar 之上
-            if navigating {
-                naviHud
+            .onChange(of: navi.phase) { phase in
+                // 导航真正开始后自动收起搜索面板，让导航视图回到车速表界面显示
+                if phase == .navigating { showNaviSearch = false }
             }
+            .onAppear {
+                Diagnostics.shared.write("root: appeared")
+                location.start()
+                cruise.configureIfNeeded()
+                refreshWeatherIfPossible()
 
-            // 悬浮「导航」入口：非导航时、且在车速表/地图/指南针页显示（设置页不显示）
-            if !navigating, tab != .settings {
-                naviEntryButton
+                // 音乐服务延后 2.5s 启动：不占用启动关键路径，
+                // 万一 MediaRemote 不受支持也只是少一块内容，不会整机崩。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                    Diagnostics.shared.write("root: kick music")
+                    NowPlayingService.shared.start()
+                }
             }
-
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                tabBar
+            // 定位到位 / 坐标变化时刷新天气（服务内部有 10 分钟 + 3km 节流）
+            .onChange(of: location.latitude) { _ in
+                refreshWeatherIfPossible()
             }
-
-            if location.denied { permissionBanner }
-        }
-        .background(Color.black.ignoresSafeArea())
-        .fullScreenCover(isPresented: $showNaviSearch) {
-            NaviPageView()
-                .environmentObject(location)
-                .environmentObject(settings)
-        }
-        .onChange(of: navi.phase) { phase in
-            // 导航真正开始后自动收起搜索面板，让导航视图回到车速表界面显示
-            if phase == .navigating { showNaviSearch = false }
-        }
-        .onAppear {
-            Diagnostics.shared.write("root: appeared")
-            location.start()
-            cruise.configureIfNeeded()
-            refreshWeatherIfPossible()
-
-            // 音乐服务延后 2.5s 启动：不占用启动关键路径，
-            // 万一 MediaRemote 不受支持也只是少一块内容，不会整机崩。
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                Diagnostics.shared.write("root: kick music")
-                NowPlayingService.shared.start()
-            }
-        }
-        // 定位到位 / 坐标变化时刷新天气（服务内部有 10 分钟 + 3km 节流）
-        .onChange(of: location.latitude) { _ in
-            refreshWeatherIfPossible()
         }
     }
 
@@ -154,7 +162,7 @@ struct RootView: View {
     }
 
     /// 导航中的悬浮信息：顶部道路/剩余/红绿灯，底部车道条 + 结束按钮
-    private var naviHud: some View {
+    private func naviHud(landscape: Bool) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
                 Button { navi.stopNavi() } label: {
@@ -228,7 +236,15 @@ struct RootView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.6)))
+            // 【v2.1.3 视觉融合】毛玻璃 + 渐变描边替代生硬纯黑块，让顶部条融进地图
+            .background(
+                RoundedRectangle(cornerRadius: 15)
+                    .fill(.ultraThinMaterial)
+                    .opacity(0.82)
+                    .overlay(RoundedRectangle(cornerRadius: 15)
+                        .stroke(Color.white.opacity(0.16), lineWidth: 0.8))
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 3)
+            )
             .allowsHitTesting(true)
             .padding(.horizontal, 14)
             .padding(.top, 8)
@@ -253,7 +269,8 @@ struct RootView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, barHeight + 12)
+            // 【v2.1.3】横屏无底栏，结束按钮贴近屏幕底部；竖屏保留底栏高度
+            .padding(.bottom, landscape ? 16 : barHeight + 12)
             .allowsHitTesting(true)
         }
         // 注意：不要在外层加 allowsHitTesting(false) —— 它会连带禁用内部按钮的点击，

@@ -183,7 +183,10 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(v, "showTurnArrow", true)
         AMapBridge.setProperty(v, "showTrafficLights", true)
         AMapBridge.setProperty(v, "showCamera", true)
-        AMapBridge.setProperty(v, "showCar", true)
+        // 【v2.1.3 双箭头修复】关掉高德原生车标，只保留本机 GPS 箭头（LocalHeadingPuck）。
+        // 用户要求"GPS 只靠本机"，两个车标叠加会看到两个箭头。showCar 是独立开关，
+        // 关掉它不影响路线/转向/红绿灯（路线由 showRoute 控制，v2.1.0 已验证）。
+        AMapBridge.setProperty(v, "showCar", false)
 
         // 【朝向跟随】高德默认 trackingMode=MapNorth(正北朝上)，转手机/转向时地图不跟随。
         // 【v2.1.0】只用 KVC（有 responds 保护，属性缺失安全返回），移除裸 IMP setTrackingMode: 以根治闪退。

@@ -454,6 +454,10 @@ struct MusicDialView: View {
     var skin: DialSkin = .classic
     var lyricsEnabled: Bool = true
     var face: MusicFace = .cover
+    // 【v2.1.3】歌词字号/彩色/跑马灯（由设置传入，默认保持原样）
+    var lyricSizeStep: Int = 0
+    var lyricRainbow: Bool = false
+    var lyricMarquee: Bool = true
 
     @ObservedObject private var music = NowPlayingService.shared
     @ObservedObject private var lyrics = LyricsService.shared
@@ -674,20 +678,32 @@ struct MusicDialView: View {
     }
 
     /// 歌词：当前行高亮 + 下一行淡出；去掉上一行，避免挤压歌名
+    /// 【v2.1.3】字号可按档位放大、彩色渐变字、长句跑马灯
     private var lyricBlock: some View {
         let line = lyrics.line(at: music.elapsed)
+        // 字号档位：0 标准 / 1 大 / 2 特大
+        let bump: CGFloat = lyricSizeStep == 2 ? 1.30 : (lyricSizeStep == 1 ? 1.14 : 1.0)
+        let curSize = max(10, r * 0.112) * bump
+        let nextSize = max(8, r * 0.086) * bump
         return VStack(spacing: r * 0.018) {
             if !line.cur.isEmpty {
-                Text(line.cur)
-                    .font(.system(size: max(10, r * 0.112), weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.72)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(r * 0.006)
-                    .shadow(color: palette.accent.opacity(0.55), radius: 4, y: 0)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .animation(.easeInOut(duration: 0.28), value: line.cur)
+                // 跑马灯只对过长的单行生效（字数 > 12），短句照常居中显示
+                let needMarquee = lyricMarquee && line.cur.count > 12
+                Group {
+                    if needMarquee {
+                        MarqueeText(text: line.cur,
+                                    size: curSize,
+                                    colorful: lyricRainbow)
+                    } else {
+                        lyricText(line.cur, size: curSize, colorful: lyricRainbow)
+                            .font(.system(size: curSize, weight: .bold))
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(r * 0.006)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .shadow(color: palette.accent.opacity(0.55), radius: 4, y: 0)
+                .animation(.easeInOut(duration: 0.28), value: line.cur)
             } else if lyrics.lines.isEmpty {
                 Text("♪  歌词加载中…")
                     .font(.system(size: max(8, r * 0.082), weight: .regular))
@@ -697,7 +713,7 @@ struct MusicDialView: View {
 
             if !line.next.isEmpty {
                 Text(line.next)
-                    .font(.system(size: max(8, r * 0.086), weight: .regular))
+                    .font(.system(size: nextSize, weight: .regular))
                     .foregroundColor(.white.opacity(0.40))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -711,6 +727,33 @@ struct MusicDialView: View {
                                    .init(color: .white.opacity(0.35), location: 1)],
                            startPoint: .top, endPoint: .bottom)
         )
+    }
+
+    /// 单行歌词：彩色时用彩虹渐变填充，否则纯白
+    @ViewBuilder
+    private func lyricText(_ text: String, size: CGFloat, colorful: Bool) -> some View {
+        if colorful {
+            Text(text)
+                .font(.system(size: size, weight: .bold))
+                .foregroundColor(.clear)
+                .overlay(
+                    LinearGradient(colors: [Color(red: 1.0, green: 0.42, blue: 0.52),
+                                            Color(red: 1.0, green: 0.78, blue: 0.32),
+                                            Color(red: 0.42, green: 0.94, blue: 0.66),
+                                            Color(red: 0.36, green: 0.72, blue: 1.0),
+                                            Color(red: 0.78, green: 0.52, blue: 1.0)],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .mask(Text(text).font(.system(size: size, weight: .bold)))
+                )
+                .lineLimit(2)
+                .minimumScaleFactor(0.72)
+        } else {
+            Text(text)
+                .font(.system(size: size, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.72)
+        }
     }
 
     private var progressLine: some View {
@@ -762,5 +805,73 @@ struct MusicDialView: View {
     private func timeText(_ t: TimeInterval) -> String {
         let total = Int(max(0, t))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// 【v2.1.3】歌词跑马灯：长句在固定宽度内左右往返滚动。
+/// 用 TimelineView(.animation) 驱动（iOS 15+ 可用），纯 SwiftUI，不依赖定时器/显示链接。
+private struct MarqueeText: View {
+    let text: String
+    let size: CGFloat
+    var colorful: Bool = false
+
+    private let speed: CGFloat = 26        // 每秒滚动点数
+    private let gap: CGFloat = 18          // 往返两端停顿留白
+
+    var body: some View {
+        GeometryReader { geo in
+            let boxW = geo.size.width
+            let uiFont = UIFont.systemFont(ofSize: size, weight: .bold)
+            let textW = (text as NSString).size(withAttributes: [.font: uiFont]).width
+            let over = max(0, textW - boxW + gap)
+            TimelineView(.animation) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let travel = over / speed                       // 单程秒数
+                let cycle = max(0.01, travel * 2 + 2)           // 一个完整往返 + 两端停顿
+                let p = t.truncatingRemainder(dividingBy: Double(cycle))
+                let x: CGFloat = {
+                    guard over > 0 else { return 0 }
+                    if p < 1 { return 0 }                                   // 起点停顿 1s
+                    if p < 1 + Double(travel) {                              // 向左滚
+                        return -CGFloat((p - 1) / Double(travel)) * over
+                    } else if p < 2 + Double(travel) {                        // 终点停顿 1s
+                        return -over
+                    } else {                                                 // 向右滚回
+                        return -CGFloat(1 - (p - 2 - Double(travel)) / Double(travel)) * over
+                    }
+                }()
+                marqueeContent
+                    .font(.system(size: size, weight: .bold))
+                    .frame(width: boxW, alignment: .leading)
+                    .offset(x: x)
+                    .clipped()
+            }
+        }
+        .frame(height: max(30, size * 1.35))
+        .clipped()
+    }
+
+    @ViewBuilder
+    private var marqueeContent: some View {
+        if colorful {
+            Text(text)
+                .foregroundColor(.clear)
+                .overlay(
+                    LinearGradient(colors: [Color(red: 1.0, green: 0.42, blue: 0.52),
+                                            Color(red: 1.0, green: 0.78, blue: 0.32),
+                                            Color(red: 0.42, green: 0.94, blue: 0.66),
+                                            Color(red: 0.36, green: 0.72, blue: 1.0),
+                                            Color(red: 0.78, green: 0.52, blue: 1.0)],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .mask(Text(text).font(.system(size: size, weight: .bold)))
+                )
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        } else {
+            Text(text)
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
     }
 }

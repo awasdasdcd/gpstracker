@@ -142,12 +142,12 @@ struct SettingsView: View {
 
                 Divider().background(Theme.stroke)
 
-                // 表盘大小：盘上双指捏合缩放、单指拖动（上下+左右），这里显示比例并可一键复位
+                // 表盘大小：盘上双指捏合缩放、单指拖动（左右盘可分别拖动定位）
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Theme.cyan)
-                    Text("表盘 \(Int(settings.dialScale * 100))% · 捏合缩放 / 拖动定位")
+                    Text("表盘 \(Int(settings.dialScale * 100))% · 捏合缩放 / 左右盘分别拖动")
                         .font(.system(size: 11))
                         .foregroundColor(Theme.textDim)
                     Spacer()
@@ -155,6 +155,8 @@ struct SettingsView: View {
                         settings.dialScale = 1.0
                         settings.dialOffsetY = 0
                         settings.dialOffsetX = 0
+                        settings.dialRightOffsetY = 0
+                        settings.dialRightOffsetX = 0
                     } label: {
                         Text("复位")
                             .font(.system(size: 11, weight: .semibold))
@@ -681,6 +683,31 @@ struct SettingsView: View {
                         Text(music.source)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundColor(Theme.textDim)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.1.3】歌词字号档位
+                    tuneRow(icon: "textformat.size", title: "歌词字号") {
+                        Picker("", selection: $settings.lyricSizeStep) {
+                            Text("标准").tag(0)
+                            Text("大").tag(1)
+                            Text("特大").tag(2)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 190)
+                    }
+
+                    // 【v2.1.3】歌词彩色字
+                    tuneRow(icon: "paintbrush.fill", title: "彩色歌词") {
+                        Toggle("", isOn: $settings.lyricRainbow)
+                            .labelsHidden().tint(Theme.cyan)
+                    }
+
+                    // 【v2.1.3】歌词跑马灯（长句滚动）
+                    tuneRow(icon: "arrow.left.and.right", title: "歌词跑马灯") {
+                        Toggle("", isOn: $settings.lyricMarquee)
+                            .labelsHidden().tint(Theme.cyan)
                     }
                 }
 

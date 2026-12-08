@@ -76,6 +76,19 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 【v2.1.3】歌词字号档位：0=标准 1=大 2=特大
+    @Published var lyricSizeStep: Int {
+        didSet { UserDefaults.standard.set(lyricSizeStep, forKey: "gpstracker.lyricSizeStep") }
+    }
+    /// 【v2.1.3】歌词彩色字开关：当前行按彩虹渐变上色
+    @Published var lyricRainbow: Bool {
+        didSet { UserDefaults.standard.set(lyricRainbow, forKey: "gpstracker.lyricRainbow") }
+    }
+    /// 【v2.1.3】歌词跑马灯开关：长句单行横向滚动
+    @Published var lyricMarquee: Bool {
+        didSet { UserDefaults.standard.set(lyricMarquee, forKey: "gpstracker.lyricMarquee") }
+    }
+
     /// 表盘形态：经典 / 雷达 / 数字屏 / 光环（持久化）
     @Published var dialStyle: DialStyle {
         didSet {
@@ -133,9 +146,18 @@ final class AppSettings: ObservableObject {
     @Published var dialOffsetY: Double {
         didSet { UserDefaults.standard.set(dialOffsetY, forKey: "gpstracker.dialOffsetY") }
     }
-    /// 表盘整体水平偏移（v2.1.2：盘上左右拖动调节，负=左移，正=右移，单位=屏宽比例）
+    /// 左盘（车速）水平偏移（v2.1.2：盘上左右拖动调节，负=左移，正=右移，单位=屏宽比例）
     @Published var dialOffsetX: Double {
         didSet { UserDefaults.standard.set(dialOffsetX, forKey: "gpstracker.dialOffsetX") }
+    }
+
+    /// 【v2.1.3】右盘（音乐）独立水平偏移：与左盘分开拖动，负=左移，正=右移
+    @Published var dialRightOffsetX: Double {
+        didSet { UserDefaults.standard.set(dialRightOffsetX, forKey: "gpstracker.dialRightOffsetX") }
+    }
+    /// 【v2.1.3】右盘（音乐）独立垂直偏移：负=上移，正=下移（单位=屏高比例）
+    @Published var dialRightOffsetY: Double {
+        didSet { UserDefaults.standard.set(dialRightOffsetY, forKey: "gpstracker.dialRightOffsetY") }
     }
 
     /// 地图开窗大小档位（v2.1.2：来自换肤台 MAP_SIZE）
@@ -181,6 +203,13 @@ final class AppSettings: ObservableObject {
         } else {
             lyricsEnabled = true
         }
+        lyricSizeStep = UserDefaults.standard.integer(forKey: "gpstracker.lyricSizeStep")
+        lyricRainbow = UserDefaults.standard.bool(forKey: "gpstracker.lyricRainbow")
+        if let mq = UserDefaults.standard.object(forKey: "gpstracker.lyricMarquee") as? Bool {
+            lyricMarquee = mq
+        } else {
+            lyricMarquee = true
+        }
         let styleRaw = UserDefaults.standard.string(forKey: "gpstracker.dialStyle") ?? DialStyle.classic.rawValue
         dialStyle = DialStyle(rawValue: styleRaw) ?? .classic
         let atmoRaw = UserDefaults.standard.string(forKey: "gpstracker.atmosphere") ?? AtmosphereSkin.none.rawValue
@@ -211,6 +240,15 @@ final class AppSettings: ObservableObject {
         dialScale = scaleRaw > 0 ? min(1.35, max(0.55, scaleRaw)) : 1.0
         dialOffsetY = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetY")
         dialOffsetX = UserDefaults.standard.double(forKey: "gpstracker.dialOffsetX")
+        // 【v2.1.3】右盘独立位置：首次升级时跟随左盘，之后各自记忆
+        let ud = UserDefaults.standard
+        if ud.object(forKey: "gpstracker.dialRightOffsetX") == nil {
+            dialRightOffsetX = dialOffsetX
+            dialRightOffsetY = dialOffsetY
+        } else {
+            dialRightOffsetX = ud.double(forKey: "gpstracker.dialRightOffsetX")
+            dialRightOffsetY = ud.double(forKey: "gpstracker.dialRightOffsetY")
+        }
 
         let mwRaw = UserDefaults.standard.string(forKey: "gpstracker.mapWindowSize") ?? ""
         mapWindowSize = MapWindowSize(rawValue: mwRaw) ?? .mid
