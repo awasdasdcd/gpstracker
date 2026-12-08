@@ -32,7 +32,7 @@ struct SpeedometerView: View {
                               altitude: loc.altitude,
                               hasFix: loc.hasFix,
                               size: faceR * 2,
-                              palette: settings.skin.palette,
+                              palette: settings.effectivePalette,
                               skin: settings.skin,
                               style: settings.dialStyle,
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad)
@@ -45,7 +45,7 @@ struct SpeedometerView: View {
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
                               charging: battery.charging,
-                              palette: settings.skin.palette,
+                              palette: settings.effectivePalette,
                               skin: settings.skin,
                               lyricsEnabled: true,
                               face: settings.musicFace)

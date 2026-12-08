@@ -186,6 +186,25 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 实时生效的调色板：若用户通过网址加载了自定义皮肤，优先用它的配色，
+    /// 缺失字段回退到内置皮肤。这样视图层无需区分内置/自定义。
+    var effectivePalette: SkinPalette {
+        let base = skin.palette
+        guard let c = CustomSkinManager.shared.skin else { return base }
+        return SkinPalette(
+            bezel: CustomSkin.color(c.dialFace.first, fallback: base.bezel),
+            bezelGlow: CustomSkin.color(c.accent.isEmpty ? nil : c.accent, fallback: base.bezelGlow),
+            rim: CustomSkin.color(c.dialArc.isEmpty ? nil : c.dialArc, fallback: base.rim),
+            tick: CustomSkin.color(c.dialTick.isEmpty ? nil : c.dialTick, fallback: base.tick),
+            bigNum: CustomSkin.color(c.dialBig.isEmpty ? nil : c.dialBig, fallback: base.bigNum),
+            unit: CustomSkin.color(c.dialUnit.isEmpty ? nil : c.dialUnit, fallback: base.unit),
+            needle: CustomSkin.color(c.needle.isEmpty ? nil : c.needle, fallback: base.needle),
+            battery: CustomSkin.color(c.accent.isEmpty ? nil : c.accent, fallback: base.battery),
+            cardBg: CustomSkin.color(c.musicCard.first, fallback: base.cardBg),
+            accent: CustomSkin.color(c.accent.isEmpty ? nil : c.accent, fallback: base.accent)
+        )
+    }
+
     func applyPreset(_ p: Preset) {
         switch p {
         case .cyber:

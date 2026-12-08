@@ -14,6 +14,10 @@ struct SettingsView: View {
     @State private var logText: String = ""
     @State private var showWallpaperPicker = false
     @State private var pickedWallpaper: UIImage? = nil
+    // 网址换肤
+    @State private var skinURLText: String = ""
+    @State private var skinLoading = false
+    @State private var skinMessage: String = ""
 
     var body: some View {
         ScrollView {
@@ -97,6 +101,84 @@ struct SettingsView: View {
                             .padding(.vertical, 2)
                         }
                         .frame(height: 68)
+                    }
+                }
+
+                // 网址换肤：粘贴皮肤预览台网址，解析其中的配色并重启生效
+                section("网址换肤") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "link.badge.plus")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Theme.cyan)
+                            Text("粘贴皮肤网址，读取其中的配色")
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.textDim)
+                        }
+
+                        TextField("https://…皮肤预览台网址", text: $skinURLText)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled(true)
+                            .font(.system(size: 12))
+                            .onAppear {
+                                if skinURLText.isEmpty { skinURLText = CustomSkinManager.shared.sourceURL }
+                            }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                skinLoading = true
+                                skinMessage = ""
+                                CustomSkinManager.shared.load(from: skinURLText) { ok, msg in
+                                    skinLoading = false
+                                    skinMessage = msg
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if skinLoading {
+                                        ProgressView().scaleEffect(0.8)
+                                    }
+                                    Text(skinLoading ? "读取中…" : "应用皮肤")
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 32)
+                                .background(Capsule().fill(Theme.blue))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(skinLoading || skinURLText.trimmingCharacters(in: .whitespaces).isEmpty)
+
+                            if CustomSkinManager.shared.isActive {
+                                Button {
+                                    CustomSkinManager.shared.clear()
+                                    skinURLText = ""
+                                    skinMessage = "已恢复内置皮肤，重启应用后生效"
+                                } label: {
+                                    Text("清除")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .frame(width: 60, height: 32)
+                                        .background(Capsule().fill(Theme.red.opacity(0.8)))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        if !skinMessage.isEmpty {
+                            Text(skinMessage)
+                                .font(.system(size: 11))
+                                .foregroundColor(skinMessage.contains("失败") || skinMessage.contains("未") ? Theme.red : Theme.green)
+                        }
+                        if let active = CustomSkinManager.shared.skin {
+                            HStack(spacing: 6) {
+                                Circle().fill(CustomSkin.color(active.accent.isEmpty ? nil : active.accent, fallback: Theme.cyan))
+                                    .frame(width: 12, height: 12)
+                                Text("当前：\(active.displayName)（重启后完全生效）")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(Theme.textDim)
+                            }
+                        }
                     }
                 }
 
@@ -561,7 +643,7 @@ struct SettingsView: View {
     /// 音乐盘风格卡
     private func musicFaceCard(_ face: MusicFace) -> some View {
         let selected = settings.musicFace == face
-        let accent = settings.skin.palette.accent
+        let accent = settings.effectivePalette.accent
         return Button { settings.musicFace = face } label: {
             VStack(spacing: 6) {
                 ZStack {
@@ -654,7 +736,7 @@ struct SettingsView: View {
     /// 表盘形态预览卡
     private func styleCard(_ style: DialStyle) -> some View {
         let selected = settings.dialStyle == style
-        let p = settings.skin.palette
+        let p = settings.effectivePalette
         return Button {
             settings.dialStyle = style
         } label: {

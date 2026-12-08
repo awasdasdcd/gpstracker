@@ -1,0 +1,292 @@
+import Foundation
+import SwiftUI
+
+/// 自定义皮肤：粘贴「RideSpeed 皮肤换肤预览台」网址后，从页面内嵌的 JS 皮肤定义中
+/// 解析出当前选中的皮肤组合（背景遮罩 / 速度盘 / 音乐盘）并应用。
+///
+/// 该页面结构（已核实）：
+///   const MASK_SKINS  = { cyber:{name,accent,wash:[..],...}, ... }
+///   const DIAL_SKINS  = { cyber:{name,accent,arc,tick,big,unit,needle,face:[..],...}, ... }
+///   const MUSIC_SKINS = { cyber:{name,accent,ring,cover:[..],card:[..],title,sub,prog,...}, ... }
+///   const PRESETS     = { cyber:{mask:"cyber",dial:"cyber",music:"cyber"}, ... }
+///   const state = { mask:"cyber", dial:"cyber", music:"cyber", ... }
+///
+/// 我们读取 state 指定的 key，从各表里取对应配色，转成 App 可用的颜色字段。
+struct CustomSkin: Equatable {
+
+    var name: String = ""
+    var accent: String = ""
+    // 速度盘
+    var dialArc: String = ""
+    var dialTick: String = ""
+    var dialBig: String = ""
+    var dialUnit: String = ""
+    var needle: String = ""
+    var dialFace: [String] = []
+    // 背景遮罩
+    var wash: [String] = []
+    var background: String = ""
+    // 音乐盘
+    var musicCard: [String] = []
+    var musicTitle: String = ""
+    var musicSub: String = ""
+
+    var displayName: String { name.isEmpty ? "网址皮肤" : name }
+
+    /// 把任意 hex 字符串转 Color，宽松处理，失败返回 fallback
+    static func color(_ hex: String?, fallback: Color) -> Color {
+        guard var s = hex else { return fallback }
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        if s.hasPrefix("0x") || s.hasPrefix("0X") { s.removeFirst(2) }
+        var alpha: Double = 1
+        if s.count == 8, let v = UInt32(s, radix: 16) {
+            alpha = Double((v >> 24) & 0xFF) / 255.0
+            s = String(format: "%06X", v & 0xFFFFFF)
+        }
+        guard s.count == 6, let v = UInt32(s, radix: 16) else { return fallback }
+        return Color(.sRGB,
+                     red: Double((v >> 16) & 0xFF) / 255.0,
+                     green: Double((v >> 8) & 0xFF) / 255.0,
+                     blue: Double(v & 0xFF) / 255.0,
+                     opacity: alpha)
+    }
+}
+
+// MARK: - 轻量 JS 对象解析
+// 这些皮肤表是「简单 JS 对象字面量」：key:{字段:值, 字段:[...], ...}，
+// 没有嵌套函数/复杂表达式。用一个括号深度扫描器提取指定 const 对象的源码，
+// 再用正则取字段，足够覆盖该页面，且不依赖任何第三方库。
+enum SkinJSParser {
+
+    /// 从源码里提取 `const NAME = { ... }` 的大括号内容（按深度配平）
+    static func objectBody(_ src: String, named name: String) -> String? {
+        guard let range = src.range(of: "const \(name)") else { return nil }
+        var i = range.upperBound
+        // 找到第一个 {
+        while i < src.endIndex, src[i] != "{" { i = src.index(after: i) }
+        guard i < src.endIndex else { return nil }
+        let start = i
+        var depth = 0
+        var inStr = false
+        var esc = false
+        while i < src.endIndex {
+            let ch = src[i]
+            if inStr {
+                if esc { esc = false }
+                else if ch == "\\" { esc = true }
+                else if ch == "\"" { inStr = false }
+            } else {
+                if ch == "\"" { inStr = true }
+                else if ch == "{" { depth += 1 }
+                else if ch == "}" {
+                    depth -= 1
+                    if depth == 0 {
+                        return String(src[src.index(after: start)..<i])
+                    }
+                }
+            }
+            i = src.index(after: i)
+        }
+        return nil
+    }
+
+    /// 提取字符串字段： key:"value" 或 key:'value'
+    static func string(_ body: String, key: String) -> String? {
+        let p = "(?:^|[\\s,])\(key)\\s*:\\s*\"([^\"]*)\""
+        guard let re = try? NSRegularExpression(pattern: p, options: []) else { return nil }
+        let ns = body as NSString
+        guard let m = re.firstMatch(in: body, options: [], range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1 else { return nil }
+        return ns.substring(with: m.range(at: 1))
+    }
+
+    /// 提取数组字段： key:["#aaa","#bbb"]
+    static func array(_ body: String, key: String) -> [String] {
+        let p = "(?:^|[\\s,])\(key)\\s*:\\s*\\[([^\\]]*)\\]"
+        guard let re = try? NSRegularExpression(pattern: p, options: []) else { return [] }
+        let ns = body as NSString
+        guard let m = re.firstMatch(in: body, options: [], range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1 else { return [] }
+        let raw = ns.substring(with: m.range(at: 1))
+        let q = "\"([^\"]*)\""
+        guard let qre = try? NSRegularExpression(pattern: q, options: []) else { return [] }
+        let qns = raw as NSString
+        var out: [String] = []
+        for qm in qre.matches(in: raw, options: [], range: NSRange(location: 0, length: qns.length)) {
+            if qm.numberOfRanges > 1 { out.append(qns.substring(with: qm.range(at: 1))) }
+        }
+        return out
+    }
+}
+
+/// 自定义皮肤管理器
+final class CustomSkinManager: ObservableObject {
+
+    static let shared = CustomSkinManager()
+
+    private let urlKey = "gpstracker.customSkinURL"
+    private let archiveKey = "gpstracker.customSkinArchive"  // 存解析后的字段字典
+
+    @Published var skin: CustomSkin?
+    @Published var sourceURL: String = ""
+    @Published var lastError: String = ""
+
+    private init() {
+        sourceURL = UserDefaults.standard.string(forKey: urlKey) ?? ""
+        if let d = UserDefaults.standard.dictionary(forKey: archiveKey) {
+            skin = Self.fromDict(d)
+        }
+    }
+
+    var isActive: Bool { skin != nil }
+
+    // MARK: - 存档（纯字典，Codable 友好）
+    private func toDict(_ s: CustomSkin) -> [String: Any] {
+        return [
+            "name": s.name, "accent": s.accent,
+            "dialArc": s.dialArc, "dialTick": s.dialTick, "dialBig": s.dialBig,
+            "dialUnit": s.dialUnit, "needle": s.needle, "dialFace": s.dialFace,
+            "wash": s.wash, "background": s.background,
+            "musicCard": s.musicCard, "musicTitle": s.musicTitle, "musicSub": s.musicSub
+        ]
+    }
+    private static func fromDict(_ d: [String: Any]) -> CustomSkin {
+        var s = CustomSkin()
+        s.name = d["name"] as? String ?? ""
+        s.accent = d["accent"] as? String ?? ""
+        s.dialArc = d["dialArc"] as? String ?? ""
+        s.dialTick = d["dialTick"] as? String ?? ""
+        s.dialBig = d["dialBig"] as? String ?? ""
+        s.dialUnit = d["dialUnit"] as? String ?? ""
+        s.needle = d["needle"] as? String ?? ""
+        s.dialFace = d["dialFace"] as? [String] ?? []
+        s.wash = d["wash"] as? [String] ?? []
+        s.background = d["background"] as? String ?? ""
+        s.musicCard = d["musicCard"] as? [String] ?? []
+        s.musicTitle = d["musicTitle"] as? String ?? ""
+        s.musicSub = d["musicSub"] as? String ?? ""
+        return s
+    }
+
+    // MARK: - 从网址加载
+    func load(from urlString: String, completion: @escaping (Bool, String) -> Void) {
+        var trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            finish(false, "请输入皮肤网址", completion); return
+        }
+        if !trimmed.hasPrefix("http://") && !trimmed.hasPrefix("https://") {
+            trimmed = "https://" + trimmed
+        }
+        guard let url = URL(string: trimmed) else {
+            finish(false, "网址格式不正确", completion); return
+        }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, error in
+            guard let self = self else { return }
+            guard let data = data, error == nil else {
+                self.finish(false, "下载失败：\(error?.localizedDescription ?? "无数据")", completion)
+                return
+            }
+            let html = String(data: data, encoding: .utf8)
+                ?? String(data: data, encoding: .unicode)
+                ?? String(data: data, encoding: .isoLatin1)
+                ?? ""
+            guard !html.isEmpty else {
+                self.finish(false, "页面内容无法解码", completion); return
+            }
+            if let skin = Self.parse(html) {
+                DispatchQueue.main.async {
+                    self.skin = skin
+                    self.sourceURL = trimmed
+                    self.lastError = ""
+                    UserDefaults.standard.set(trimmed, forKey: self.urlKey)
+                    UserDefaults.standard.set(self.toDict(skin), forKey: self.archiveKey)
+                    completion(true, "已应用「\(skin.displayName)」，重启应用后完全生效")
+                }
+            } else {
+                self.finish(false, "未在该页面找到皮肤定义（需是 RideSpeed 换肤台页面）", completion)
+            }
+        }.resume()
+    }
+
+    private func finish(_ ok: Bool, _ msg: String, _ completion: @escaping (Bool, String) -> Void) {
+        DispatchQueue.main.async { self.lastError = ok ? "" : msg; completion(ok, msg) }
+    }
+
+    // MARK: - 解析 HTML
+    static func parse(_ html: String) -> CustomSkin? {
+        let maskBody = SkinJSParser.objectBody(html, named: "MASK_SKINS")
+        let dialBody = SkinJSParser.objectBody(html, named: "DIAL_SKINS")
+        let musicBody = SkinJSParser.objectBody(html, named: "MUSIC_SKINS")
+        let stateBody = SkinJSParser.objectBody(html, named: "state") ?? ""
+
+        // state 里选中的 key（宽松：直接对整个 html 正则 state 片段）
+        func stateKey(_ name: String, default d: String) -> String {
+            let p = "\(name)\\s*:\\s*\"([^\"]+)\""
+            // 只在 state 定义附近找，避免匹配到别处
+            let searchArea = String(html.prefix(min(html.count, 32000)))
+            guard let re = try? NSRegularExpression(pattern: p, options: []) else { return d }
+            let ns = searchArea as NSString
+            guard let m = re.firstMatch(in: searchArea, options: [], range: NSRange(location: 0, length: ns.length)),
+                  m.numberOfRanges > 1 else { return d }
+            return ns.substring(with: m.range(at: 1))
+        }
+        // state 定义在 html 后半段，直接全局找但限定 `const state = {` 之后 300 字符
+        func selectedKey(_ name: String, default d: String) -> String {
+            guard let r = html.range(of: "const state"),
+                  let brace = html[r.upperBound...].firstIndex(of: "{") else { return d }
+            let tail = String(html[brace...].prefix(400))
+            let p = "(?:^|[\\s,:])\(name)\\s*:\\s*\"([^\"]+)\""
+            guard let re = try? NSRegularExpression(pattern: p, options: []) else { return d }
+            let ns = tail as NSString
+            guard let m = re.firstMatch(in: tail, options: [], range: NSRange(location: 0, length: ns.length)),
+                  m.numberOfRanges > 1 else { return d }
+            return ns.substring(with: m.range(at: 1))
+        }
+
+        let maskKey = selectedKey("mask", default: "cyber")
+        let dialKey = selectedKey("dial", default: "cyber")
+        let musicKey = selectedKey("music", default: "cyber")
+
+        // 从各表里取选中 key 的字段（用带 key 边界的正则取一段）
+        func fields(_ body: String?, key: String) -> String {
+            guard let body = body else { return "" }
+            let p = "(?:^|[\\s,])\(key)\\s*:\\s*\\{"
+            guard let re = try? NSRegularExpression(pattern: p, options: []) else { return "" }
+            let ns = body as NSString
+            guard let m = re.firstMatch(in: body, options: [], range: NSRange(location: 0, length: ns.length)) else { return "" }
+            let from = Int(m.range.upperBound) - 1  // {
+            let tail = String(body[body.index(body.startIndex, offsetBy: from)...].prefix(600))
+            return tail
+        }
+
+        let m = fields(maskBody, key: maskKey)
+        let d = fields(dialBody, key: dialKey)
+        let mu = fields(musicBody, key: musicKey)
+        guard !d.isEmpty || !m.isEmpty || !mu.isEmpty else { return nil }
+
+        var s = CustomSkin()
+        s.name = SkinJSParser.string(d, key: "name") ?? SkinJSParser.string(m, key: "name") ?? "网址皮肤"
+        s.accent = SkinJSParser.string(d, key: "accent") ?? SkinJSParser.string(m, key: "accent") ?? ""
+        s.dialArc = SkinJSParser.string(d, key: "arc") ?? s.accent
+        s.dialTick = SkinJSParser.string(d, key: "tick") ?? ""
+        s.dialBig = SkinJSParser.string(d, key: "big") ?? ""
+        s.dialUnit = SkinJSParser.string(d, key: "unit") ?? ""
+        s.needle = SkinJSParser.string(d, key: "needle") ?? ""
+        s.dialFace = SkinJSParser.array(d, key: "face")
+        s.wash = SkinJSParser.array(m, key: "wash")
+        s.background = s.wash.first ?? ""
+        s.musicCard = SkinJSParser.array(mu, key: "card")
+        s.musicTitle = SkinJSParser.string(mu, key: "title") ?? ""
+        s.musicSub = SkinJSParser.string(mu, key: "sub") ?? ""
+        return s
+    }
+
+    func clear() {
+        skin = nil
+        sourceURL = ""
+        lastError = ""
+        UserDefaults.standard.removeObject(forKey: urlKey)
+        UserDefaults.standard.removeObject(forKey: archiveKey)
+    }
+}
