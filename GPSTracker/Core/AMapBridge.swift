@@ -142,6 +142,18 @@ enum AMapBridge {
         return true
     }
 
+    /// 设置地图相机俯仰角：setCameraDegree:animated:duration: (CGFloat, BOOL, CGFloat)
+    /// KVC 直接写 cameraDegree 在导航锁车态会被 SDK 内部覆盖，必须用这个方法才生效。
+    @discardableResult
+    static func setCameraDegree(_ obj: NSObject, _ degree: CGFloat, animated: Bool = false) -> Bool {
+        let sel = NSSelectorFromString("setCameraDegree:animated:duration:")
+        guard obj.responds(to: sel) else { return false }
+        guard let cls = object_getClass(obj), let m = class_getInstanceMethod(cls, sel) else { return false }
+        typealias F = @convention(c) (AnyObject, Selector, CGFloat, Bool, CGFloat) -> Void
+        unsafeBitCast(method_getImplementation(m), to: F.self)(obj, sel, degree, animated, 0)
+        return true
+    }
+
     /// 创建视图类实例：alloc + initWithFrame:
     static func makeView(_ className: String, frame: CGRect) -> NSObject? {
         guard let cls: AnyClass = NSClassFromString(className) else { return nil }

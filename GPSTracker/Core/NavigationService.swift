@@ -24,6 +24,11 @@ final class NavigationService: NSObject, ObservableObject {
 
     static let shared = NavigationService()
 
+    private init() {
+        let raw = UserDefaults.standard.integer(forKey: "gpstracker.naviViewMode")
+        viewMode = ViewMode(rawValue: raw) ?? .threeD
+    }
+
     @Published var phase: NaviPhase = .idle
     @Published var results: [POIItem] = []
     @Published var errorText: String = ""
@@ -42,6 +47,15 @@ final class NavigationService: NSObject, ObservableObject {
     @Published var laneSelect: String = ""      // 例如 "255|0|0|0"
     @Published var laneVisible = false
     @Published var laneKey: Int = 0             // 用于判断车道是否变化，避免无谓重绘
+
+    /// 导航视角：2D 正俯视 / 3D 低镜头立体（用户可在导航中点小三角切换）
+    enum ViewMode: Int { case threeD = 0, twoD = 1 }
+    @Published var viewMode: ViewMode {
+        didSet { UserDefaults.standard.set(viewMode.rawValue, forKey: "gpstracker.naviViewMode") }
+    }
+    /// 3D 镜头俯仰角（越大越贴近地面、越立体）。2D 用 0=正俯视。
+    private let degree3D: CGFloat = 58
+    private let degree2D: CGFloat = 0
 
     private var manager: NSObject?
     private var driveView: NSObject?
@@ -98,41 +112,57 @@ final class NavigationService: NSObject, ObservableObject {
         }
     }
 
-    /// 精简高德导航视图的原生控件：本 App 用 SwiftUI 自绘了双表盘、车道条、HUD。
-    /// 关掉与自定义层重复/遮挡的控件，避免"图标错乱"；保留路线/车标/电子眼/转向/红绿灯。
+    /// 精简高德导航视图的原生控件：本 App 用 SwiftUI 自绘了双表盘、HUD。
+    /// 关掉原生浮动 UI（顶部横幅/按钮），只保留地图上的图面引导：路线/车标/电子眼/转向/红绿灯。
     private func configureDriveViewUI(_ v: NSObject) {
-        // 只关掉与 SwiftUI 层重复的辅助控件；转向箭头/车道/电子眼/红绿灯/车标/路线全部保留，
-        // 不用 showUIElements 总开关（那会把导航引导一起关掉）。
         AMapBridge.setProperty(v, "showCompass", false)        // 我们有底部方位尺
         AMapBridge.setProperty(v, "showScale", false)          // 比例尺可选，先关
-        AMapBridge.setProperty(v, "showTrafficButton", false)  // 路况按钮
-        AMapBridge.setProperty(v, "showMoreButton", false)     // 更多设置
-        AMapBridge.setProperty(v, "showRefreshButton", false)  // 刷新
-        AMapBridge.setProperty(v, "showBrowseRouteButton", false) // 浏览路线
         AMapBridge.setProperty(v, "mapShowTraffic", true)      // 路况直接上色到路线，不靠按钮
 
-        // 【取消中间的灰色箭头框】高德原生的车道引导条(深灰圆角框 + 灰/青箭头)压在车标上，
-        // 与底部 SwiftUI 自绘的 LaneGuideBar 重复、且挡住车标。关掉原生这条，
-        // 车道引导仍由 SwiftUI 版在底部提供，不会丢失车道级功能。
-        AMapBridge.setProperty(v, "showLaneInfoView", false)
+        // 【关掉高德原生的顶部横幅引导面板】用户嫌它像横幅、抢画面。
+        // showUIElements=NO 是官方"自定义界面"做法：DriveView 不再画顶部横幅/浮动按钮，
+        // 但图面引导元素（路线/转向箭头/车道/电子眼/红绿灯/车标）由下面的 show* 独立控制，照常保留。
+        AMapBridge.setProperty(v, "showUIElements", false)
+        AMapBridge.setProperty(v, "showLaneInfoView", false)  // 原生车道条兜底（有则关）
+        // 显式保留图面引导元素（showUIElements 只管浮动 UI；这些是独立 show* 属性，双保险打开）
+        AMapBridge.setProperty(v, "showRoute", true)          // 路线（连带电子眼/红绿灯/转向箭头/牵引线）
+        AMapBridge.setProperty(v, "showTurnArrow", true)
+        AMapBridge.setProperty(v, "showTrafficLights", true)
+        AMapBridge.setProperty(v, "showCamera", true)
+        AMapBridge.setProperty(v, "showCar", true)
 
-        // 【3D 镜头 / 镜头拉低】高德导航视图锁车态俯仰角默认 30°(偏平)，
-        // 调大让镜头更低、视角更倾斜立体，突出道路与建筑细节(cameraDegree 范围 0~45)。
-        AMapBridge.setProperty(v, "cameraDegree", NSNumber(value: 42.0))
-        applyInnerMap3D(v)
-        // DriveView 刚创建时内部 MAMapView 可能还没挂上，延迟再补一次，确保 3D 建筑生效
+        // 应用视角（3D 低镜头 / 2D 俯视）。必须用 setCameraDegree:animated:duration: 才生效。
+        applyViewMode()
+        // DriveView 刚创建时内部地图可能还没挂上，延迟再补一次
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.applyInnerMap3D(v)
+            self?.applyViewMode()
         }
-        Diagnostics.shared.write("navi: DriveView UI精简 + 3D镜头(42) + 关原生车道条")
+        Diagnostics.shared.write("navi: DriveView UI精简 + 视角\(viewMode.rawValue) + 关原生横幅")
     }
 
-    /// 递归找到 DriveView 内部嵌入的 MAMapView，打开 3D 建筑并同步俯仰角。
+    /// 用户切换 2D/3D：改状态并把角度应用到 DriveView 及其内部地图
+    func toggleViewMode() {
+        viewMode = (viewMode == .threeD) ? .twoD : .threeD
+        applyViewMode()
+        Diagnostics.shared.write("navi: 视角切换 -> \(viewMode == .threeD ? "3D" : "2D")")
+    }
+
+    private func applyViewMode() {
+        let degree = (viewMode == .threeD) ? degree3D : degree2D
+        if let v = driveView {
+            // DriveView 的 cameraDegree 就是"锁车态俯仰角"（官方范围 0~60，默认 35），KVC 直接设即可
+            AMapBridge.setProperty(v, "cameraDegree", NSNumber(value: Double(degree)))
+        }
+        applyInnerMap(driveView, degree: degree)
+    }
+
+    /// 递归找到 DriveView 内部嵌入的 MAMapView，开 3D 建筑、同步俯仰角、禁双指拉成 3D。
     /// SDK 未公开 mapView 属性，遍历 subviews 是安全做法；不要用 KVC value(forKey:"mapView")（键不存在会崩）。
-    private func applyInnerMap3D(_ v: NSObject) {
-        guard let view = v as? UIView, let inner = Self.findMapView(view) else { return }
+    private func applyInnerMap(_ v: NSObject?, degree: CGFloat) {
+        guard let v = v as? UIView, let inner = Self.findMapView(v) else { return }
         AMapBridge.setProperty(inner, "showsBuildings", true)
-        AMapBridge.setProperty(inner, "cameraDegree", NSNumber(value: 42.0))
+        AMapBridge.setCameraDegree(inner, degree, animated: true)
+        AMapBridge.setProperty(inner, "isRotateCameraEnabled", false)
     }
 
     private static func findMapView(_ root: UIView) -> NSObject? {

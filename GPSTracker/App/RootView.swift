@@ -184,6 +184,17 @@ struct RootView: View {
                     .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+
+                // 2D/3D 视角切换：点一下在「正俯视」与「低镜头立体」间切换
+                Button { navi.toggleViewMode() } label: {
+                    Text(navi.viewMode == .threeD ? "3D" : "2D")
+                        .font(.system(size: 12, weight: .heavy))
+                        .monospacedDigit()
+                        .foregroundColor(.white)
+                        .frame(width: 38, height: 30)
+                        .background(Capsule().fill(Theme.cyan.opacity(0.85)))
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -194,10 +205,8 @@ struct RootView: View {
 
             Spacer(minLength: 0)
 
-            if navi.laneVisible, !navi.laneBack.isEmpty {
-                LaneGuideBar(back: navi.laneBack, select: navi.laneSelect)
-                    .padding(.bottom, barHeight + 10)
-            }
+            // 中间不再叠 SwiftUI 自绘车道条 —— 用户要的"灰色箭头框"就是它，已去掉。
+            // 车道级引导仍由高德原生 DriveView 在地图内绘制，不丢失功能。
 
             HStack {
                 Spacer()
