@@ -127,25 +127,12 @@ final class NowPlayingService: ObservableObject {
 
         guard !observing else { return }
         observing = true
-        // 【音乐抓取失效修复】通知名必须用 dlsym 取「符号指向的真实 CFString」。
-        // kMRMediaRemote... 是全局 CFStringRef 变量，它的值（如 "com.apple..."）才是
-        // NotificationCenter 里发的名字。旧版直接把符号名字符串当通知名注册 → 永远收不到
-        // 变化通知，只能靠定时器 3 秒碰运气，表现为「音乐卡片丢失/不更新」。
-        let symbols = ["kMRMediaRemoteNowPlayingInfoDidChangeNotification",
-                       "kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification"]
-        var registered = 0
-        for sym in symbols {
-            guard let p = dlsym(h, sym) else { continue }
-            let cfName = Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue()
-            let name = Notification.Name(cfName as String)
-            NotificationCenter.default.addObserver(
-                forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.fetch()
-            }
-            registered += 1
-        }
-        Diagnostics.shared.write("music: 通知注册 \(registered)/\(symbols.count)")
-        // 兜底：即使通知名取值失败，也监听 App 回到前台时刷新
+        // 【闪退修复 v1.9.3】绝不在这里对私有符号做 Unmanaged<CFString>.fromOpaque：
+        // dlsym 拿到的是「指向 CFStringRef 变量的指针」，直接 takeUnretainedValue 会
+        // 把变量地址当对象 retain，iOS 16.3 真机启动 2.5s 后必崩（EXC_BAD_ACCESS，
+        // x0=kMRMediaRemoteNowPlayingInfoDidChangeNotification，x1=retain）。
+        // 改为纯定时器驱动抓取 —— 不碰任何私有符号内存，最稳；间隔已缩短到 1 秒。
+        Diagnostics.shared.write("music: 跳过私有通知注册，改定时器驱动")
         NotificationCenter.default.addObserver(
             self, selector: #selector(onActive),
             name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -159,7 +146,8 @@ final class NowPlayingService: ObservableObject {
             guard let self else { return }
             self.ticks += 1
             self.advance()
-            if self.ticks % 12 == 0 { self.fetch() }
+            // 移除私有通知后用 1 秒轮询兜底（0.25s × 4），卡片更新足够及时
+            if self.ticks % 4 == 0 { self.fetch() }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
