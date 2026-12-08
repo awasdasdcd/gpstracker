@@ -24,7 +24,7 @@ final class NavigationService: NSObject, ObservableObject {
 
     static let shared = NavigationService()
 
-    private init() {
+    private override init() {
         super.init()
         let raw = UserDefaults.standard.integer(forKey: "gpstracker.naviViewMode")
         if let mode = ViewMode(rawValue: raw) { viewMode = mode }
