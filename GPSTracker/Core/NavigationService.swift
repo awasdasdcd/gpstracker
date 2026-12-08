@@ -29,9 +29,23 @@ final class NavigationService: NSObject, ObservableObject {
         super.init()
         let raw = UserDefaults.standard.integer(forKey: "gpstracker.naviViewMode")
         if let mode = ViewMode(rawValue: raw) { viewMode = mode }
-        // 未设置时默认车头朝上（修复"转手机不跟随"）；用 object(forKey:) 区分"未设置"与 0
-        if let tRaw = UserDefaults.standard.object(forKey: "gpstracker.naviTrackMode") as? Int,
-           let t = TrackMode(rawValue: tRaw) { trackMode = t }
+        // 【v2.1.1 箭头随方向转】默认改为正北朝上(MapNorth=0)：地图固定不转，车标随方向转，
+        // 与参考图一致。老版本存的是车头朝上(1)会导致"箭头不转"，做一次性迁移：
+        // 只在本版本首次启动时把旧的 carNorth 迁移为 mapNorth，用户之后手动切换的选择照常保留。
+        let defs = UserDefaults.standard
+        let migratedKey = "gpstracker.naviTrackMode.migrated211"
+        if !defs.bool(forKey: migratedKey) {
+            defs.set(true, forKey: migratedKey)
+            if (defs.object(forKey: "gpstracker.naviTrackMode") as? Int) == TrackMode.carNorth.rawValue {
+                defs.set(TrackMode.mapNorth.rawValue, forKey: "gpstracker.naviTrackMode")
+            }
+        }
+        if let tRaw = defs.object(forKey: "gpstracker.naviTrackMode") as? Int,
+           let t = TrackMode(rawValue: tRaw) {
+            trackMode = t
+        } else {
+            trackMode = .mapNorth
+        }
         // 语音播报默认开启
         if let v = UserDefaults.standard.object(forKey: "gpstracker.naviVoice") as? Bool {
             voiceEnabled = v
@@ -289,6 +303,14 @@ final class NavigationService: NSObject, ObservableObject {
 
     func startNavi() {
         guard let m = manager else { return }
+        // 【v2.1.1 没声音根治 ②】语音回调 playNaviSoundString 走 AMapNaviDriveManagerDelegate，
+        // 而 delegate 平时被 CruiseService 占着。导航期间接管 delegate，才能收到语音回调；
+        // 导航和巡航本就互斥（下面 detectedMode=0 关巡航），接管无副作用，stopNavi 时归还。
+        AMapBridge.setProperty(m, "delegate", self)
+        // 【没声音根治 ③】激活 playback 音频会话：系统 TTS 默认走 ambient，静音键一拨就没声。
+        // playback 让导航语音在静音/锁屏也能播报，duckOthers 播报时自动压低背景音乐。
+        activateAudioSession()
+
         // 到真正开始导航时才创建 DriveView，且用 try 保护，避免裸创建崩溃
         prepareDriveView()
         // 导航与巡航互斥：关掉电子狗巡航播报
@@ -324,11 +346,27 @@ final class NavigationService: NSObject, ObservableObject {
         }
     }
 
+    /// 激活导航语音音频会话：playback 保证静音键/锁屏下也能播报
+    private func activateAudioSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default,
+                                    options: [.mixWithOthers, .duckOthers])
+            try session.setActive(true, options: [])
+            Diagnostics.shared.write("navi: 音频会话已激活 (playback)")
+        } catch {
+            Diagnostics.shared.write("navi: 音频会话激活失败 \(error.localizedDescription)")
+        }
+    }
+
     func stopNavi() {
         // 停止语音播报，避免退出导航后还在念
         speechSynthesizer.stopSpeaking(at: .immediate)
         guard let m = manager else { return }
         AMapBridge.callInstance(m, "stopNavi", [])
+        // 归还 delegate 给巡航服务，恢复电子狗播报能力
+        AMapBridge.setProperty(m, "delegate", CruiseService.shared)
+        Diagnostics.shared.write("navi: delegate 已归还巡航")
         DispatchQueue.main.async { [weak self] in
             self?.phase = .ready
         }
@@ -443,22 +481,42 @@ extension NavigationService {
     /// playNaviSoundString:soundStringType:，签名 v36@0:8@16@24i32）。
     /// 之前没实现这个方法 → 高德以为我们自行处理 TTS，结果没有任何声音。
     /// 现在用系统 AVSpeechSynthesizer 念中文，无需联网、无需高德语音包。
+    /// 【v2.1.1 没声音根治 ①】官方 AMapNaviDriveManagerDelegate 的语音回调是**三参数**：
+    /// driveManager:playNaviSoundString:soundStringType:  → 类型编码 v36@0:8@16@24i32
+    /// （manager@16, soundString@24, soundStringType i32）。
+    /// 之前只实现了两参数 playNaviSoundString:soundStringType:（编码 v28@0:8@16i24），
+    /// 与高德要调的 selector 不一致 → 高德永远找不到回调 → 完全没声音。现补齐三参数版本。
+    @objc func driveManager(_ dm: NSObject, playNaviSoundString soundString: String,
+                            soundStringType type: Int) {
+        speakNaviText(soundString)
+    }
+
+    /// 兼容旧 SDK 可能用的两参数版本（保留，不冲突）
     @objc func playNaviSoundString(_ soundString: String, soundStringType: Int) {
+        speakNaviText(soundString)
+    }
+
+    /// 真正的播报实现：用系统中文 TTS，主线程执行，1.2 秒内相同文本去重
+    private func speakNaviText(_ soundString: String) {
         guard voiceEnabled, !soundString.isEmpty else { return }
-        // 高德常把同一句拆成多次回调/重复播，1.2 秒内相同文本只念一次
+        Diagnostics.shared.write("navi: 收到语音回调 \"\(soundString)\"")
         let now = Date().timeIntervalSince1970
         if soundString == lastSpoken && now - lastSpokenAt < 1.2 { return }
         lastSpoken = soundString
         lastSpokenAt = now
 
         let utterance = AVSpeechUtterance(string: soundString)
-        // 优先中文普通话，找不到就用系统默认语音
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
             ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
         utterance.pitchMultiplier = 1.0
         utterance.volume = 1.0
-        speechSynthesizer.speak(utterance)
+        // 语音回调可能在高德内部线程，AVSpeech 必须在主线程调用
+        if Thread.isMainThread {
+            speechSynthesizer.speak(utterance)
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.speechSynthesizer.speak(utterance) }
+        }
     }
 
     // MARK: - 实时导航数据（AMapNaviDriveDataRepresentable）

@@ -35,7 +35,8 @@ struct SpeedometerView: View {
                                 wallpaper: wallpaper.image,
                                 wallpaperName: settings.currentWallpaperName,
                                 washHex: settings.currentWash,
-                                windowShape: settings.currentWindowShape)
+                                windowShape: settings.currentWindowShape,
+                                accentColor: settings.effectivePalette.accent)
                     .frame(width: geo.size.width, height: geo.size.height)
 
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
@@ -62,6 +63,11 @@ struct SpeedometerView: View {
                               lyricsEnabled: true,
                               face: settings.musicFace)
                     .position(x: geo.size.width * 0.792, y: centerY - geo.size.height * 0.002)
+
+                // 【v2.1.1】开窗中心：本机 GPS 驱动的蓝色箭头车标，随方向实时转动。
+                // 覆盖在高德静态蓝点之上，正北朝上模式下地图不转、箭头转（符合参考图）。
+                LocalHeadingPuck(heading: loc.heading, size: faceR * 0.30)
+                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.48)
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
                 // 导航时隐藏：高德 DriveView 自带缩放/车标，两套叠加会图标错乱

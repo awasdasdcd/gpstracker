@@ -23,8 +23,10 @@ struct AMapMapRepresentable: UIViewRepresentable {
 
     /// 车道级默认缩放级别（高德 3~20，越大越近）
     static let defaultZoom: Float = 18.5
-    /// MAUserTrackingModeFollowWithHeading = 2
-    private static let trackingFollowHeading = 2
+    /// 【v2.1.1 箭头随方向转】改用 MAUserTrackingModeFollow = 1（正北朝上，地图不转），
+    /// 车标由我们在开窗中心叠加的本机 heading 箭头驱动旋转（见 SpeedometerView 的 LocalHeadingPuck）。
+    /// 原 followWithHeading=2 是车头朝上：地图转、车标固定朝上 → 表现为"箭头不转"。
+    private static let trackingFollowHeading = 1
 
     func makeUIView(context: Context) -> UIView {
         ensureKey()

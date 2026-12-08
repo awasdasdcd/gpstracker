@@ -14,6 +14,8 @@ struct AtmosphereLayer: View {
     var washHex: [String] = []
     /// 开窗形状（来自 winShape），nil=默认圆角窗
     var windowShape: WindowShape? = nil
+    /// 开窗描边主题色（来自当前皮肤 accent），用于参考图那种玻璃描边
+    var accentColor: Color = .cyan
 
     private var p: AtmospherePalette { skin.palette }
     /// 皮肤自带壁纸（从 Bundle 加载）
@@ -37,67 +39,110 @@ struct AtmosphereLayer: View {
         return p.wash
     }
 
-    /// 开窗：中间地图保持清晰（左右各留一块暗区）
-    private var windowHalf: CGFloat { w * 0.245 }
+    /// 【参考图适配 v2.1.1】中间地图开窗：居中圆角矩形小窗。
+    /// 参考换肤台画布 852×393：窗 halfW≈100(宽200/852=23%)、halfH≈106(高212/393=54%)、圆角 rx=22。
+    /// 当前竖屏 App 按屏宽比例换算：窗宽约 34%、高约 47%，居中偏上，表盘浮在窗两侧壁纸上。
+    private var windowW: CGFloat { w * 0.34 }
+    private var windowH: CGFloat { h * 0.47 }
+    private var windowX: CGFloat { (w - windowW) / 2 }
+    private var windowY: CGFloat { h * 0.245 }   // 顶部状态栏下方起，与双表盘中心对齐
+    private var windowCorner: CGFloat {
+        let base = min(windowW, windowH) * 0.10
+        // arc=大圆角、round=中圆角、square=小圆角（都保留圆角，参考图 square 也是 rx22）
+        let shape = windowShape ?? .arc
+        return shape == .arc ? base * 1.8 : (shape == .round ? base * 1.25 : base)
+    }
 
     var body: some View {
         Group {
             if showsLayer {
                 ZStack {
-                    // 1) 氛围底色（对角渐变）—— 来自当前皮肤 wash，无壁纸时可见
-                    LinearGradient(colors: washColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    // —— 氛围内容（会被开窗 mask 裁掉中间）——
+                    ZStack {
+                        // 1) 氛围底色（对角渐变）—— 来自当前皮肤 wash，无壁纸时可见
+                        LinearGradient(colors: washColors, startPoint: .topLeading, endPoint: .bottomTrailing)
 
-                    // 1.5) 壁纸铺满全屏（v2.1.0）：皮肤自带壁纸 / 用户上传壁纸，清晰可见
-                    if let wp = effectiveWallpaper {
-                        Image(uiImage: wp)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: w, height: h)
-                            .clipped()
-                            .opacity(0.82)
+                        // 1.5) 壁纸铺满全屏（v2.1.0）：皮肤自带壁纸 / 用户上传壁纸，清晰可见
+                        if let wp = effectiveWallpaper {
+                            Image(uiImage: wp)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: w, height: h)
+                                .clipped()
+                                .opacity(0.82)
+                        }
+
+                        // 2) 氛围光斑（有壁纸时减弱，避免糊住画面）
+                        ForEach(Array(p.spots.indices), id: \.self) { i in
+                            let s = p.spots[i]
+                            Circle()
+                                .fill(RadialGradient(
+                                    colors: [s.color.opacity(effectiveWallpaper != nil ? s.opacity * 0.35 : s.opacity),
+                                             s.color.opacity(0)],
+                                    center: .center, startRadius: 0, endRadius: w * s.r))
+                                .frame(width: w * s.r * 2, height: w * s.r * 2)
+                                .position(x: w * s.x, y: h * s.y)
+                        }
+
+                        // 3) 装饰纹理（有壁纸时不叠，保持画面干净）
+                        if effectiveWallpaper == nil { decoLayer }
+
+                        // 4) 轻压暗（有壁纸时大幅减弱，让背景可见）
+                        p.tint.opacity(effectiveWallpaper != nil ? 0.12 : p.tintOpacity)
+
+                        // 5) 四边暗角（有壁纸时减弱）
+                        vignetteLayer.opacity(effectiveWallpaper != nil ? 0.55 : 1.0)
                     }
+                    // 【参考图适配】even-odd：外框减中间圆角窗，只保留窗外暗区，窗内露底图
+                    .mask(
+                        Canvas { ctx, s in
+                            var path = Path()
+                            path.addRect(CGRect(origin: .zero, size: s))
+                            let win = windowRect(s)
+                            path.addRoundedRect(in: win,
+                                                cornerSize: CGSize(width: windowCorner, height: windowCorner))
+                            ctx.fill(path, with: .color(.white), style: FillStyle(eoFill: true))
+                        }
+                    )
 
-                    // 2) 氛围光斑（有壁纸时减弱，避免糊住画面）
-                    ForEach(Array(p.spots.indices), id: \.self) { i in
-                        let s = p.spots[i]
-                        Circle()
-                            .fill(RadialGradient(
-                                colors: [s.color.opacity(effectiveWallpaper != nil ? s.opacity * 0.35 : s.opacity),
-                                         s.color.opacity(0)],
-                                center: .center, startRadius: 0, endRadius: w * s.r))
-                            .frame(width: w * s.r * 2, height: w * s.r * 2)
-                            .position(x: w * s.x, y: h * s.y)
-                    }
-
-                    // 3) 装饰纹理（有壁纸时不叠，保持画面干净）
-                    if effectiveWallpaper == nil { decoLayer }
-
-                    // 4) 轻压暗（有壁纸时大幅减弱，让背景可见）
-                    p.tint.opacity(effectiveWallpaper != nil ? 0.12 : p.tintOpacity)
-
-                    // 5) 四边暗角（有壁纸时减弱）
-                    vignetteLayer.opacity(effectiveWallpaper != nil ? 0.55 : 1.0)
+                    // 【参考图适配】开窗主题色玻璃描边：外辉光 + 主题色细线 + 白色内高光
+                    windowBorder
                 }
-                .mask(
-                    // 中间圆角开窗：even-odd 填充，外框减内窗，只保留左右两条暗区
-                    Canvas { ctx, s in
-                        var path = Path()
-                        path.addRect(CGRect(origin: .zero, size: s))
-                        let winW = windowHalf * 2
-                        let winH = s.height * 0.92
-                        let win = CGRect(x: (s.width - winW) / 2,
-                                         y: (s.height - winH) / 2,
-                                         width: winW, height: winH)
-                        // 开窗圆角随皮肤形状切换：arc=大圆角(近椭圆)、round=中圆角、square=直角
-                        let shape = windowShape ?? .arc
-                        let cr: CGFloat = shape == .arc ? min(winW, winH) * 0.30
-                                        : (shape == .round ? 28 : 0)
-                        path.addRoundedRect(in: win, cornerSize: CGSize(width: cr, height: cr))
-                        ctx.fill(path, with: .color(.white), style: FillStyle(eoFill: true))
-                    }
-                )
                 .allowsHitTesting(false)
             }
+        }
+    }
+
+    /// 开窗矩形（按 Canvas 实际 size 用比例换算，横竖屏自适应；w/h 为 0 时兜底）
+    private func windowRect(_ s: CGSize) -> CGRect {
+        let sw = s.width > 0 ? s.width : w
+        let sh = s.height > 0 ? s.height : h
+        let ww = sw * 0.34
+        let wh = sh * 0.47
+        let wx = (sw - ww) / 2
+        let wy = sh * 0.245
+        return CGRect(x: wx, y: wy, width: ww, height: wh)
+    }
+
+    /// 开窗主题色玻璃描边（参考图：外辉光 + 主题色细线 + 白色内高光）
+    private var windowBorder: some View {
+        Canvas { ctx, s in
+            let r = windowRect(s)
+            let cr = windowCorner
+            // 外辉光：主题色粗线低透明度
+            var glow = Path()
+            glow.addRoundedRect(in: r.insetBy(dx: -2, dy: -2),
+                                cornerSize: CGSize(width: cr + 2, height: cr + 2))
+            ctx.stroke(glow, with: .color(accentColor.opacity(0.16)), lineWidth: 6)
+            // 主题色细线
+            var line = Path()
+            line.addRoundedRect(in: r, cornerSize: CGSize(width: cr, height: cr))
+            ctx.stroke(line, with: .color(accentColor.opacity(0.55)), lineWidth: 1.5)
+            // 白色内高光
+            var inner = Path()
+            inner.addRoundedRect(in: r.insetBy(dx: 1.5, dy: 1.5),
+                                 cornerSize: CGSize(width: max(0, cr - 1.5), height: max(0, cr - 1.5)))
+            ctx.stroke(inner, with: .color(Color.white.opacity(0.14)), lineWidth: 0.8)
         }
     }
 

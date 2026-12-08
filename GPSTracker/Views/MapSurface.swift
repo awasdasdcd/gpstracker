@@ -68,35 +68,21 @@ struct MapSurface: View {
                          showScale: showScale)
     }
 
-    /// 四周压暗：上/下强、左右弱，让地图只从表盘之间的中间"开窗"透出来
+    /// 四周压暗：v2.1.1 起开窗雾化主要由 AtmosphereLayer 的壁纸遮罩负责，
+    /// 这里只保留顶部状态栏/底部 tab 区域极轻压暗，不再盖住圆角窗内地图。
     private func vignette(_ s: CGSize) -> some View {
         ZStack {
-            LinearGradient(stops: [.init(color: .black, location: 0),
+            LinearGradient(stops: [.init(color: .black.opacity(0.5), location: 0),
                                    .init(color: .black.opacity(0), location: 1)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: s.height * 0.26)
+                .frame(height: s.height * 0.12)
                 .frame(maxHeight: .infinity, alignment: .top)
 
             LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
-                                   .init(color: .black, location: 0.72),
-                                   .init(color: .black, location: 1)],
+                                   .init(color: .black.opacity(0.6), location: 1)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: s.height * 0.55)
+                .frame(height: s.height * 0.14)
                 .frame(maxHeight: .infinity, alignment: .bottom)
-
-            LinearGradient(stops: [.init(color: .black, location: 0),
-                                   .init(color: .black, location: 0.32),
-                                   .init(color: .black.opacity(0), location: 1)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: s.width * 0.34)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
-                                   .init(color: .black, location: 0.68),
-                                   .init(color: .black, location: 1)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: s.width * 0.34)
-                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .allowsHitTesting(false)
     }
