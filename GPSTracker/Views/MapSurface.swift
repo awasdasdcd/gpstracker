@@ -9,6 +9,8 @@ struct MapSurface: View {
     var show3DBuildings: Bool = true
     var showTraffic: Bool = false
     var showScale: Bool = false
+    /// true=地图 tab：全屏纯地图、不雾化开窗；false=车速表/指南针页：中间开窗、四周雾化
+    var mapMode: Bool = false
 
     @EnvironmentObject private var loc: LocationService
     @ObservedObject private var mapCtl = MapController.shared
@@ -22,7 +24,8 @@ struct MapSurface: View {
                                          heading: loc.heading,
                                          show3DBuildings: show3DBuildings,
                                          showTraffic: showTraffic,
-                                         showScale: showScale)
+                                         showScale: showScale,
+                                         autoFollow: !mapMode)
                 } else {
                     // Apple 地图降级时才用 SwiftUI 固定车标
                     mapKitLayer
@@ -33,7 +36,10 @@ struct MapSurface: View {
                         .shadow(color: .black.opacity(0.6), radius: 6)
                 }
 
-                vignette(geo.size)
+                // 车速表/指南针页才雾化开窗；地图 tab 保持全屏清晰地图
+                if !mapMode {
+                    vignette(geo.size)
+                }
 
                 MapHeadingBar(heading: loc.heading)
                     .padding(.bottom, bottomInset + 6)

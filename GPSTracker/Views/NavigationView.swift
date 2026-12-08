@@ -18,7 +18,8 @@ struct NaviPageView: View {
             content
 
             if navi.phase == .navigating {
-                naviOverlay
+                // HUD 由 RootView 统一显示（导航画面已嵌入车速表界面）
+                content
             } else {
                 VStack(spacing: 0) {
                     topBar
@@ -117,9 +118,20 @@ struct NaviPageView: View {
 
     @ViewBuilder
     private var content: some View {
-        if navi.phase == .navigating, let dv = navi.driveViewObject {
-            DriveHost(view: dv)
-                .ignoresSafeArea()
+        if navi.phase == .navigating {
+            // 导航视图现在由 RootView 承载（嵌在车速表界面里），
+            // 这里只显示提示并自动收起，避免同一个 UIView 被两处承载导致冲突。
+            VStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 40))
+                    .foregroundColor(Theme.green)
+                Text("导航已开始")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                Text("正在返回车速表界面…")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.textDim)
+            }
         } else {
             searchPanel
         }

@@ -29,25 +29,48 @@ struct RootView: View {
     @EnvironmentObject var cruise: CruiseService
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var weather: WeatherService
+    @ObservedObject private var navi = NavigationService.shared
     @State private var tab: MainTab = .speedometer
+    @State private var showNaviSearch = false
 
     private let barHeight: CGFloat = 44
+    private var navigating: Bool { navi.phase == .navigating }
 
     var body: some View {
         ZStack {
-            MapSurface(bottomInset: barHeight,
-                       show3DBuildings: settings.show3DBuildings,
-                       showTraffic: settings.showTraffic,
-                       showScale: settings.showScale)
-                .ignoresSafeArea()
+            // 底图：导航中显示高德导航视图（车头朝上/车道级/红绿灯），其余显示巡航地图。
+            // 导航视图嵌在底图这一层，表盘照常浮在上面 —— 导航画面就出现在车速表界面里。
+            if navigating, let dv = navi.driveViewObject {
+                DriveHost(view: dv)
+                    .ignoresSafeArea()
+            } else {
+                MapSurface(bottomInset: barHeight,
+                           show3DBuildings: settings.show3DBuildings,
+                           showTraffic: settings.showTraffic,
+                           showScale: settings.showScale,
+                           mapMode: tab == .map)
+                    .ignoresSafeArea()
+            }
 
-            // 天气滤镜只铺地图区：在底图之上、表盘内容之下
-            WeatherEffectView(kind: weather.kind, enabled: settings.weatherFilterEnabled)
-                .ignoresSafeArea()
+            // 天气滤镜只铺地图区：导航中不叠加，避免遮挡车道/红绿灯；非导航时且非地图 tab 才铺
+            if !navigating, tab != .map {
+                WeatherEffectView(kind: weather.kind, enabled: settings.weatherFilterEnabled)
+                    .ignoresSafeArea()
+            }
 
             content
                 .ignoresSafeArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // 导航 HUD：车道条 + 结束按钮，叠在表盘之上、tabBar 之上
+            if navigating {
+                naviHud
+            }
+
+            // 悬浮「导航」入口：非导航时、且在车速表/地图/指南针页显示（设置页不显示）
+            if !navigating, tab != .settings {
+                naviEntryButton
+            }
 
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -57,6 +80,15 @@ struct RootView: View {
             if location.denied { permissionBanner }
         }
         .background(Color.black.ignoresSafeArea())
+        .fullScreenCover(isPresented: $showNaviSearch) {
+            NaviPageView()
+                .environmentObject(location)
+                .environmentObject(settings)
+        }
+        .onChange(of: navi.phase) { phase in
+            // 导航真正开始后自动收起搜索面板，让导航视图回到车速表界面显示
+            if phase == .navigating { showNaviSearch = false }
+        }
         .onAppear {
             Diagnostics.shared.write("root: appeared")
             location.start()
@@ -119,6 +151,101 @@ struct RootView: View {
             .padding(.horizontal, 6)
         }
         .background(Color.black)
+    }
+
+    /// 导航中的悬浮信息：顶部道路/剩余/红绿灯，底部车道条 + 结束按钮
+    private var naviHud: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                Button { navi.stopNavi() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Color.black.opacity(0.5)))
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(navi.currentRoad.isEmpty ? "导航中" : navi.currentRoad)
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    HStack(spacing: 10) {
+                        Label(navi.naviRemainText, systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                        Label(navi.naviTimeText, systemImage: "clock")
+                        if navi.remainLightCount > 0 {
+                            Label("\(navi.remainLightCount)", systemImage: "trafficlight")
+                        }
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.85))
+                    .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.6)))
+            .allowsHitTesting(true)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+
+            Spacer(minLength: 0)
+
+            if navi.laneVisible, !navi.laneBack.isEmpty {
+                LaneGuideBar(back: navi.laneBack, select: navi.laneSelect)
+                    .padding(.bottom, barHeight + 10)
+            }
+
+            HStack {
+                Spacer()
+                Button { navi.stopNavi() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "xmark.octagon.fill")
+                        Text("结束导航").font(.system(size: 13, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(Theme.red.opacity(0.92)))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, barHeight + 12)
+            .allowsHitTesting(true)
+        }
+        .allowsHitTesting(false)   // 空白区透传交互，仅 HUD 卡片与按钮接收点击
+    }
+
+    /// 悬浮导航入口（车速表/地图/指南针页共用）
+    private var naviEntryButton: some View {
+        VStack {
+            HStack {
+                Spacer()
+                Button { showNaviSearch = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "location.north.fill")
+                            .font(.system(size: 13, weight: .bold))
+                        Text("导航")
+                            .font(.system(size: 13, weight: .heavy))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 9)
+                    .background(Capsule().fill(Theme.cyan))
+                    .shadow(color: Theme.cyan.opacity(0.5), radius: 8, y: 3)
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(true)
+                .padding(.trailing, 16)
+                .padding(.top, 8)
+            }
+            Spacer()
+        }
+        .allowsHitTesting(false)   // 空白区不拦截底图/表盘交互，按钮自身已单独开启
     }
 
     private var permissionBanner: some View {

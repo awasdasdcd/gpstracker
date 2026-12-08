@@ -18,6 +18,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
     var show3DBuildings: Bool = true
     var showTraffic: Bool = false
     var showScale: Bool = false
+    /// true=地图 tab（自由浏览，不自动抢回跟随）；false=车速表/指南针页（自动恢复车头跟随）
+    var autoFollow: Bool = true
 
     /// 车道级默认缩放级别（高德 3~20，越大越近）
     static let defaultZoom: Float = 18.5
@@ -71,6 +73,16 @@ struct AMapMapRepresentable: UIViewRepresentable {
         if c.appliedBuildings != show3DBuildings {
             c.appliedBuildings = show3DBuildings
             AMapBridge.setProperty(uiView, "showsBuildings", show3DBuildings)
+        }
+
+        // 高德在用户手动拖动/缩放地图时会自动把 userTrackingMode 关掉，
+        // 导致蓝色小三角不再跟随车头转动。这里在车速表/指南针页（非自由地图模式）
+        // 且正在移动时自动恢复「车头朝上跟随」，让小三角持续跟随手机方向。
+        if autoFollow, speedKmh > 1 {
+            let mode = AMapBridge.intProperty(uiView, "userTrackingMode") ?? -1
+            if mode != Self.trackingFollowHeading {
+                AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
+            }
         }
 
         guard c.lastTick != command.tick else { return }

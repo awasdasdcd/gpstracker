@@ -7,7 +7,6 @@ struct MapPageView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var cruise: CruiseService
     @ObservedObject private var road = RoadService.shared
-    @State private var showNavi = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,27 +21,11 @@ struct MapPageView: View {
         .padding(.top, 10)
         .padding(.bottom, 50)
         .overlay(alignment: .bottomTrailing) {
-            VStack(spacing: 12) {
-                // 醒目导航入口：常驻右下，确保任何屏幕/旧布局下都能一眼看到并点进导航页
-                Button { showNavi = true } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "location.north.fill")
-                            .font(.system(size: 14, weight: .bold))
-                        Text("导航")
-                            .font(.system(size: 14, weight: .heavy))
-                    }
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 17)
-                    .padding(.vertical, 10)
-                    .background(Capsule().fill(Theme.cyan))
-                    .shadow(color: Theme.cyan.opacity(0.5), radius: 10, y: 3)
-                }
-                .buttonStyle(.plain)
-
-                MapZoomControls(compact: true)
-            }
-            .padding(.trailing, 6)
-            .padding(.bottom, 104)
+            // 缩放/回中控件（回中按钮可恢复车头朝上跟随）。
+            // 导航入口已统一移到 RootView 的全局悬浮按钮，这里不再重复，避免两个入口混淆。
+            MapZoomControls(compact: true)
+                .padding(.trailing, 6)
+                .padding(.bottom, 104)
         }
         .onAppear {
             cruise.configureIfNeeded()
@@ -51,11 +34,6 @@ struct MapPageView: View {
         }
         .onChange(of: loc.speedKmh) { newValue in
             cruise.currentSpeedKmh = newValue
-        }
-        .fullScreenCover(isPresented: $showNavi) {
-            NaviPageView()
-                .environmentObject(loc)
-                .environmentObject(settings)
         }
     }
 
@@ -130,20 +108,6 @@ struct MapPageView: View {
             }
 
             Spacer(minLength: 0)
-
-            Button { showNavi = true } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "location.north.fill")
-                        .font(.system(size: 11, weight: .bold))
-                    Text("导航")
-                        .font(.system(size: 12, weight: .bold))
-                }
-                .foregroundColor(.black)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(Theme.cyan))
-            }
-            .buttonStyle(.plain)
 
             Button { cruise.toggle() } label: {
                 HStack(spacing: 6) {
