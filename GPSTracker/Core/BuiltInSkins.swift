@@ -425,6 +425,12 @@ enum SkinLibrary {
                   bezel: "#1e0c0e", bezelGlow: "#ff6a28", rim: "#ff6a28", tick: "#ffe6d0",
                   bigNum: "#fff4ec", unit: "#ff9a4a", needle: "#ff7a34", battery: "#ffb54a",
                   cardBg: "#1e0d0e", accent: "#ff6a28"),
+        // 【v2.2.5】敦煌·飞天飘带（来自 app_17knexpnuq1 换肤台），全屏贴盘开窗
+        SkinPreset(key: "set_dunhuang", name: "敦煌·飞天飘带", shape: .circle, winShape: .fitDisc,
+                  wallpaper: "dunhuang.jpg", washTop: "#2a1d10", washBottom: "#0e0905",
+                  bezel: "#2c2010", bezelGlow: "#e3c074", rim: "#e3c074", tick: "#f2e4c2",
+                  bigNum: "#fbf2dc", unit: "#d8b878", needle: "#f0d28a", battery: "#d9573a",
+                  cardBg: "#2c1e0e", accent: "#e3c074"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -439,7 +445,7 @@ enum SkinLibrary {
             return "beat"
         case "set_holo", "set_future", "set_funny", "set_ocean", "set_wuxia",
              "set_xianxia", "set_jianxin", "imm_spring", "imm_aurora", "imm_guofeng",
-             "imm_forest", "imm_coast", "set_aurora":
+             "imm_forest", "imm_coast", "set_aurora", "set_dunhuang":
             return "soft"
         default:
             return ""
@@ -452,7 +458,8 @@ enum SkinLibrary {
         case "set_holo", "set_starship", "set_energy", "set_cyberguofeng", "imm_star", "set_aurora":
             return "both"
         case "set_memphis", "set_mecha", "set_carbon", "set_future", "set_track",
-             "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia", "set_platinum", "set_lava":
+             "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia", "set_platinum", "set_lava",
+             "set_dunhuang":
             return "pulse"
         default:
             return ""

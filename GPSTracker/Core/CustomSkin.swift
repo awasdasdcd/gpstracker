@@ -381,6 +381,15 @@ final class CustomSkinManager: ObservableObject {
         if let pb = shapeBody {
             s.shape = SkinJSParser.string(pb, key: "shape") ?? "circle"
             s.winShape = SkinJSParser.string(pb, key: "winShape") ?? "arc"
+            // 【v2.2.5】全屏贴盘开窗套系：这些皮肤在内置库里定义为 fitDisc，
+            // 网址导入时页面 winShape 可能是 arc/square，统一覆盖为 fitDisc 保持一致的全屏开窗。
+            // presetKey 形如 "set_dunhuang"；maskKey 形如 "dunhuang"。
+            let fsKeys = ["set_dunhuang", "set_aurora", "set_lava",
+                          "dunhuang", "aurora", "lava"]
+            let pk = presetKey ?? ""
+            if fsKeys.contains(pk) || fsKeys.contains(maskKey) {
+                s.winShape = "fitDisc"
+            }
             // 【v2.1.9 动态效果】律动 / 指针 / 边框成套带入
             s.rhythm = SkinJSParser.string(pb, key: "rhythm") ?? ""
             let needle = SkinJSParser.string(pb, key: "needle") ?? ""
