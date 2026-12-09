@@ -205,6 +205,13 @@ struct SpeedDialView: View {
     var rhythm: String = "off"
     /// 当前道路名，供"仪表内车道级"显示
     var roadName: String = ""
+    // 【v2.1.7】表盘内嵌导航引导 + 随方向旋转
+    var naviEnabled: Bool = false
+    var naviTurnType: Int = 0
+    var naviTurnDistance: Int = 0
+    var naviRemainText: String = ""
+    /// 表盘随手机方向旋转的角度（度）；0 表示不旋转
+    var headingRotation: Double = 0
 
     private var r: CGFloat { size / 2 }
 
@@ -253,8 +260,22 @@ struct SpeedDialView: View {
             }
         }
         .frame(width: size, height: size)
+        // 【v2.1.7】表盘随手机方向旋转（整体旋转，含数字，符合"跟随方向"预期）
+        .rotationEffect(.degrees(headingRotation))
         // v2.1.5：律动感动画
         .modifier(RhythmEffect(rhythm: rhythm))
+        // 【v2.1.7】表盘内嵌导航引导（叠加在旋转层之上，始终正向可读）
+        .overlay(alignment: .top) {
+            if naviEnabled {
+                NaviInDial(turnType: naviTurnType,
+                           turnDistance: naviTurnDistance,
+                           roadName: roadName,
+                           remainText: naviRemainText,
+                           accent: palette.accent,
+                           radius: size / 2)
+                    .padding(.top, -size * 0.06)
+            }
+        }
     }
 
     private var classicDial: some View {

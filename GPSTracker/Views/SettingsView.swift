@@ -110,55 +110,57 @@ struct SettingsView: View {
                 LazyVGrid(columns: cols, spacing: 10) {
                     ForEach(available) { preset in
                         let selected = CustomSkinManager.shared.sourceURL == "内置·\(preset.key)"
-                        Button {
+                        // 【v2.1.7 长按删除修复】原来用 Button + onLongPressGesture，Button 的 tap
+                        // 手势优先级更高会把长按吞掉。改为普通视图 + onTapGesture(短按套用) +
+                        // onLongPressGesture(长按删除)，系统能让长按优先命中。
+                        VStack(spacing: 5) {
+                            ZStack {
+                                // v2.1.0：壁纸缩略图，圆盘裁圆/方盘裁圆角方（iOS15 兼容不用 AnyShape）
+                                Group {
+                                    if preset.shape == .squircle {
+                                        presetSwatch(preset)
+                                            .frame(width: 54, height: 54)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    } else {
+                                        presetSwatch(preset)
+                                            .frame(width: 54, height: 54)
+                                            .clipShape(Circle())
+                                    }
+                                }
+                                if selected {
+                                    Group {
+                                        if preset.shape == .squircle {
+                                            RoundedRectangle(cornerRadius: 11).stroke(Color.white, lineWidth: 2.5)
+                                        } else {
+                                            Circle().stroke(Color.white, lineWidth: 2.5)
+                                        }
+                                    }
+                                    .frame(width: 58, height: 58)
+                                }
+                            }
+                            Text(preset.name)
+                                .font(.system(size: 9.5, weight: selected ? .bold : .medium))
+                                .foregroundColor(selected ? .white : Theme.textDim)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Text(preset.shape == .squircle ? "方盘" : "圆盘")
+                                .font(.system(size: 8))
+                                .foregroundColor(Theme.textFaint)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 10)
+                            .fill(selected ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(selected ? Theme.cyan.opacity(0.6) : Color.clear, lineWidth: 1))
+                        .contentShape(Rectangle())
+                        .onTapGesture {
                             CustomSkinManager.shared.apply(preset: preset)
                             skinVersion += 1
                             skinMessage = "已套用「\(preset.name)」，重启应用后完全生效"
-                        } label: {
-                            VStack(spacing: 5) {
-                                ZStack {
-                                    // v2.1.0：壁纸缩略图，圆盘裁圆/方盘裁圆角方（iOS15 兼容不用 AnyShape）
-                                    Group {
-                                        if preset.shape == .squircle {
-                                            presetSwatch(preset)
-                                                .frame(width: 54, height: 54)
-                                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                        } else {
-                                            presetSwatch(preset)
-                                                .frame(width: 54, height: 54)
-                                                .clipShape(Circle())
-                                        }
-                                    }
-                                    if selected {
-                                        Group {
-                                            if preset.shape == .squircle {
-                                                RoundedRectangle(cornerRadius: 11).stroke(Color.white, lineWidth: 2.5)
-                                            } else {
-                                                Circle().stroke(Color.white, lineWidth: 2.5)
-                                            }
-                                        }
-                                        .frame(width: 58, height: 58)
-                                    }
-                                }
-                                Text(preset.name)
-                                    .font(.system(size: 9.5, weight: selected ? .bold : .medium))
-                                    .foregroundColor(selected ? .white : Theme.textDim)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                                Text(preset.shape == .squircle ? "方盘" : "圆盘")
-                                    .font(.system(size: 8))
-                                    .foregroundColor(Theme.textFaint)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 10)
-                                .fill(selected ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.04)))
-                            .overlay(RoundedRectangle(cornerRadius: 10)
-                                .stroke(selected ? Theme.cyan.opacity(0.6) : Color.clear, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
-                        // v2.1.5：长按删除
-                        .onLongPressGesture {
+                        // v2.1.7：长按删除（minimumDuration 让长按优先于 tap 命中）
+                        .onLongPressGesture(minimumDuration: 0.5) {
                             deleteTarget = preset
                             showDeleteConfirm = true
                         }
@@ -193,6 +195,11 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                Divider().background(Theme.stroke)
+
+                // v2.1.7：贴盘精细调节（来自换肤台 SLIDER_GROUPS）
+                dialFineTuneSection
 
                 Divider().background(Theme.stroke)
 
@@ -288,6 +295,36 @@ struct SettingsView: View {
         }
     }
 
+    /// v2.1.7：贴盘精细调节（对应换肤台 SLIDER_GROUPS 的外/内半径滑块）
+    private var dialFineTuneSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "circle.circle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.cyan)
+                Text("贴盘精细调节")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Theme.text)
+            }
+            HStack(spacing: 6) {
+                Text("外圈").font(.system(size: 10)).foregroundColor(Theme.textDim).frame(width: 30)
+                Slider(value: $settings.dialOuterScale, in: 0.5...1.5, step: 0.05)
+                    .tint(Theme.cyan)
+                Text(String(format: "%.0f%%", settings.dialOuterScale * 100))
+                    .font(.system(size: 10, design: .monospaced)).foregroundColor(Theme.textDim).frame(width: 38)
+            }
+            HStack(spacing: 6) {
+                Text("盘面").font(.system(size: 10)).foregroundColor(Theme.textDim).frame(width: 30)
+                Slider(value: $settings.dialFaceScale, in: 0.5...1.5, step: 0.05)
+                    .tint(Theme.cyan)
+                Text(String(format: "%.0f%%", settings.dialFaceScale * 100))
+                    .font(.system(size: 10, design: .monospaced)).foregroundColor(Theme.textDim).frame(width: 38)
+            }
+            Text("精确调表盘外圈与盘面大小；常规缩放请用上方表盘百分比")
+                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+        }
+    }
+
     /// v2.1.2：皮肤微调通用行（图标 + 标题 + 右侧控件）
     @ViewBuilder
     private func tuneRow<C: View>(icon: String, title: String, @ViewBuilder control: () -> C) -> some View {
@@ -378,6 +415,28 @@ struct SettingsView: View {
                         }
                         .frame(height: 68)
                     }
+
+                    Divider().background(Theme.stroke)
+
+                    // v2.1.7：表盘内嵌导航引导
+                    HStack {
+                        label("navigation.circle", "盘内导航引导")
+                        Spacer()
+                        Toggle("", isOn: $settings.naviInDialEnabled)
+                            .labelsHidden().tint(Theme.cyan)
+                    }
+                    Text("导航时在车速盘上方显示转向箭头与距离")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+                    // v2.1.7：车速表随手机方向旋转
+                    HStack {
+                        label("rotate.3d", "车速表随方向转")
+                        Spacer()
+                        Toggle("", isOn: $settings.dialRotateWithHeading)
+                            .labelsHidden().tint(Theme.cyan)
+                    }
+                    Text("表盘随手机朝向旋转（数字也转动）")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                 }
 
                 // 内置皮肤库：从网址提取的全部预设，点选即用（v2.0.4）

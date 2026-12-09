@@ -14,6 +14,7 @@ struct SpeedometerView: View {
     @ObservedObject private var battery = BatteryMonitor.shared
     @ObservedObject private var road = RoadService.shared
     @ObservedObject private var wallpaper = WallpaperManager.shared
+    @ObservedObject private var navi = NavigationService.shared
 
     @State private var gestureScale: Double = 1.0
     @State private var lastStoredScale: Double = 1.0
@@ -31,7 +32,9 @@ struct SpeedometerView: View {
             let effectiveScale = lastStoredScale * gestureScale
             // 【v2.1.3】导航中双盘自动缩小，把视野让给导航路线；退出导航自动恢复
             let navFactor: CGFloat = navigationActive ? 0.78 : 1.0
-            let faceR = baseR * CGFloat(effectiveScale) * navFactor
+            // 【v2.1.7】贴盘精细调节：外圈/盘面倍率（来自换肤台 SLIDER_GROUPS）
+            let fineFactor = (CGFloat(settings.dialOuterScale) + CGFloat(settings.dialFaceScale)) / 2
+            let faceR = baseR * CGFloat(effectiveScale) * navFactor * fineFactor
             // 左右盘各自独立位置（v2.1.3）：左盘 dialOffsetX/Y，右盘 dialRightOffsetX/Y
             let dyL = geo.size.height * CGFloat(settings.dialOffsetY)
             let dxL = geo.size.width * CGFloat(settings.dialOffsetX)
@@ -66,7 +69,12 @@ struct SpeedometerView: View {
                               needleFx: settings.needleFx,
                               bezelGlowBoost: settings.bezelGlowBoost,
                               rhythm: settings.rhythm,
-                              roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad)
+                              roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad,
+                              naviEnabled: navigationActive && settings.naviInDialEnabled,
+                              naviTurnType: navi.nextTurnType,
+                              naviTurnDistance: navi.turnRemainDistance,
+                              naviRemainText: navi.naviRemainText,
+                              headingRotation: settings.dialRotateWithHeading ? loc.heading : 0)
                     .overlay(alignment: .top) {
                         WeatherBadge(radius: faceR)
                             .padding(.top, faceR * 0.30)
@@ -98,9 +106,12 @@ struct SpeedometerView: View {
                     .position(x: geo.size.width * 0.792 + dxR, y: centerYR - geo.size.height * 0.002)
 
                 // 【v2.1.1】开窗中心：本机 GPS 驱动的蓝色箭头车标，随方向实时转动。
-                // 覆盖在高德静态蓝点之上，正北朝上模式下地图不转、箭头转（符合参考图）。
-                LocalHeadingPuck(heading: loc.heading, size: faceR * 0.30)
-                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.48)
+                // 【v2.1.7】导航时隐藏：改用高德原生车标（贴真实路线、随镜头跟随），
+                // 否则本机固定箭头与路线错位；非导航巡航时仍用本机箭头。
+                if !navigationActive {
+                    LocalHeadingPuck(heading: loc.heading, size: faceR * 0.30)
+                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.48)
+                }
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
                 // 导航时隐藏：高德 DriveView 自带缩放/车标，两套叠加会图标错乱

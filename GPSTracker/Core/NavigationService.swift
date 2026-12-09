@@ -30,22 +30,21 @@ final class NavigationService: NSObject, ObservableObject {
         voiceDelegate.owner = self
         let raw = UserDefaults.standard.integer(forKey: "gpstracker.naviViewMode")
         if let mode = ViewMode(rawValue: raw) { viewMode = mode }
-        // 【v2.1.1 箭头随方向转】默认改为正北朝上(MapNorth=0)：地图固定不转，车标随方向转，
-        // 与参考图一致。老版本存的是车头朝上(1)会导致"箭头不转"，做一次性迁移：
-        // 只在本版本首次启动时把旧的 carNorth 迁移为 mapNorth，用户之后手动切换的选择照常保留。
+        // 【v2.1.7 地图跟随路线】改回车头朝上(carNorth=1)：地图随车头转动、车标固定在下部跟随路线，
+        // 解决"导航时地图不跟随路线移动"。v2.1.1 曾为正北朝上(mapNorth)让本机箭头转，
+        // 但导航车标已改回高德原生（车头朝上才贴路跟随），故一次性迁移到 carNorth。
+        // 用户之后手动切换的选择照常保留。
         let defs = UserDefaults.standard
-        let migratedKey = "gpstracker.naviTrackMode.migrated211"
+        let migratedKey = "gpstracker.naviTrackMode.migrated217"
         if !defs.bool(forKey: migratedKey) {
             defs.set(true, forKey: migratedKey)
-            if (defs.object(forKey: "gpstracker.naviTrackMode") as? Int) == TrackMode.carNorth.rawValue {
-                defs.set(TrackMode.mapNorth.rawValue, forKey: "gpstracker.naviTrackMode")
-            }
+            defs.set(TrackMode.carNorth.rawValue, forKey: "gpstracker.naviTrackMode")
         }
         if let tRaw = defs.object(forKey: "gpstracker.naviTrackMode") as? Int,
            let t = TrackMode(rawValue: tRaw) {
             trackMode = t
         } else {
-            trackMode = .mapNorth
+            trackMode = .carNorth
         }
         // 语音播报默认开启
         if let v = UserDefaults.standard.object(forKey: "gpstracker.naviVoice") as? Bool {
@@ -91,6 +90,9 @@ final class NavigationService: NSObject, ObservableObject {
     @Published var remainDistance: Int = 0      // 米
     @Published var remainSeconds: Int = 0
     @Published var remainLightCount: Int = 0    // 当前路径剩余红绿灯数
+    // 【v2.1.7】转向引导（供表盘内嵌显示）：转向类型 + 距下个转向距离
+    @Published var nextTurnType: Int = 0        // 高德 AMapNaviTurnType
+    @Published var turnRemainDistance: Int = 0  // 距下个转向米数
     @Published var laneBack: String = ""        // 例如 "1|0|0|4"
     @Published var laneSelect: String = ""      // 例如 "255|0|0|0"
     @Published var laneVisible = false
@@ -183,10 +185,12 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(v, "showTurnArrow", true)
         AMapBridge.setProperty(v, "showTrafficLights", true)
         AMapBridge.setProperty(v, "showCamera", true)
-        // 【v2.1.3 双箭头修复】关掉高德原生车标，只保留本机 GPS 箭头（LocalHeadingPuck）。
-        // 用户要求"GPS 只靠本机"，两个车标叠加会看到两个箭头。showCar 是独立开关，
-        // 关掉它不影响路线/转向/红绿灯（路线由 showRoute 控制，v2.1.0 已验证）。
-        AMapBridge.setProperty(v, "showCar", false)
+        // 【v2.1.7 导航车标修复】重新打开高德原生车标。
+        // v2.1.3 曾关掉它只留本机箭头，但本机箭头只画在车速表 tab、且固定在开窗几何中心，
+        // 导致：地图 tab 导航时完全没有车标、车速表 tab 车标与实际路线错位（看着"偏移"）。
+        // 高德车标贴在真实路线上、随镜头跟随，是导航场景唯一正确的车标。
+        // 防双箭头：导航时 SpeedometerView 会隐藏本机 LocalHeadingPuck（见该文件）。
+        AMapBridge.setProperty(v, "showCar", true)
 
         // 【朝向跟随】高德默认 trackingMode=MapNorth(正北朝上)，转手机/转向时地图不跟随。
         // 【v2.1.0】只用 KVC（有 responds 保护，属性缺失安全返回），移除裸 IMP setTrackingMode: 以根治闪退。
@@ -543,6 +547,9 @@ extension NavigationService {
         let dist = AMapBridge.intProperty(info, "routeRemainDistance") ?? 0
         let secs = AMapBridge.intProperty(info, "routeRemainTime") ?? 0
         let lights = AMapBridge.intProperty(info, "routeRemainTrafficLightCount") ?? 0
+        // 【v2.1.7】转向类型 + 距下个转向距离（表盘内嵌引导用）。属性名按高德 SDK KVC 读取，缺失时为 0。
+        let turn = AMapBridge.intProperty(info, "nextTurn") ?? 0
+        let turnDist = AMapBridge.intProperty(info, "segmentRemainDistance") ?? 0
 
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -552,6 +559,8 @@ extension NavigationService {
             if self.remainDistance != dist { self.remainDistance = dist }
             if self.remainSeconds != secs { self.remainSeconds = secs }
             if self.remainLightCount != lights { self.remainLightCount = lights }
+            if self.nextTurnType != turn { self.nextTurnType = turn }
+            if self.turnRemainDistance != turnDist { self.turnRemainDistance = turnDist }
         }
     }
 

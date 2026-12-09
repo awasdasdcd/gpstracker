@@ -211,6 +211,21 @@ final class AppSettings: ObservableObject {
     @Published var splashEnabled: Bool {
         didSet { UserDefaults.standard.set(splashEnabled, forKey: "gpstracker.splashEnabled") }
     }
+    /// 表盘内嵌导航引导（v2.1.7：转向箭头/距离/路名，默认开）
+    @Published var naviInDialEnabled: Bool {
+        didSet { UserDefaults.standard.set(naviInDialEnabled, forKey: "gpstracker.naviInDialEnabled") }
+    }
+    /// 车速表随手机方向旋转（v2.1.7：表盘跟随本机 heading 旋转，默认关避免晕眩）
+    @Published var dialRotateWithHeading: Bool {
+        didSet { UserDefaults.standard.set(dialRotateWithHeading, forKey: "gpstracker.dialRotateWithHeading") }
+    }
+    /// 贴盘精细调节（v2.1.7：来自换肤台 SLIDER_GROUPS，0.5~1.5 倍率）
+    @Published var dialOuterScale: Double {
+        didSet { UserDefaults.standard.set(dialOuterScale, forKey: "gpstracker.dialOuterScale") }
+    }
+    @Published var dialFaceScale: Double {
+        didSet { UserDefaults.standard.set(dialFaceScale, forKey: "gpstracker.dialFaceScale") }
+    }
 
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
@@ -302,6 +317,19 @@ final class AppSettings: ObservableObject {
         } else {
             splashEnabled = true
         }
+        // 表盘内嵌导航引导：首次升级默认开启
+        if let on = UserDefaults.standard.object(forKey: "gpstracker.naviInDialEnabled") as? Bool {
+            naviInDialEnabled = on
+        } else {
+            naviInDialEnabled = true
+        }
+        // 表盘随方向旋转：首次升级默认关闭
+        dialRotateWithHeading = UserDefaults.standard.bool(forKey: "gpstracker.dialRotateWithHeading")
+        // 贴盘精细调节倍率：默认 1.0
+        let osRaw = UserDefaults.standard.double(forKey: "gpstracker.dialOuterScale")
+        dialOuterScale = osRaw > 0 ? min(1.5, max(0.5, osRaw)) : 1.0
+        let fsRaw = UserDefaults.standard.double(forKey: "gpstracker.dialFaceScale")
+        dialFaceScale = fsRaw > 0 ? min(1.5, max(0.5, fsRaw)) : 1.0
     }
 
     /// 最终开窗形状：用户手动覆盖优先，否则跟随当前皮肤

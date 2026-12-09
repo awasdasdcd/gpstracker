@@ -31,10 +31,11 @@ struct WeatherEffectView: View {
 // MARK: - 雨
 
 private struct RainLayer: View {
-    private let drops = (0..<70).map { _ in
+    // 【v2.1.7 优化】密度 70→52、雨丝更细更透明，避免糊住开窗内地图
+    private let drops = (0..<52).map { _ in
         (x: Double.random(in: 0...1), y: Double.random(in: 0...1),
-         len: Double.random(in: 8...22), speed: Double.random(in: 0.55...1.0),
-         alpha: Double.random(in: 0.18...0.5))
+         len: Double.random(in: 10...26), speed: Double.random(in: 0.75...1.3),
+         alpha: Double.random(in: 0.12...0.34))
     }
 
     var body: some View {
@@ -55,9 +56,9 @@ private struct RainLayer: View {
                         var p = Path()
                         p.move(to: CGPoint(x: x, y: y))
                         p.addLine(to: CGPoint(x: x - 5, y: y + CGFloat(d.len)))
-                        ctx.stroke(p, with: .color(Color(red: 0.72, green: 0.85, blue: 1.0)
+                        ctx.stroke(p, with: .color(Color(red: 0.78, green: 0.88, blue: 1.0)
                                         .opacity(d.alpha)),
-                                   style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+                                   style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
                     }
                 }
             }
@@ -68,9 +69,10 @@ private struct RainLayer: View {
 // MARK: - 雪
 
 private struct SnowLayer: View {
-    private let flakes = (0..<55).map { _ in
+    // 【v2.1.7 优化】雪花更小更柔和，避免大片白斑盖住地图
+    private let flakes = (0..<46).map { _ in
         (x: Double.random(in: 0...1), y: Double.random(in: 0...1),
-         r: Double.random(in: 1.4...3.6), speed: Double.random(in: 0.15...0.4),
+         r: Double.random(in: 1.0...2.8), speed: Double.random(in: 0.18...0.42),
          sway: Double.random(in: 0...6.28))
     }
 
@@ -92,7 +94,7 @@ private struct SnowLayer: View {
                         let rect = CGRect(x: x - CGFloat(f.r), y: y - CGFloat(f.r),
                                           width: CGFloat(f.r * 2), height: CGFloat(f.r * 2))
                         ctx.fill(Path(ellipseIn: rect),
-                                 with: .color(.white.opacity(0.85)))
+                                 with: .color(.white.opacity(0.62)))
                     }
                 }
             }
@@ -105,10 +107,11 @@ private struct SnowLayer: View {
 private struct FogLayer: View {
     var body: some View {
         ZStack {
+            // 【v2.1.7 优化】雾层更轻，保留地图可读性
             LinearGradient(stops: [
                 .init(color: Color.white.opacity(0.0), location: 0),
-                .init(color: Color.white.opacity(0.16), location: 0.45),
-                .init(color: Color.white.opacity(0.28), location: 1)
+                .init(color: Color.white.opacity(0.10), location: 0.45),
+                .init(color: Color.white.opacity(0.18), location: 1)
             ], startPoint: .top, endPoint: .bottom)
             TimelineView(.animation) { timeline in
                 Canvas { ctx, size in
@@ -129,14 +132,15 @@ private struct FogLayer: View {
 // MARK: - 沙尘
 
 private struct SandLayer: View {
-    private let grains = (0..<90).map { _ in
+    // 【v2.1.7 优化】沙尘底色减淡，避免整体发黄盖住地图
+    private let grains = (0..<64).map { _ in
         (x: Double.random(in: 0...1), y: Double.random(in: 0...1),
-         r: Double.random(in: 0.8...2.2), speed: Double.random(in: 0.3...0.8))
+         r: Double.random(in: 0.6...1.8), speed: Double.random(in: 0.3...0.8))
     }
 
     var body: some View {
         ZStack {
-            Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.16)
+            Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.09)
             SandCanvas(grains: grains)
         }
     }
