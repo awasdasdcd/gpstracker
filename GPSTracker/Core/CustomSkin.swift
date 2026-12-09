@@ -339,7 +339,7 @@ final class CustomSkinManager: ObservableObject {
         //   ③ 都没有才退回静态 const state 的选择（旧版页面兼容）
         // 这样裸链接不再解析成写死的 cyber，而是页面真正展示的默认皮肤。
         var effectivePresetKey = presetKey
-        if effectivePresetKey == nil { effectivePresetKey = SkinJSParser.runtimeDefaultPreset(html) }
+        if effectivePresetKey == nil { effectivePresetKey = Self.runtimeDefaultPreset(html) }
         var presetBody: String? = nil
         if let pk = effectivePresetKey, let body = presetObject(forKey: pk, in: html) {
             presetBody = body
