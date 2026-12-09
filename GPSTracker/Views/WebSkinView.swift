@@ -1,17 +1,12 @@
 import SwiftUI
 import WebKit
 
-/// 【v2.4.1】网页皮肤：加载换肤台官方皮肤页面（本地化 embed 版），
-/// 网页自渲染完整皮肤（壁纸/光效/开窗/双盘），App 通过 JS 桥注入真实 GPS/音乐数据。
-///
-/// v2.4.1 修复：
-/// 1. HTML 里 `<base>` 指向站点绝对路径，file:// 下壁纸全部 404 → 改相对路径 + loadFileURL；
-/// 2. 页面默认带编辑器/标题，App 内必须走 embed 全屏 → HTML 启动即打 embed 标记；
-/// 3. 首次加载未调用 setSkin，用户选的非默认套系不生效 → 加载完成强制下发一次；
-/// 4. 触屏误缩放/长按选中 → 关闭捏合缩放与文本选择。
+/// 【v2.6.0】网页皮肤：真实高德地图打底 + 透明网页皮肤叠加。
+/// 网页只画红蓝双盘 + 马里奥像素动画 + 装饰，背景全透明；
+/// 触摸分区穿透：盘区拦截（可点击），其余区域穿透给底层地图（可拖动/缩放/POI）。
 struct WebSkinView: UIViewRepresentable {
 
-    var presetId: String                 // 套系 id，如 set_console / set_xusong
+    var presetId: String
     var speedKmh: Double
     var song: String
     var artist: String
@@ -23,28 +18,27 @@ struct WebSkinView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> HitTestWebView {
         let config = WKWebViewConfiguration()
-        // 【v2.5.1 修复闪退】切勿用 preferences.setValue(_,forKey:) 设置
-        // "allowFileAccessFromFileURLs" / "allowUniversalAccessFromFileURLs"：
-        // 这是安卓 WebKit 的键，iOS 的 WKPreferences 不支持，KVC 会抛 NSUnknownKeyException
-        // → SIGABRT（横屏一进网页皮肤就闪退）。file:// 资源访问统一由
-        // loadFileURL(_:allowingReadAccessTo:) 授权，见 loadPage。
         config.allowsInlineMediaPlayback = true
         config.suppressesIncrementalRendering = false
+        // 【v2.5.1】禁止用 preferences.setValue(forKey:) 设置安卓专有键（iOS 会 NSUnknownKeyException 闪退）。
+        // file:// 资源访问统一由 loadFileURL(_:allowingReadAccessTo:) 授权。
 
-        let web = WKWebView(frame: .zero, configuration: config)
+        let web = HitTestWebView(frame: .zero, configuration: config)
+        web.hitDelegate = context.coordinator
         web.navigationDelegate = context.coordinator
-        web.backgroundColor = .black
-        web.isOpaque = true
-        web.scrollView.isScrollEnabled = false
+        // 透明：让底下真实地图透上来
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        web.scrollView.backgroundColor = .clear
+        web.scrollView.isScrollEnabled = false      // 页面本身不滚；地图手势由底层原生处理
         web.scrollView.bounces = false
         web.scrollView.showsVerticalScrollIndicator = false
         web.scrollView.showsHorizontalScrollIndicator = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
-        web.scrollView.pinchGestureRecognizer?.isEnabled = false
         web.allowsBackForwardNavigationGestures = false
-        // 触屏别弹放大镜/选择菜单
+        // 关闭长按放大镜/文本选择（不遮挡触摸）
         web.configuration.userContentController.addUserScript(
             WKUserScript(source: """
             var s=document.createElement('style');
@@ -58,43 +52,42 @@ struct WebSkinView: UIViewRepresentable {
         return web
     }
 
-    func updateUIView(_ web: WKWebView, context: Context) {
+    func updateUIView(_ web: HitTestWebView, context: Context) {
         let c = context.coordinator
         c.parent = self
-        // 套系变化才重新 setSkin（首次由 lastPresetId="" 触发）
         if c.lastPresetId != presetId {
             c.lastPresetId = presetId
             c.pendingPreset = presetId
         }
     }
 
-    static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ web: HitTestWebView, coordinator: Coordinator) {
         coordinator.stopTimer()
         web.navigationDelegate = nil
+        web.hitDelegate = nil
         web.configuration.userContentController.removeAllUserScripts()
     }
 
-    private func loadPage(_ web: WKWebView) {
-        // Xcode 把资源拍平到 bundle 根目录（无 WebSkin 子目录），直接按名字找
+    private func loadPage(_ web: HitTestWebView) {
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html") else {
-            NSLog("[WebSkin] index.html 未找到")
-            return
+            NSLog("[WebSkin] index.html 未找到"); return
         }
-        // loadFileURL 比 loadHTMLString 更可靠：页面与同目录壁纸共享 file 源
         web.loadFileURL(url, allowingReadAccessTo: Bundle.main.bundleURL)
         NSLog("[WebSkin] load %@", url.lastPathComponent)
     }
 
     // MARK: - Coordinator
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        weak var webView: WKWebView?
+    final class Coordinator: NSObject, WKNavigationDelegate, HitTestWebViewDelegate {
+        weak var webView: HitTestWebView?
         var parent: WebSkinView
         var timer: Timer?
-        // 空串：首帧必定下发一次 setSkin，保证用户选的套系生效
         var lastPresetId: String = ""
         var pendingPreset: String? = nil
         var didFinish = false
-        /// 10Hz 刷新用的日期格式化器：只创建一次，别在定时器里反复 new
+
+        /// 页面布局（viewBox 852×393），从 JS 读取后缓存；用于 hitTest 判断盘区
+        var layout: (cxL: Double, cy: Double, cxR: Double, rOut: Double) = (178, 166, 675, 124.7)
+
         private lazy var dateFmt: DateFormatter = {
             let f = DateFormatter()
             f.locale = Locale(identifier: "zh_CN")
@@ -109,13 +102,52 @@ struct WebSkinView: UIViewRepresentable {
             timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
                 self?.pushData()
             }
-            RunLoop.main.add(timer!, forMode: .common)
+            if let t = timer { RunLoop.main.add(t, forMode: .common) }
         }
         func stopTimer() { timer?.invalidate(); timer = nil }
 
+        // MARK: HitTestWebViewDelegate —— 只有落在双盘圆内才让 WebView 拦截，其余穿透给地图
+        func webViewShouldCaptureTouch(_ web: HitTestWebView, at point: CGPoint) -> Bool {
+            let w = web.bounds.width, h = web.bounds.height
+            guard w > 0, h > 0 else { return false }
+            // SVG viewBox 852×393，preserveAspectRatio=xMidYMid meet → 等比缩放 + 居中偏移
+            let scale = min(w / 852.0, h / 393.0)
+            let offX = (w - 852.0 * scale) / 2.0
+            let offY = (h - 393.0 * scale) / 2.0
+            func pt(_ x: Double, _ y: Double) -> CGPoint {
+                CGPoint(x: offX + CGFloat(x) * scale, y: offY + CGFloat(y) * scale)
+            }
+            let r = CGFloat(layout.rOut) * scale * 1.06   // 略放大，含外圈辉光
+            let pL = pt(layout.cxL, layout.cy)
+            let pR = pt(layout.cxR, layout.cy)
+            let inL = hypot(point.x - pL.x, point.y - pL.y) <= r
+            let inR = hypot(point.x - pR.x, point.y - pR.y) <= r
+            return inL || inR
+        }
+
+        func webView(_ web: HitTestWebView, didCaptureTapAt point: CGPoint) {
+            // 落在右盘 → 播放/暂停；左盘暂不动作（保留地图交互）
+            let w = web.bounds.width, h = web.bounds.height
+            let scale = min(w / 852.0, h / 393.0)
+            let offX = (w - 852.0 * scale) / 2.0
+            let offY = (h - 393.0 * scale) / 2.0
+            let pR = CGPoint(x: offX + CGFloat(layout.cxR) * scale,
+                             y: offY + CGFloat(layout.cy) * scale)
+            if hypot(point.x - pR.x, point.y - pR.y) <= CGFloat(layout.rOut) * scale * 1.06 {
+                NowPlayingService.shared.playPause()
+            }
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             didFinish = true
-            // 页面 load 事件后桥接口才挂上，这里补发一次套系，避免首帧竞态
+            // 页面就绪后读一次布局，供 hitTest 使用
+            webView.evaluateJavaScript("window.__getSkinLayout__?window.__getSkinLayout__():null") { [weak self] obj in
+                guard let self, let d = obj as? [String: Any] else { return }
+                if let cxL = d["cxL"] as? Double, let cy = d["cy"] as? Double,
+                   let cxR = d["cxR"] as? Double, let rOut = d["rOut"] as? Double {
+                    self.layout = (cxL, cy, cxR, rOut)
+                }
+            }
             let sk = jsq(parent.presetId)
             webView.evaluateJavaScript("""
             (function(){ try{
@@ -135,16 +167,10 @@ struct WebSkinView: UIViewRepresentable {
 
         private func pushData() {
             guard let web = webView, web.isLoading == false else { return }
-
-            // 套系切换（只发一次）
             if let sk = pendingPreset {
-                let arg = jsq(sk)
-                web.evaluateJavaScript("(typeof setSkin==='function')&&setSkin(\(arg))", completionHandler: nil)
+                web.evaluateJavaScript("(typeof setSkin==='function')&&setSkin(\(jsq(sk)))", completionHandler: nil)
                 pendingPreset = nil
             }
-
-            // 【v2.4.3】直接读单例的实时值，不依赖父视图传进来的 struct 快照。
-            // SwiftUI 只在父视图重算时更新 parent，音乐进度(4Hz)根本不会触发 → 网页里的歌名/进度会是死的。
             let np = NowPlayingService.shared
             let loc = LocationService.shared
             let stats = MotionStats.shared
@@ -168,7 +194,32 @@ struct WebSkinView: UIViewRepresentable {
     }
 }
 
-/// 把 Swift 字符串转成安全的 JS 双引号字面量（避免歌名里的引号/换行破坏脚本）
+// MARK: - 自定义 WKWebView：触摸分区穿透
+protocol HitTestWebViewDelegate: AnyObject {
+    func webViewShouldCaptureTouch(_ web: HitTestWebView, at point: CGPoint) -> Bool
+    func webView(_ web: HitTestWebView, didCaptureTapAt point: CGPoint)
+}
+
+final class HitTestWebView: WKWebView {
+    weak var hitDelegate: HitTestWebViewDelegate?
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // 只有表盘区交给 WebView 处理；其余返回 nil，让触摸穿透到下方的原生地图
+        guard let d = hitDelegate, d.webViewShouldCaptureTouch(self, at: point) else {
+            return nil
+        }
+        return super.hitTest(point, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        guard let t = touches.first else { return }
+        let p = t.location(in: self)
+        hitDelegate?.webView(self, didCaptureTapAt: p)
+    }
+}
+
+/// 把 Swift 字符串转成安全的 JS 双引号字面量
 private func jsq(_ s: String) -> String {
     var out = "\""
     for ch in s.unicodeScalars {
