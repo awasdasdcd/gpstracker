@@ -25,9 +25,11 @@ struct WebSkinView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        // 允许 file:// 内嵌资源互相加载（壁纸 ip_*.jpg 与页面同目录）
-        config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
-        config.preferences.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
+        // 【v2.5.1 修复闪退】切勿用 preferences.setValue(_,forKey:) 设置
+        // "allowFileAccessFromFileURLs" / "allowUniversalAccessFromFileURLs"：
+        // 这是安卓 WebKit 的键，iOS 的 WKPreferences 不支持，KVC 会抛 NSUnknownKeyException
+        // → SIGABRT（横屏一进网页皮肤就闪退）。file:// 资源访问统一由
+        // loadFileURL(_:allowingReadAccessTo:) 授权，见 loadPage。
         config.allowsInlineMediaPlayback = true
         config.suppressesIncrementalRendering = false
 
