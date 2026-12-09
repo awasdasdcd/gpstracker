@@ -170,7 +170,6 @@ struct SettingsView: View {
 
     /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
     /// v2.1.5：长按可删除（持久化），标题显示当前可用数。
-    @ViewBuilder
     /// 【v2.4.0】网页皮肤套系列表（换肤台 id → 中文名）
     private static let webSkinOptions: [(key: String, name: String)] = [
         ("set_console", "红蓝掌机"), ("set_xusong", "许嵩星海"),
