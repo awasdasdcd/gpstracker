@@ -58,13 +58,13 @@ struct WebSkinView: UIViewRepresentable {
     }
 
     private func loadPage(_ web: WKWebView, presetId: String) {
-        guard let url = Bundle.main.url(forResource: "index", withExtension: "html",
-                                         subdirectory: "WebSkin") else {
+        // Xcode 把资源拍平到 bundle 根目录（无 WebSkin 子目录），直接按名字找
+        guard let url = Bundle.main.url(forResource: "index", withExtension: "html") else {
             NSLog("[WebSkin] index.html 未找到")
             return
         }
-        // baseURL 指向 WebSkin 目录，页面内 assets/xxx.jpg 才能解析到 bundle
-        let base = url.deletingLastPathComponent()
+        // baseURL 指向 bundle 根目录；HTML 内壁纸已改为 ip_xxx.jpg（同样拍平在根目录）
+        let base = Bundle.main.bundleURL
         let html = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         web.loadHTMLString(html, baseURL: base)
     }
