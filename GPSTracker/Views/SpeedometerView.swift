@@ -84,6 +84,7 @@ struct SpeedometerView: View {
                               needleFx: settings.needleFx,
                               bezelGlowBoost: settings.bezelGlowBoost,
                               rhythm: settings.rhythm,
+                              haloStyle: settings.currentSkinFx,
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad,
                               naviEnabled: navigationActive && settings.naviInDialEnabled,
                               naviTurnType: navi.nextTurnType,
@@ -111,7 +112,8 @@ struct SpeedometerView: View {
                               face: settings.musicFace,
                               lyricSizeStep: settings.lyricSizeStep,
                               lyricRainbow: settings.lyricRainbow,
-                              lyricMarquee: settings.lyricMarquee)
+                              lyricMarquee: settings.lyricMarquee,
+                              haloStyle: settings.currentSkinFx)
                     // 【v2.1.4】表盘外装饰框
                     .overlay {
                         DialDecorFrame(side: faceR * 2.12,

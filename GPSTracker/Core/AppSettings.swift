@@ -350,6 +350,13 @@ final class AppSettings: ObservableObject {
         windowScale = min(1.4, max(0.6, windowScale + Double(delta)))
     }
 
+    /// 【v2.2.6】当前皮肤的特效标识（通用，来自换肤台 fx 字段）。
+    /// 从皮肤模型直接读取，任何新皮肤（内置或网址导入）只要页面带 fx/motion 就自动套用特效，
+    /// 不再按皮肤名硬编码。没有 fx 的皮肤 fx 为空 → 光环样式走主题色默认（仍有基础环绕）。
+    var currentSkinFx: String {
+        CustomSkinManager.shared.skin?.fx ?? ""
+    }
+
     /// 【v2.2.1】背景交互：点击开窗外的氛围区，循环切换下一套内置成套皮肤。
     /// 跳过用户已删除的皮肤；网址皮肤(非内置)则从第一套开始。即时生效，无需重启。
     func cycleBackgroundSkin() {

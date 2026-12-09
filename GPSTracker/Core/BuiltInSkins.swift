@@ -124,6 +124,8 @@ struct SkinPreset: Identifiable, Hashable {
     let battery: String
     let cardBg: String
     let accent: String
+    /// 【v2.2.6】盘内特效标识（来自换肤台 fx），空=无专属特效。有默认值，旧构造点无需改。
+    var fx: String = ""
     var id: String { key }
     /// 是否存在背景壁纸
     var hasWallpaper: Bool { !wallpaper.isEmpty }
@@ -402,18 +404,18 @@ enum SkinLibrary {
                   wallpaper: "energy.jpg", washTop: "#061420", washBottom: "#02070d",
                   bezel: "#10242f", bezelGlow: "#3ee6ff", rim: "#3ee6ff", tick: "#d8f6ff",
                   bigNum: "#f2fdff", unit: "#5fd8f0", needle: "#aef4ff", battery: "#5fe0c0",
-                  cardBg: "#0e2a38", accent: "#3ee6ff"),
+                  cardBg: "#0e2a38", accent: "#3ee6ff", fx: "energy"),
         SkinPreset(key: "set_track", name: "套系·赛道红区", shape: .circle, winShape: .square,
                   wallpaper: "track.jpg", washTop: "#1c0608", washBottom: "#070203",
                   bezel: "#1c1416", bezelGlow: "#ff2a2a", rim: "#ff2a2a", tick: "#f4e9e9",
                   bigNum: "#ffffff", unit: "#ff7a82", needle: "#ff3b3b", battery: "#ffd23a",
-                  cardBg: "#240c10", accent: "#ff2a2a"),
+                  cardBg: "#240c10", accent: "#ff2a2a", fx: "track"),
         // 【v2.2.2】铂金流光（来自 app_17kmsvq8d0g 换肤台）
         SkinPreset(key: "set_platinum", name: "套系·铂金流光", shape: .circle, winShape: .square,
                   wallpaper: "platinum.jpg", washTop: "#14161c", washBottom: "#05060a",
                   bezel: "#1a1f28", bezelGlow: "#e6c98a", rim: "#e6c98a", tick: "#eef2f7",
                   bigNum: "#fbfdff", unit: "#d8b878", needle: "#f2f6fb", battery: "#e6c98a",
-                  cardBg: "#1c2029", accent: "#e6c98a"),
+                  cardBg: "#1c2029", accent: "#e6c98a", fx: "platinum"),
         // 【v2.2.3】极光幻彩 / 熔岩余晖（按换肤台 WALL 壁纸格式新增，开窗用贴盘丝滑）
         SkinPreset(key: "set_aurora", name: "套系·极光幻彩", shape: .circle, winShape: .fitDisc,
                   wallpaper: "aurora.jpg", washTop: "#0a0e28", washBottom: "#061e22",
@@ -430,7 +432,13 @@ enum SkinLibrary {
                   wallpaper: "dunhuang.jpg", washTop: "#2a1d10", washBottom: "#0e0905",
                   bezel: "#2c2010", bezelGlow: "#e3c074", rim: "#e3c074", tick: "#f2e4c2",
                   bigNum: "#fbf2dc", unit: "#d8b878", needle: "#f0d28a", battery: "#d9573a",
-                  cardBg: "#2c1e0e", accent: "#e3c074"),
+                  cardBg: "#2c1e0e", accent: "#e3c074", fx: "dunhuang"),
+        // 【v2.2.6】许嵩·荧光星海（来自 app_17kndzdqzzp 换肤台），全屏贴盘开窗 + 荧光环绕
+        SkinPreset(key: "set_xusong", name: "许嵩·荧光星海", shape: .circle, winShape: .fitDisc,
+                  wallpaper: "xusong.jpg", washTop: "#180b2c", washBottom: "#070312",
+                  bezel: "#1c1030", bezelGlow: "#b46bff", rim: "#b46bff", tick: "#ece4ff",
+                  bigNum: "#f6f1ff", unit: "#c9a6ff", needle: "#e6dcff", battery: "#ff5cc8",
+                  cardBg: "#241240", accent: "#b46bff", fx: "xusong"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -445,7 +453,7 @@ enum SkinLibrary {
             return "beat"
         case "set_holo", "set_future", "set_funny", "set_ocean", "set_wuxia",
              "set_xianxia", "set_jianxin", "imm_spring", "imm_aurora", "imm_guofeng",
-             "imm_forest", "imm_coast", "set_aurora", "set_dunhuang":
+             "imm_forest", "imm_coast", "set_aurora", "set_dunhuang", "set_xusong":
             return "soft"
         default:
             return ""
@@ -455,7 +463,7 @@ enum SkinLibrary {
     /// 【v2.1.9】指针光效：动感套系用 pulse，科幻/能量用 both
     static func needleFx(forKey key: String) -> String {
         switch key {
-        case "set_holo", "set_starship", "set_energy", "set_cyberguofeng", "imm_star", "set_aurora":
+        case "set_holo", "set_starship", "set_energy", "set_cyberguofeng", "imm_star", "set_aurora", "set_xusong":
             return "both"
         case "set_memphis", "set_mecha", "set_carbon", "set_future", "set_track",
              "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia", "set_platinum", "set_lava",
@@ -488,6 +496,8 @@ enum SkinLibrary {
         s.rhythm = rhythm(forKey: p.key)
         s.needleFx = needleFx(forKey: p.key)
         s.bezelStyle = p.bezelGlow.lowercased() == "#38e1d6" ? "glow" : ""
+        s.fx = p.fx
+        s.motion = p.fx   // 内置皮肤 motion 复用 fx（换肤台两者常一致）
         return s
     }
 }

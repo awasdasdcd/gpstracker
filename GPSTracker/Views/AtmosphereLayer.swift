@@ -311,6 +311,15 @@ struct AtmosphereLayer: View {
                 return windowPath(rect.insetBy(dx: -inset, dy: -inset))
             }
 
+            // 【v2.2.6】盘窗融合：贴盘腰线弧段画宽柔主题色辉光，连接圆盘辉光与开窗描边、消除黑缝
+            if (windowShape ?? .arc) == .fitDisc, let g = fullDiscGeom {
+                let arcs = g.waistArcs()
+                ctx.stroke(arcs.left, with: .color(accentColor.opacity(0.22)), lineWidth: 22)
+                ctx.stroke(arcs.right, with: .color(accentColor.opacity(0.22)), lineWidth: 22)
+                ctx.stroke(arcs.left, with: .color(accentColor.opacity(0.34)), lineWidth: 10)
+                ctx.stroke(arcs.right, with: .color(accentColor.opacity(0.34)), lineWidth: 10)
+            }
+
             // 1) 深色外衬：让边框在亮色地图上也有清晰轮廓
             ctx.stroke(path(r, -3.5),
                        with: .color(Color.black.opacity(0.55)), lineWidth: 4.5)
@@ -478,6 +487,23 @@ private struct FullDiscGeom {
         while y > top { y = max(y - step, top); path.addLine(to: CGPoint(x: lx(y), y: y)) }
         path.closeSubpath()
         return path
+    }
+
+    /// 【v2.2.6】仅左右"贴盘腰线弧段"（y 在 Cy±Rw 之间）。供盘窗融合光晕用：
+    /// 在这两段画宽柔主题色辉光，把圆盘辉光与开窗腰线连成一片、消除黑缝。
+    func waistArcs() -> (left: Path, right: Path) {
+        var lp = Path(), rp = Path()
+        let step: CGFloat = 2
+        let y0 = max(0, Cy - Rw), y1 = min(H, Cy + Rw)
+        var y = y0
+        rp.move(to: CGPoint(x: rightX(y0), y: y0))
+        lp.move(to: CGPoint(x: leftX(y0), y: y0))
+        while y < y1 {
+            y = min(y + step, y1)
+            rp.addLine(to: CGPoint(x: rightX(y), y: y))
+            lp.addLine(to: CGPoint(x: leftX(y), y: y))
+        }
+        return (lp, rp)
     }
 }
 

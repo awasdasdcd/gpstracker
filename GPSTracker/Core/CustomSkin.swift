@@ -39,6 +39,10 @@ struct CustomSkin: Equatable {
     var rhythm: String = ""           // off / soft / beat
     var needleFx: String = ""         // off / pulse / laser / both
     var bezelStyle: String = ""       // classic / glow / glass / mechaBezel ...
+    // 【v2.2.6】换肤台盘内特效 fx（energy/track/platinum/dunhuang/xusong…）与背景动态 motion。
+    // 通用字段：任何新皮肤导入即带上，渲染层按 fx 自动套对应特效，不硬编码皮肤名。
+    var fx: String = ""               // 来自 DIAL_SKINS.fx
+    var motion: String = ""           // 来自 MASK_SKINS.motion
 
     var displayName: String { name.isEmpty ? "网址皮肤" : name }
 
@@ -151,7 +155,8 @@ final class CustomSkinManager: ObservableObject {
             "wash": s.wash, "background": s.background, "wallpaper": s.wallpaper,
             "musicCard": s.musicCard, "musicTitle": s.musicTitle, "musicSub": s.musicSub,
             "shape": s.shape, "winShape": s.winShape,
-            "rhythm": s.rhythm, "needleFx": s.needleFx, "bezelStyle": s.bezelStyle
+            "rhythm": s.rhythm, "needleFx": s.needleFx, "bezelStyle": s.bezelStyle,
+            "fx": s.fx, "motion": s.motion
         ]
     }
     private static func fromDict(_ d: [String: Any]) -> CustomSkin {
@@ -175,6 +180,8 @@ final class CustomSkinManager: ObservableObject {
         s.rhythm = d["rhythm"] as? String ?? ""
         s.needleFx = d["needleFx"] as? String ?? ""
         s.bezelStyle = d["bezelStyle"] as? String ?? ""
+        s.fx = d["fx"] as? String ?? ""
+        s.motion = d["motion"] as? String ?? ""
         return s
     }
 
@@ -361,6 +368,9 @@ final class CustomSkinManager: ObservableObject {
         s.dialUnit = SkinJSParser.string(d, key: "unit") ?? ""
         s.needle = SkinJSParser.string(d, key: "needle") ?? ""
         s.dialFace = SkinJSParser.array(d, key: "face")
+        // 【v2.2.6】盘内特效 fx / 背景动态 motion：通用字段，新皮肤自动带全元素特效
+        s.fx = SkinJSParser.string(d, key: "fx") ?? ""
+        s.motion = SkinJSParser.string(m, key: "motion") ?? ""
         s.wash = SkinJSParser.array(m, key: "wash")
         s.background = s.wash.first ?? ""
         // 背景壁纸（v2.2.2）：
@@ -384,8 +394,8 @@ final class CustomSkinManager: ObservableObject {
             // 【v2.2.5】全屏贴盘开窗套系：这些皮肤在内置库里定义为 fitDisc，
             // 网址导入时页面 winShape 可能是 arc/square，统一覆盖为 fitDisc 保持一致的全屏开窗。
             // presetKey 形如 "set_dunhuang"；maskKey 形如 "dunhuang"。
-            let fsKeys = ["set_dunhuang", "set_aurora", "set_lava",
-                          "dunhuang", "aurora", "lava"]
+            let fsKeys = ["set_dunhuang", "set_aurora", "set_lava", "set_xusong",
+                          "dunhuang", "aurora", "lava", "xusong"]
             let pk = presetKey ?? ""
             if fsKeys.contains(pk) || fsKeys.contains(maskKey) {
                 s.winShape = "fitDisc"

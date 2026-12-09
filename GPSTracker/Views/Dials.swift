@@ -203,6 +203,8 @@ struct SpeedDialView: View {
     var bezelGlowBoost: Bool = false
     /// v2.1.5：律动感（off/soft/beat），来自换肤台 RHYTHM_STYLES
     var rhythm: String = "off"
+    /// 【v2.2.6】盘外缘环绕光环特效（xusong/dunhuang），来自换肤台 fx/motion
+    var haloStyle: String = ""
     /// 当前道路名，供"仪表内车道级"显示
     var roadName: String = ""
     // 【v2.1.7】表盘内嵌导航引导 + 随方向旋转
@@ -275,6 +277,14 @@ struct SpeedDialView: View {
                            radius: size / 2)
                     .padding(.top, -size * 0.06)
             }
+        }
+        // 【v2.2.6】盘外缘环绕光环：通用，所有皮肤都有基础环绕；fx 皮肤用专属配色/密度。
+        // 不按皮肤名硬编码 —— 新皮肤只要带 fx/motion 就自动套专属特效。
+        .overlay {
+            DialHaloRing(radius: size / 2,
+                         accent: palette.bezelGlow,
+                         style: haloStyle,
+                         animating: true)
         }
     }
 
@@ -483,6 +493,8 @@ struct MusicDialView: View {
     var lyricSizeStep: Int = 0
     var lyricRainbow: Bool = false
     var lyricMarquee: Bool = true
+    /// 【v2.2.6】盘外缘环绕光环特效（xusong/dunhuang）
+    var haloStyle: String = ""
 
     @ObservedObject private var music = NowPlayingService.shared
     @ObservedObject private var lyrics = LyricsService.shared
@@ -520,6 +532,13 @@ struct MusicDialView: View {
             batteryBadge
         }
         .frame(width: size, height: size)
+        // 【v2.2.6】通用环绕光环：所有皮肤都有，fx 皮肤专属配色（无硬编码）
+        .overlay {
+            DialHaloRing(radius: size / 2,
+                         accent: palette.bezelGlow,
+                         style: haloStyle,
+                         animating: true)
+        }
         .onChange(of: music.title) { newTitle in
             if lyricsEnabled { lyrics.request(title: newTitle, artist: music.artist) }
         }
