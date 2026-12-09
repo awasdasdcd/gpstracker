@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var skinLoading = false
     @State private var skinMessage: String = ""
     @State private var skinVersion: Int = 0  // 选皮肤后强制刷新选中态
+    @State private var showSkinFileImporter = false  // v2.1.9：从文件导入换肤源码
     // v2.1.5：长按删除皮肤
     @State private var deleteTarget: SkinPreset? = nil
     @State private var showDeleteConfirm = false
@@ -449,12 +450,12 @@ struct SettingsView: View {
                             Image(systemName: "link.badge.plus")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Theme.cyan)
-                            Text("粘贴皮肤网址，读取其中的配色")
+                            Text("粘贴皮肤网址，或直接粘贴换肤台 HTML 源码")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textDim)
                         }
 
-                        TextField("https://…皮肤预览台网址", text: $skinURLText)
+                        TextField("https://… 或 <html>… 源码", text: $skinURLText)
                             .textFieldStyle(.roundedBorder)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled(true)
@@ -487,6 +488,21 @@ struct SettingsView: View {
                             .buttonStyle(.plain)
                             .disabled(skinLoading || skinURLText.trimmingCharacters(in: .whitespaces).isEmpty)
 
+                            // 【v2.1.9】从文件导入源码（txt / html）
+                            Button {
+                                showSkinFileImporter = true
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "folder.badge.plus")
+                                    Text("选文件")
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 72, height: 32)
+                                .background(Capsule().fill(Theme.cyan.opacity(0.85)))
+                            }
+                            .buttonStyle(.plain)
+
                             if CustomSkinManager.shared.isActive {
                                 Button {
                                     CustomSkinManager.shared.clear()
@@ -496,10 +512,26 @@ struct SettingsView: View {
                                     Text("清除")
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundColor(.white)
-                                        .frame(width: 60, height: 32)
+                                        .frame(width: 52, height: 32)
                                         .background(Capsule().fill(Theme.red.opacity(0.8)))
                                 }
                                 .buttonStyle(.plain)
+                            }
+                        }
+                        .fileImporter(isPresented: $showSkinFileImporter,
+                                      allowedContentTypes: [.plainText, .html]) { result in
+                            switch result {
+                            case .success(let fileURL):
+                                let ok = fileURL.startAccessingSecurityScopedResource()
+                                skinLoading = true
+                                skinMessage = ""
+                                CustomSkinManager.shared.load(from: fileURL.absoluteString) { success, msg in
+                                    skinLoading = false
+                                    skinMessage = msg
+                                    if ok { fileURL.stopAccessingSecurityScopedResource() }
+                                }
+                            case .failure(let err):
+                                skinMessage = "选文件失败：\(err.localizedDescription)"
                             }
                         }
 

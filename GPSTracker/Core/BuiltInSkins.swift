@@ -378,9 +378,65 @@ enum SkinLibrary {
                   bezel: "#143028", bezelGlow: "#8fd8a8", rim: "#8fd8a8", tick: "#e4f6e8",
                   bigNum: "#f4fcf6", unit: "#a8d8b4", needle: "#e8c878", battery: "#e8c878",
                   cardBg: "#163024", accent: "#8fd8a8"),
+        // 【v2.1.9 新增 5 套】来自换肤台源码 PRESETS，含配套本地壁纸（doubao 原图已下载内置）
+        SkinPreset(key: "set_cyberguofeng", name: "套系·赛博国潮", shape: .squircle, winShape: .square,
+                  wallpaper: "cyberguofeng.jpg", washTop: "#0e2a33", washBottom: "#06121a",
+                  bezel: "#0e2c34", bezelGlow: "#3ee6d8", rim: "#3ee6d8", tick: "#d8f6f2",
+                  bigNum: "#f2fffd", unit: "#7fe0d8", needle: "#5ff0e0", battery: "#ff5ac8",
+                  cardBg: "#123038", accent: "#3ee6d8"),
+        SkinPreset(key: "set_steampunk", name: "套系·曜石黑金", shape: .squircle, winShape: .square,
+                  wallpaper: "steampunk.jpg", washTop: "#1a1408", washBottom: "#050403",
+                  bezel: "#2a2110", bezelGlow: "#d8b45a", rim: "#e8c874", tick: "#f3e6c2",
+                  bigNum: "#fbf3dc", unit: "#d8b45a", needle: "#f0d28a", battery: "#8fd8a8",
+                  cardBg: "#241b0c", accent: "#d8b45a"),
+        SkinPreset(key: "set_memphis", name: "套系·青瓷玉润", shape: .squircle, winShape: .square,
+                  wallpaper: "memphis.jpg", washTop: "#dcefed", washBottom: "#bfe0dc",
+                  bezel: "#16302e", bezelGlow: "#5fb3ab", rim: "#7fd8d0", tick: "#e6f6f2",
+                  bigNum: "#f2fbf9", unit: "#c9a86a", needle: "#e8d8a8", battery: "#a8e0c0",
+                  cardBg: "#122a28", accent: "#5fb3ab"),
+        SkinPreset(key: "set_energy", name: "套系·星环能量", shape: .circle, winShape: .square,
+                  wallpaper: "energy.jpg", washTop: "#061420", washBottom: "#02070d",
+                  bezel: "#10242f", bezelGlow: "#3ee6ff", rim: "#3ee6ff", tick: "#d8f6ff",
+                  bigNum: "#f2fdff", unit: "#5fd8f0", needle: "#aef4ff", battery: "#5fe0c0",
+                  cardBg: "#0e2a38", accent: "#3ee6ff"),
+        SkinPreset(key: "set_track", name: "套系·赛道红区", shape: .circle, winShape: .square,
+                  wallpaper: "track.jpg", washTop: "#1c0608", washBottom: "#070203",
+                  bezel: "#1c1416", bezelGlow: "#ff2a2a", rim: "#ff2a2a", tick: "#f4e9e9",
+                  bigNum: "#ffffff", unit: "#ff7a82", needle: "#ff3b3b", battery: "#ffd23a",
+                  cardBg: "#240c10", accent: "#ff2a2a"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
+
+    /// 【v2.1.9】部分成套预设自带动态效果（律动/指针光效），按 key 提供。
+    /// 未列出的皮肤保持默认（无额外动效），这样对现有 47 套零影响。
+    static func rhythm(forKey key: String) -> String {
+        switch key {
+        case "set_memphis", "set_cyberguofeng", "set_steampunk", "set_energy", "set_track",
+             "set_mecha", "set_carbon", "set_starship", "set_xianni", "set_jianlai",
+             "set_darkwuxia", "set_pirate", "imm_star":
+            return "beat"
+        case "set_holo", "set_future", "set_funny", "set_ocean", "set_wuxia",
+             "set_xianxia", "set_jianxin", "imm_spring", "imm_aurora", "imm_guofeng",
+             "imm_forest", "imm_coast":
+            return "soft"
+        default:
+            return ""
+        }
+    }
+
+    /// 【v2.1.9】指针光效：动感套系用 pulse，科幻/能量用 both
+    static func needleFx(forKey key: String) -> String {
+        switch key {
+        case "set_holo", "set_starship", "set_energy", "set_cyberguofeng", "imm_star":
+            return "both"
+        case "set_memphis", "set_mecha", "set_carbon", "set_future", "set_track",
+             "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia":
+            return "pulse"
+        default:
+            return ""
+        }
+    }
 
     static func customSkin(_ p: SkinPreset) -> CustomSkin {
         var s = CustomSkin()
@@ -400,6 +456,10 @@ enum SkinLibrary {
         s.shape = p.shape.rawValue
         s.winShape = p.winShape.rawValue
         s.wallpaper = p.wallpaper
+        // 【v2.1.9】内置套系的动态效果也带出（律动/指针光效/边框辉光）
+        s.rhythm = rhythm(forKey: p.key)
+        s.needleFx = needleFx(forKey: p.key)
+        s.bezelStyle = p.bezelGlow.lowercased() == "#38e1d6" ? "glow" : ""
         return s
     }
 }

@@ -178,12 +178,44 @@ final class CustomSkinManager: ObservableObject {
         return s
     }
 
-    // MARK: - 从网址加载
+    // MARK: - 从网址 / 源码文本 / 本地文件加载
+    /// urlString 可以是：① http(s) 网址；② 直接粘贴的 HTML 源码文本；③ file:// 本地文件路径。
     func load(from urlString: String, completion: @escaping (Bool, String) -> Void) {
         var trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            finish(false, "请输入皮肤网址", completion); return
+            finish(false, "请输入皮肤网址或粘贴源码", completion); return
         }
+
+        // 【v2.1.9】情形②：直接粘贴了 HTML 源码 → 本地解析，无需联网
+        if trimmed.contains("MASK_SKINS") || trimmed.contains("DIAL_SKINS") || trimmed.contains("<script") {
+            // 允许在源码里写 `skin=set_memphis`（独立一行或 ?skin=）指定套系
+            var keyFromText: String? = nil
+            if let re = try? NSRegularExpression(pattern: "(?:\\?|^|\\n)\\s*skin\\s*=\\s*([A-Za-z0-9_]+)") {
+                let ns = trimmed as NSString
+                if let match = re.firstMatch(in: trimmed, options: [],
+                                             range: NSRange(location: 0, length: ns.length)),
+                   match.numberOfRanges > 1 {
+                    keyFromText = ns.substring(with: match.range(at: 1))
+                }
+            }
+            self.applyParsed(trimmed, presetKey: keyFromText, source: "本地源码", completion: completion)
+            return
+        }
+
+        // 【v2.1.9】情形③：file:// 本地文件（设置页文件导入用）
+        if trimmed.hasPrefix("file://"), let fileURL = URL(string: trimmed) {
+            do {
+                let data = try Data(contentsOf: fileURL)
+                let html = String(data: data, encoding: .utf8)
+                    ?? String(data: data, encoding: .isoLatin1) ?? ""
+                self.applyParsed(html, presetKey: nil, source: "本地文件", completion: completion)
+            } catch {
+                finish(false, "读取文件失败：\(error.localizedDescription)", completion)
+            }
+            return
+        }
+
+        // 情形①：网址
         if !trimmed.hasPrefix("http://") && !trimmed.hasPrefix("https://") {
             trimmed = "https://" + trimmed
         }
@@ -206,22 +238,28 @@ final class CustomSkinManager: ObservableObject {
             guard !html.isEmpty else {
                 self.finish(false, "页面内容无法解码", completion); return
             }
-            if let skin = Self.parse(html, presetKey: presetKey) {
-                DispatchQueue.main.async {
-                    self.skin = skin
-                    self.sourceURL = trimmed
-                    self.lastError = ""
-                    UserDefaults.standard.set(trimmed, forKey: self.urlKey)
-                    UserDefaults.standard.set(self.toDict(skin), forKey: self.archiveKey)
-                    // 动态效果（律动/指针光效/边框/开窗形状）即时同步到设置，免重启
-                    self.applyDynamicEffects(skin)
-                    let extra = skin.rhythm.isEmpty ? "" : " · \(self.rhythmLabel(skin.rhythm))"
-                    completion(true, "已应用「\(skin.displayName)」\(extra)，动态效果已生效")
-                }
-            } else {
-                self.finish(false, "未在该页面找到皮肤定义（需是 RideSpeed 换肤台页面）", completion)
-            }
+            self.applyParsed(html, presetKey: presetKey, source: trimmed, completion: completion)
         }.resume()
+    }
+
+    /// 统一的"解析成功 → 落盘 + 动态效果 → 回调"流程
+    private func applyParsed(_ html: String, presetKey: String?, source: String,
+                             completion: @escaping (Bool, String) -> Void) {
+        guard let skin = Self.parse(html, presetKey: presetKey) else {
+            finish(false, "未找到皮肤定义（需是 RideSpeed 换肤台页面或源码）", completion)
+            return
+        }
+        DispatchQueue.main.async {
+            self.skin = skin
+            self.sourceURL = source
+            self.lastError = ""
+            UserDefaults.standard.set(source, forKey: self.urlKey)
+            UserDefaults.standard.set(self.toDict(skin), forKey: self.archiveKey)
+            // 动态效果（律动/指针光效/边框/开窗形状）即时同步到设置，免重启
+            self.applyDynamicEffects(skin)
+            let extra = skin.rhythm.isEmpty ? "" : " · \(self.rhythmLabel(skin.rhythm))"
+            completion(true, "已应用「\(skin.displayName)」\(extra)，动态效果已生效")
+        }
     }
 
     private func finish(_ ok: Bool, _ msg: String, _ completion: @escaping (Bool, String) -> Void) {
@@ -409,6 +447,8 @@ final class CustomSkinManager: ObservableObject {
         lastError = ""
         UserDefaults.standard.set(sourceURL, forKey: urlKey)
         UserDefaults.standard.set(self.toDict(s), forKey: archiveKey)
+        // 【v2.1.9】内置套系的动态效果即时生效（律动/指针光效/开窗形状）
+        applyDynamicEffects(s)
     }
 
     func clear() {
