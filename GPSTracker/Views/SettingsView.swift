@@ -173,17 +173,7 @@ struct SettingsView: View {
     @ViewBuilder
     /// 【v2.4.0】网页皮肤：WebView 显示换肤台 embed 皮肤（横屏全屏，真实数据注入）
     private var webSkinSection: some View {
-        // 换肤台套系 id → 中文名（与网页 PRESETS 一致）
-        let options: [(key: String, name: String)] = [
-            ("set_console", "红蓝掌机"), ("set_xusong", "许嵩星海"),
-            ("set_dunhuang", "敦煌藻井"), ("set_platinum", "铂金流光"),
-            ("set_energy", "星环能量"), ("set_track", "赛道红区"),
-            ("set_memphis", "青瓷玉润"), ("set_steampunk", "曜石黑金"),
-            ("set_cyberguofeng", "赛博国潮"), ("set_classic", "暖金经典"),
-            ("set_blossom", "粉紫萌系"), ("set_cyber", "青蓝科技"),
-            ("set_lava", "熔岩赤焰"), ("set_aurora", "极光幻彩")
-        ]
-        return section("网页皮肤 · 横屏") {
+        section("网页皮肤 · 横屏") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "rectangle.on.rectangle.angled")
@@ -200,6 +190,15 @@ struct SettingsView: View {
                         .labelsHidden().tint(Theme.cyan)
                 }
                 if settings.webSkinEnabled {
+                    let options: [(key: String, name: String)] = [
+                        ("set_console", "红蓝掌机"), ("set_xusong", "许嵩星海"),
+                        ("set_dunhuang", "敦煌藻井"), ("set_platinum", "铂金流光"),
+                        ("set_energy", "星环能量"), ("set_track", "赛道红区"),
+                        ("set_memphis", "青瓷玉润"), ("set_steampunk", "曜石黑金"),
+                        ("set_cyberguofeng", "赛博国潮"), ("set_classic", "暖金经典"),
+                        ("set_blossom", "粉紫萌系"), ("set_cyber", "青蓝科技"),
+                        ("set_lava", "熔岩赤焰"), ("set_aurora", "极光幻彩")
+                    ]
                     Text("选择皮肤套系：").font(.system(size: 11)).foregroundColor(Theme.textFaint)
                     let cols = [GridItem(.adaptive(minimum: 92), spacing: 8)]
                     LazyVGrid(columns: cols, spacing: 8) {
