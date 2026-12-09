@@ -85,8 +85,20 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(lyricRainbow, forKey: "gpstracker.lyricRainbow") }
     }
     /// 【v2.1.3】歌词跑马灯开关：长句单行横向滚动
+    /// 【v2.2.9】默认关闭——跑马灯会把长句滚动显示成"重复"，改用彩色静态直显
     @Published var lyricMarquee: Bool {
         didSet { UserDefaults.standard.set(lyricMarquee, forKey: "gpstracker.lyricMarquee") }
+    }
+
+    /// 【v2.2.9】歌词延迟档位：0=准时 1=略迟(0.35s) 2=更迟(0.8s)。
+    /// 让歌词比音乐进度稍晚切换，避免"抢拍"和刚显示就跳走的重复感。
+    @Published var lyricDelayStep: Int {
+        didSet { UserDefaults.standard.set(lyricDelayStep, forKey: "gpstracker.lyricDelayStep") }
+    }
+
+    /// 【v2.2.9】音乐盘边框样式：0=无 1=经典描边 2=音律跳动（随节拍脉动的声波环）
+    @Published var musicFrameStyle: Int {
+        didSet { UserDefaults.standard.set(musicFrameStyle, forKey: "gpstracker.musicFrameStyle") }
     }
 
     /// 表盘形态：经典 / 雷达 / 数字屏 / 光环（持久化）
@@ -240,11 +252,14 @@ final class AppSettings: ObservableObject {
         }
         lyricSizeStep = UserDefaults.standard.integer(forKey: "gpstracker.lyricSizeStep")
         lyricRainbow = UserDefaults.standard.bool(forKey: "gpstracker.lyricRainbow")
+        // 【v2.2.9】跑马灯默认关闭：旧版开启导致长句滚动被看成"歌词重复"
         if let mq = UserDefaults.standard.object(forKey: "gpstracker.lyricMarquee") as? Bool {
             lyricMarquee = mq
         } else {
-            lyricMarquee = true
+            lyricMarquee = false
         }
+        lyricDelayStep = UserDefaults.standard.integer(forKey: "gpstracker.lyricDelayStep")
+        musicFrameStyle = UserDefaults.standard.object(forKey: "gpstracker.musicFrameStyle") as? Int ?? 1
         let styleRaw = UserDefaults.standard.string(forKey: "gpstracker.dialStyle") ?? DialStyle.classic.rawValue
         dialStyle = DialStyle(rawValue: styleRaw) ?? .classic
         let atmoRaw = UserDefaults.standard.string(forKey: "gpstracker.atmosphere") ?? AtmosphereSkin.none.rawValue

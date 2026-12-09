@@ -183,8 +183,10 @@ final class LyricsService: ObservableObject {
 
     /// 按播放进度返回 上一行 / 当前行 / 下一行。
     /// 相邻行文字相同时继续往后找，避免屏幕上出现两句一模一样的歌词。
-    func line(at t: TimeInterval) -> (prev: String, cur: String, next: String) {
+    /// 【v2.2.9】delay：歌词延迟秒数（>=0），用 t-delay 取行，让歌词比音乐稍晚切换。
+    func line(at t: TimeInterval, delay: TimeInterval = 0) -> (prev: String, cur: String, next: String) {
         guard !lines.isEmpty else { return ("", "", "") }
+        let t = t - max(0, delay)
         var idx = 0
         for (i, l) in lines.enumerated() {
             if l.time <= t + 0.12 { idx = i } else { break }
@@ -215,14 +217,24 @@ final class LyricsService: ObservableObject {
 
         var next = ""
         if idx + 1 < lines.count {
+            let curN = Self.normalize(cur)
             for i in (idx + 1)..<lines.count {
                 let candidate = lines[i].text
-                if candidate == cur || candidate.isEmpty || candidate.hasPrefix("[") { continue }
+                if candidate.isEmpty || candidate.hasPrefix("[") { continue }
                 if Self.isTitleLine(candidate, title: title) { continue }
+                // 【v2.2.9】归一化去重：去掉标点/空格后与当前行相同就跳过，
+                // 杜绝"当前彩色大字"和"下一行小字"显示同一句（用户截图里的重复）。
+                if !curN.isEmpty && Self.normalize(candidate) == curN { continue }
                 next = candidate
                 break
             }
         }
         return (prev, cur, next)
+    }
+
+    /// 【v2.2.9】判断两段文字是否"同一句"（归一化后相等），供 UI 做歌手行/歌词行去重。
+    static func isSameLine(_ a: String, _ b: String) -> Bool {
+        let x = normalize(a), y = normalize(b)
+        return !x.isEmpty && x == y
     }
 }

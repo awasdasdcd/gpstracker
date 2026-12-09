@@ -116,12 +116,19 @@ struct SpeedometerView: View {
                               lyricSizeStep: settings.lyricSizeStep,
                               lyricRainbow: settings.lyricRainbow,
                               lyricMarquee: settings.lyricMarquee,
+                              lyricDelayStep: settings.lyricDelayStep,
                               haloStyle: settings.currentSkinFx)
-                    // 【v2.1.4】表盘外装饰框
+                    // 【v2.2.9】音乐盘边框：0=无 1=经典描边 2=音律跳动
                     .overlay {
-                        DialDecorFrame(side: faceR * 2.12,
-                                       accent: settings.effectivePalette.accent,
-                                       enabled: settings.dialFrameEnabled)
+                        if settings.musicFrameStyle == 2 {
+                            MusicBeatFrame(side: faceR * 2.12,
+                                           accent: settings.effectivePalette.accent,
+                                           playing: NowPlayingService.shared.available && NowPlayingService.shared.playing)
+                        } else if settings.musicFrameStyle == 1 {
+                            DialDecorFrame(side: faceR * 2.12,
+                                           accent: settings.effectivePalette.accent,
+                                           enabled: true)
+                        }
                     }
                     .position(x: geo.size.width * 0.792 + dxR, y: centerYR - geo.size.height * 0.002)
 

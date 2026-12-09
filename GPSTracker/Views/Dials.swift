@@ -492,7 +492,9 @@ struct MusicDialView: View {
     // 【v2.1.3】歌词字号/彩色/跑马灯（由设置传入，默认保持原样）
     var lyricSizeStep: Int = 0
     var lyricRainbow: Bool = false
-    var lyricMarquee: Bool = true
+    var lyricMarquee: Bool = false
+    /// 【v2.2.9】歌词延迟档位 0/1/2（0=准时，档位越高越晚切换）
+    var lyricDelayStep: Int = 0
     /// 【v2.2.6】盘外缘环绕光环特效（xusong/dunhuang）
     var haloStyle: String = ""
 
@@ -682,6 +684,23 @@ struct MusicDialView: View {
         }
     }
 
+    /// 【v2.2.9】按延迟档位取当前歌词行（0=准时 1=0.35s 2=0.8s）
+    private var currentLyric: (prev: String, cur: String, next: String) {
+        let delay: TimeInterval = lyricDelayStep == 2 ? 0.8 : (lyricDelayStep == 1 ? 0.35 : 0)
+        return lyrics.line(at: music.elapsed, delay: delay)
+    }
+
+    /// 【v2.2.9】歌手行：若与当前/下一句歌词归一化相同则返回空（隐藏），避免重复显示。
+    private var artistLine: String {
+        let a = music.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !a.isEmpty else { return "" }
+        let line = currentLyric
+        if LyricsService.isSameLine(a, line.cur) || LyricsService.isSameLine(a, line.next) {
+            return ""
+        }
+        return a
+    }
+
     private var infoOverlay: some View {
         VStack(alignment: .center, spacing: 0) {
             // 曲名 + 艺术家（居中，收在圆的安全宽度内）
@@ -693,11 +712,15 @@ struct MusicDialView: View {
                     .minimumScaleFactor(0.55)
                     .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
 
-                Text(music.artist.isEmpty ? "未知艺术家" : music.artist)
-                    .font(.system(size: max(8, r * 0.088), weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.78))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                // 【v2.2.9】歌手行去重：截图里 artist 被填成歌词，与当前行重复。
+                // 归一化后与当前/下一句歌词相同就隐藏这一行，杜绝同一句出现两遍。
+                if !artistLine.isEmpty {
+                    Text(artistLine)
+                        .font(.system(size: max(8, r * 0.088), weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.78))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
             }
 
             // 【v2.2.1】曲目信息后留白，把歌词下移到表盘中段，不再紧贴顶部
@@ -725,33 +748,25 @@ struct MusicDialView: View {
 
     /// 歌词：当前行高亮 + 下一行淡出；去掉上一行，避免挤压歌名
     /// 【v2.2.1】字号加大、推到表盘中段、去掉淡化 mask，解决"太靠上、字不明显"
+    /// 【v2.2.9】删掉跑马灯：当前行直接彩色大字静态显示；长句自动缩放/换行，
+    ///           不再滚动复制造成"重复歌词"观感；取行带延迟；next 行归一化去重。
     private var lyricBlock: some View {
-        let line = lyrics.line(at: music.elapsed)
+        let line = currentLyric
         // 字号档位：0 标准 / 1 大 / 2 特大（基准已放大，档位系数相应收敛避免溢出）
         let bump: CGFloat = lyricSizeStep == 2 ? 1.20 : (lyricSizeStep == 1 ? 1.10 : 1.0)
         let curSize = max(12, r * 0.148) * bump
         let nextSize = max(10, r * 0.112) * bump
         return VStack(spacing: r * 0.026) {
             if !line.cur.isEmpty {
-                // 跑马灯只对过长的单行生效（字数 > 12），短句照常居中显示
-                let needMarquee = lyricMarquee && line.cur.count > 12
-                Group {
-                    if needMarquee {
-                        MarqueeText(text: line.cur,
-                                    size: curSize,
-                                    colorful: lyricRainbow)
-                    } else {
-                        lyricText(line.cur, size: curSize, colorful: lyricRainbow)
-                            .font(.system(size: curSize, weight: .heavy))
-                            .multilineTextAlignment(.center)
-                            .lineSpacing(r * 0.008)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                // 双层阴影：黑底打底保证亮封面上也清晰 + 主题色辉光
-                .shadow(color: .black.opacity(0.95), radius: 3, y: 1)
-                .shadow(color: palette.accent.opacity(0.55), radius: 7, y: 0)
-                .animation(.easeInOut(duration: 0.28), value: line.cur)
+                // 彩色/白色静态直显：彩色用彩虹渐变，长句缩小到两行内，不滚动、不复制
+                lyricText(line.cur, size: curSize, colorful: lyricRainbow)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(r * 0.008)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // 双层阴影：黑底打底保证亮封面上也清晰 + 主题色辉光
+                    .shadow(color: .black.opacity(0.95), radius: 3, y: 1)
+                    .shadow(color: palette.accent.opacity(0.55), radius: 7, y: 0)
+                    .animation(.easeInOut(duration: 0.32), value: line.cur)
             } else if lyrics.lines.isEmpty {
                 Text("♪  歌词加载中…")
                     .font(.system(size: max(10, r * 0.10), weight: .medium))
@@ -759,7 +774,8 @@ struct MusicDialView: View {
                     .lineLimit(1)
             }
 
-            if !line.next.isEmpty {
+            // 下一行：已在 LyricsService 里归一化去除与当前行相同的句子
+            if !line.next.isEmpty && !LyricsService.isSameLine(line.next, line.cur) {
                 Text(line.next)
                     .font(.system(size: nextSize, weight: .semibold))
                     .foregroundColor(.white.opacity(0.72))
@@ -770,7 +786,6 @@ struct MusicDialView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
-        // 去掉原来的底部淡化 mask——它把下一行歌词压到 0.35，正是"不明显"的元凶之一
     }
 
     /// 单行歌词：彩色时用彩虹渐变填充，否则纯白
@@ -854,72 +869,6 @@ struct MusicDialView: View {
 
 /// 【v2.1.3】歌词跑马灯：长句在固定宽度内左右往返滚动。
 /// 用 TimelineView(.animation) 驱动（iOS 15+ 可用），纯 SwiftUI，不依赖定时器/显示链接。
-private struct MarqueeText: View {
-    let text: String
-    let size: CGFloat
-    var colorful: Bool = false
-
-    private let speed: CGFloat = 26        // 每秒滚动点数
-    private let gap: CGFloat = 18          // 往返两端停顿留白
-
-    var body: some View {
-        GeometryReader { geo in
-            let boxW = geo.size.width
-            let uiFont = UIFont.systemFont(ofSize: size, weight: .bold)
-            let textW = (text as NSString).size(withAttributes: [.font: uiFont]).width
-            let over = max(0, textW - boxW + gap)
-            TimelineView(.animation) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                let travel = over / speed                       // 单程秒数
-                let cycle = max(0.01, travel * 2 + 2)           // 一个完整往返 + 两端停顿
-                let p = t.truncatingRemainder(dividingBy: Double(cycle))
-                let x: CGFloat = {
-                    guard over > 0 else { return 0 }
-                    if p < 1 { return 0 }                                   // 起点停顿 1s
-                    if p < 1 + Double(travel) {                              // 向左滚
-                        return -CGFloat((p - 1) / Double(travel)) * over
-                    } else if p < 2 + Double(travel) {                        // 终点停顿 1s
-                        return -over
-                    } else {                                                 // 向右滚回
-                        return -CGFloat(1 - (p - 2 - Double(travel)) / Double(travel)) * over
-                    }
-                }()
-                marqueeContent
-                    .font(.system(size: size, weight: .bold))
-                    .frame(width: boxW, alignment: .leading)
-                    .offset(x: x)
-                    .clipped()
-            }
-        }
-        .frame(height: max(30, size * 1.35))
-        .clipped()
-    }
-
-    @ViewBuilder
-    private var marqueeContent: some View {
-        if colorful {
-            Text(text)
-                .foregroundColor(.clear)
-                .overlay(
-                    LinearGradient(colors: [Color(red: 1.0, green: 0.42, blue: 0.52),
-                                            Color(red: 1.0, green: 0.78, blue: 0.32),
-                                            Color(red: 0.42, green: 0.94, blue: 0.66),
-                                            Color(red: 0.36, green: 0.72, blue: 1.0),
-                                            Color(red: 0.78, green: 0.52, blue: 1.0)],
-                                   startPoint: .leading, endPoint: .trailing)
-                        .mask(Text(text).font(.system(size: size, weight: .bold)))
-                )
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        } else {
-            Text(text)
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-}
-
 /// 【v2.1.5】律动感：表盘轻微呼吸缩放（soft）或节拍脉冲（beat）
 struct RhythmEffect: ViewModifier {
     let rhythm: String

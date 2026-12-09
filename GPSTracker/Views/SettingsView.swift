@@ -263,6 +263,17 @@ struct SettingsView: View {
                         .labelsHidden().tint(Theme.cyan)
                 }
 
+                // 【v2.2.9】音乐盘边框样式：无 / 经典描边 / 音律跳动
+                tuneRow(icon: "waveform", title: "音乐边框") {
+                    Picker("", selection: $settings.musicFrameStyle) {
+                        Text("无").tag(0)
+                        Text("经典").tag(1)
+                        Text("音律跳动").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 200)
+                }
+
                 Divider().background(Theme.stroke)
 
                 // v2.1.2：指针样式（来自换肤台 NEEDLE_STYLES）
@@ -864,10 +875,21 @@ struct SettingsView: View {
                             .labelsHidden().tint(Theme.cyan)
                     }
 
-                    // 【v2.1.3】歌词跑马灯（长句滚动）
+                    // 【v2.1.3】歌词跑马灯（长句滚动）—— v2.2.9 默认关闭，保留开关供老用户
                     tuneRow(icon: "arrow.left.and.right", title: "歌词跑马灯") {
                         Toggle("", isOn: $settings.lyricMarquee)
                             .labelsHidden().tint(Theme.cyan)
+                    }
+
+                    // 【v2.2.9】歌词延迟：让歌词比音乐稍晚切换，避免抢拍/重复闪跳
+                    tuneRow(icon: "clock", title: "歌词延迟") {
+                        Picker("", selection: $settings.lyricDelayStep) {
+                            Text("准时").tag(0)
+                            Text("略迟").tag(1)
+                            Text("更迟").tag(2)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 190)
                     }
                 }
 
