@@ -406,6 +406,12 @@ enum SkinLibrary {
                   bezel: "#1c1416", bezelGlow: "#ff2a2a", rim: "#ff2a2a", tick: "#f4e9e9",
                   bigNum: "#ffffff", unit: "#ff7a82", needle: "#ff3b3b", battery: "#ffd23a",
                   cardBg: "#240c10", accent: "#ff2a2a"),
+        // 【v2.2.2】铂金流光（来自 app_17kmsvq8d0g 换肤台）
+        SkinPreset(key: "set_platinum", name: "套系·铂金流光", shape: .circle, winShape: .square,
+                  wallpaper: "platinum.jpg", washTop: "#14161c", washBottom: "#05060a",
+                  bezel: "#1a1f28", bezelGlow: "#e6c98a", rim: "#e6c98a", tick: "#eef2f7",
+                  bigNum: "#fbfdff", unit: "#d8b878", needle: "#f2f6fb", battery: "#e6c98a",
+                  cardBg: "#1c2029", accent: "#e6c98a"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -416,7 +422,7 @@ enum SkinLibrary {
         switch key {
         case "set_memphis", "set_cyberguofeng", "set_steampunk", "set_energy", "set_track",
              "set_mecha", "set_carbon", "set_starship", "set_xianni", "set_jianlai",
-             "set_darkwuxia", "set_pirate", "imm_star":
+             "set_darkwuxia", "set_pirate", "set_platinum", "imm_star":
             return "beat"
         case "set_holo", "set_future", "set_funny", "set_ocean", "set_wuxia",
              "set_xianxia", "set_jianxin", "imm_spring", "imm_aurora", "imm_guofeng",
@@ -433,7 +439,7 @@ enum SkinLibrary {
         case "set_holo", "set_starship", "set_energy", "set_cyberguofeng", "imm_star":
             return "both"
         case "set_memphis", "set_mecha", "set_carbon", "set_future", "set_track",
-             "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia":
+             "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia", "set_platinum":
             return "pulse"
         default:
             return ""

@@ -272,7 +272,8 @@ final class CustomSkinManager: ObservableObject {
         if !s.rhythm.isEmpty { st.rhythm = s.rhythm }
         if !s.needleFx.isEmpty, let fx = NeedleFx(rawValue: s.needleFx) { st.needleFx = fx }
         if !s.bezelStyle.isEmpty {
-            st.bezelGlowBoost = ["glow", "glass", "futureBezel", "hudBezel"].contains(s.bezelStyle)
+            st.bezelGlowBoost = ["glow", "glass", "futureBezel", "hudBezel",
+                                 "platinumBezel", "memphisBezel", "trackBezel", "energyBezel"].contains(s.bezelStyle)
         }
         // 开窗形状跟随皮肤（用户之前没手动覆盖时才自动跟随，避免覆盖手动选择）
         if st.windowShapeOverride == nil {
@@ -362,9 +363,15 @@ final class CustomSkinManager: ObservableObject {
         s.dialFace = SkinJSParser.array(d, key: "face")
         s.wash = SkinJSParser.array(m, key: "wash")
         s.background = s.wash.first ?? ""
-        // 背景壁纸：从 MASK_SKINS.imgSrc 取文件名（v2.1.0）
+        // 背景壁纸（v2.2.2）：
+        // 旧格式 imgSrc:"assets/xxx.jpg" 直接取文件名；
+        // 新格式 imgSrc:IMG+"hash"（拼接表达式）无法直接得 URL，改用 maskKey 推断内置文件名
+        // ——内置库按同名 key 打包了壁纸（如 platinum→platinum.jpg），加载失败会安全回退 wash 渐变。
         if let src = SkinJSParser.string(m, key: "imgSrc"), src.contains("assets/") {
             s.wallpaper = (src as NSString).lastPathComponent
+        } else if SkinJSParser.string(m, key: "imgSrc") == nil {
+            // imgSrc 是 IMG+"..." 拼接，解析器取不到纯字符串 → 用 mask key 匹配内置壁纸
+            s.wallpaper = maskKey + ".jpg"
         }
         s.musicCard = SkinJSParser.array(mu, key: "card")
         s.musicTitle = SkinJSParser.string(mu, key: "title") ?? ""
@@ -390,6 +397,10 @@ final class CustomSkinManager: ObservableObject {
             return "both"
         }
         if n.contains("memphis") || n.contains("carbon") || n.contains("pirate") || n.contains("mecha") {
+            return "pulse"
+        }
+        // 【v2.2.2】铂金流光等金属质感指针用 pulse 光效
+        if n.contains("platinum") || n.contains("gold") || n.contains("classic") {
             return "pulse"
         }
         return ""

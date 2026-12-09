@@ -95,7 +95,7 @@ struct AtmosphereLayer: View {
         if shape == .waist {
             let w = rect.width, h = rect.height
             let r = windowCorner(for: rect)
-            let inset = w * 0.085           // 腰部内收深度（每侧）
+            let inset = w * 0.16            // 腰部内收深度（每侧）—— v2.2.2 加大贴近手绘
             let midY = rect.midY
             let neck = h * 0.22             // 内凹曲线的垂直过渡带
             // 顶边（左→右）
@@ -254,33 +254,31 @@ struct AtmosphereLayer: View {
         let sw = s.width > 0 ? s.width : w
         let sh = s.height > 0 ? s.height : h
         let scale = CGFloat(windowScale)
-        var ww = sw * windowSize.widthRatio * scale
-        var wh = sh * windowSize.heightRatio * scale
-        let wx = (sw - ww) / 2
-        let wy = sh * 0.245
 
+        // 【v2.2.2】中心锚点：以未缩放时的开窗中心为固定锚点，缩放时上下/左右同时扩展，
+        // 修复旧版 wy 写死导致"只往下长、上面不动"的问题。
+        let baseW = sw * windowSize.widthRatio
+        let baseH = sh * windowSize.heightRatio
+        let anchorX = sw / 2                    // 水平永远正中
+        let anchorY = sh * 0.245 + baseH / 2    // 未缩放开窗的垂直中心
+
+        var ww: CGFloat
+        var wh: CGFloat
         switch (windowShape ?? .arc) {
-        case .circle:
-            // 圆形窗：用正方形居中
-            let side = min(ww, wh)
-            return CGRect(x: (sw - side) / 2, y: wy + (wh - side) / 2, width: side, height: side)
-        case .square:
-            // 方形窗：宽高取一致（以高度为准，居中）
-            let side = min(ww, wh)
-            return CGRect(x: (sw - side) / 2, y: wy + (wh - side) / 2, width: side, height: side)
+        case .circle, .square:
+            let side = min(baseW, baseH) * scale
+            ww = side; wh = side
         case .ellipse:
-            // 椭圆形：横向拉宽一点，高度略收，得到扁椭圆
-            ww = sw * windowSize.widthRatio * scale * 1.12
-            wh = sh * windowSize.heightRatio * scale * 0.82
+            ww = baseW * scale * 1.12
+            wh = baseH * scale * 0.82
         case .rectangle:
-            // 长形窗：收窄 + 拉高
-            ww = sw * windowSize.widthRatio * scale * 0.78
-            wh = sh * windowSize.heightRatio * scale * 1.12
+            ww = baseW * scale * 0.78
+            wh = baseH * scale * 1.12
         case .capsule, .arc, .round, .waist:
-            // 束腰形保持标准开窗宽高比（上下宽、两侧内凹由 windowPath 处理）
-            break
+            ww = baseW * scale
+            wh = baseH * scale
         }
-        return CGRect(x: (sw - ww) / 2, y: wy, width: ww, height: wh)
+        return CGRect(x: anchorX - ww / 2, y: anchorY - wh / 2, width: ww, height: wh)
     }
 
     /// 开窗主题色玻璃描边（v2.1.4 加强：参考图那种清晰可见的金色/主题色圆角框）
@@ -395,7 +393,7 @@ private struct WindowHitShape: Shape {
         if shape == .waist {
             let w = rect.width, h = rect.height
             let r = corner
-            let inset = w * 0.085
+            let inset = w * 0.16
             let midY = rect.midY
             let neck = h * 0.22
             path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
