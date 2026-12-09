@@ -51,8 +51,12 @@ final class NowPlayingService: ObservableObject {
     private var baseElapsed: TimeInterval = 0
     private var baseStamp = Date()
     private var rate: Double = 0
-    private var lastArtworkData: Data?
+    private var lastArtworkBytes: Int = -1
+    private var artworkGen: Int = 0
     private var emptyStreak = 0             // 连续空数据次数（切歌间隙容错）
+    /// 【v2.4.2】抓取节流：MRMediaRemoteGetNowPlayingInfo 是跨进程调用，
+    /// 播放时系统通知很密集，无限流会让主线程反复阻塞 → 音乐"一卡一卡"。
+    private var lastFetchAt = Date.distantPast
     private lazy var systemPlayer = MPMusicPlayerController.systemMusicPlayer
 
     private init() {
@@ -162,8 +166,16 @@ final class NowPlayingService: ObservableObject {
 
     // MARK: - 读取
 
-    func fetch() {
+    func fetch(force: Bool = false) {
         guard started else { return }
+        // 0.6s 内重复请求直接丢弃（通知风暴时保护主线程）
+        if !force {
+            let now = Date()
+            guard now.timeIntervalSince(lastFetchAt) >= 0.6 else { return }
+            lastFetchAt = now
+        } else {
+            lastFetchAt = Date()
+        }
         guard let get = getInfoFn else {
             readLegacy()
             return
@@ -205,29 +217,52 @@ final class NowPlayingService: ObservableObject {
             return
         }
 
-        title = t
-        artist = str(info, "kMRMediaRemoteNowPlayingInfoArtist") ?? ""
-        album = str(info, "kMRMediaRemoteNowPlayingInfoAlbum") ?? ""
-        duration = num(info, "kMRMediaRemoteNowPlayingInfoDuration") ?? 0
+        // 【v2.4.2】只在值真的变了才写 @Published：
+        // 之前每次 fetch（每秒 1~2 次）都无条件重赋 title/artist/album/duration/playing/available/source，
+        // 每次赋值都会发 objectWillChange → SwiftUI 反复重算表盘 → 音乐卡、歌词跳。
+        assign(\.title, t)
+        assign(\.artist, str(info, "kMRMediaRemoteNowPlayingInfoArtist") ?? "")
+        assign(\.album, str(info, "kMRMediaRemoteNowPlayingInfoAlbum") ?? "")
+        assign(\.duration, num(info, "kMRMediaRemoteNowPlayingInfoDuration") ?? 0)
 
         let e = num(info, "kMRMediaRemoteNowPlayingInfoElapsedTime") ?? 0
         rate = num(info, "kMRMediaRemoteNowPlayingInfoPlaybackRate") ?? 0
         baseElapsed = e
         baseStamp = Date()
-        elapsed = e
-        playing = rate > 0.01
+        if abs(elapsed - e) > 0.08 { elapsed = e }
+        assign(\.playing, rate > 0.01)
 
-        if let data = info["kMRMediaRemoteNowPlayingInfoArtworkData"] as? Data,
-           data != lastArtworkData {
-            lastArtworkData = data
-            artwork = UIImage(data: data)
+        // 【v2.4.2】封面改为后台解码 + 预渲染成位图：
+        // 之前在主线程 UIImage(data:) + 每次渲染都解码几百 KB 大图，切歌/进度刷新时明显掉帧。
+        if let data = info["kMRMediaRemoteNowPlayingInfoArtworkData"] as? Data, !data.isEmpty {
+            if data.count != lastArtworkBytes {
+                lastArtworkBytes = data.count
+                artworkGen += 1
+                let gen = artworkGen
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let img = Self.decodeArtwork(data)
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, gen == self.artworkGen else { return }
+                        self.artwork = img
+                    }
+                }
+            }
         } else if info["kMRMediaRemoteNowPlayingInfoArtworkData"] == nil {
-            lastArtworkData = nil
-            artwork = nil
+            if lastArtworkBytes != -1 {
+                lastArtworkBytes = -1
+                artworkGen += 1
+                artwork = nil
+            }
         }
 
-        available = true
-        source = "MediaRemote"
+        assign(\.available, true)
+        assign(\.source, "MediaRemote")
+    }
+
+    /// 值相同就不赋值，避免无谓的 objectWillChange
+    @inline(__always)
+    private func assign<T: Equatable>(_ kp: ReferenceWritableKeyPath<NowPlayingService, T>, _ v: T) {
+        if self[keyPath: kp] != v { self[keyPath: kp] = v }
     }
 
     private func advance() {
@@ -252,28 +287,55 @@ final class NowPlayingService: ObservableObject {
                 duration = 0
                 elapsed = 0
                 playing = false
-                lastArtworkData = nil
             }
             return
         }
-        title = t
-        artist = (info[MPMediaItemPropertyArtist] as? String) ?? ""
-        album = (info[MPMediaItemPropertyAlbumTitle] as? String) ?? ""
-        duration = (info[MPMediaItemPropertyPlaybackDuration] as? NSNumber)?.doubleValue ?? 0
+        assign(\.title, t)
+        assign(\.artist, (info[MPMediaItemPropertyArtist] as? String) ?? "")
+        assign(\.album, (info[MPMediaItemPropertyAlbumTitle] as? String) ?? "")
+        assign(\.duration, (info[MPMediaItemPropertyPlaybackDuration] as? NSNumber)?.doubleValue ?? 0)
         let e = (info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? NSNumber)?.doubleValue ?? 0
         rate = (info[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
         baseElapsed = e
         baseStamp = Date()
-        elapsed = e
-        playing = rate > 0.01
+        if abs(elapsed - e) > 0.08 { elapsed = e }
+        assign(\.playing, rate > 0.01)
         if let art = info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork {
-            artwork = art.image(at: CGSize(width: 320, height: 320))
+            // 同样后台取图，避免每秒在主线程解码
+            if artwork == nil {
+                artworkGen += 1
+                let gen = artworkGen
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let img = art.image(at: CGSize(width: 320, height: 320))
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, gen == self.artworkGen else { return }
+                        self.artwork = img
+                    }
+                }
+            }
         }
-        available = true
-        source = "系统"
+        assign(\.available, true)
+        assign(\.source, "系统")
     }
 
     // MARK: - 控制（MediaRemote 命令：0 播放 / 1 暂停 / 2 切换 / 4 下一首 / 5 上一首）
+
+    /// 【v2.4.2】把封面数据在后台解码并渲染成小位图，主线程只做赋值。
+    /// UIImage(data:) 是懒解码，真正解码发生在渲染时（主线程）；预渲染可彻底避开这一点。
+    private static func decodeArtwork(_ data: Data, side: CGFloat = 320) -> UIImage? {
+        guard let img = UIImage(data: data) else { return nil }
+        let size = CGSize(width: side, height: side)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let out = renderer.image { _ in
+            // 等比填充，避免封面比例不对被拉扁
+            let w = img.size.width > 0 ? img.size.width : 1
+            let h = img.size.height > 0 ? img.size.height : 1
+            let scale = max(size.width / w, size.height / h)
+            let dw = w * scale, dh = h * scale
+            img.draw(in: CGRect(x: (size.width - dw) / 2, y: (size.height - dh) / 2, width: dw, height: dh))
+        }
+        return out
+    }
 
     func playPause() {
         // 用明确命令而不是盲发 toggle：playing 来自信息源，连点也不会状态漂移
@@ -307,9 +369,9 @@ final class NowPlayingService: ObservableObject {
         }
 
         // 命令后回到信息源取真值，修正乐观更新（多次尝试，覆盖通知延迟）
-        for delay in [0.25, 0.6, 1.2] {
+        for delay in [0.35, 0.9] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.fetch()
+                self?.fetch(force: true)
             }
         }
     }

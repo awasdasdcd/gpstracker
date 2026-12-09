@@ -1,11 +1,14 @@
 import SwiftUI
 import WebKit
 
-/// 【v2.4.0】网页皮肤：加载换肤台官方为 App 准备的 embed 皮肤页面（本地化版），
+/// 【v2.4.1】网页皮肤：加载换肤台官方皮肤页面（本地化 embed 版），
 /// 网页自渲染完整皮肤（壁纸/光效/开窗/双盘），App 通过 JS 桥注入真实 GPS/音乐数据。
 ///
-/// 数据是"实时注入"的：页面里原本写死的 kmh=62 / 歌名 / 时间全部改成读 window.__LIVE__，
-/// Coordinator 定时调用 updateLive() 把真实数据喂进去并触发重绘。
+/// v2.4.1 修复：
+/// 1. HTML 里 `<base>` 指向站点绝对路径，file:// 下壁纸全部 404 → 改相对路径 + loadFileURL；
+/// 2. 页面默认带编辑器/标题，App 内必须走 embed 全屏 → HTML 启动即打 embed 标记；
+/// 3. 首次加载未调用 setSkin，用户选的非默认套系不生效 → 加载完成强制下发一次；
+/// 4. 触屏误缩放/长按选中 → 关闭捏合缩放与文本选择。
 struct WebSkinView: UIViewRepresentable {
 
     var presetId: String                 // 套系 id，如 set_console / set_xusong
@@ -22,23 +25,33 @@ struct WebSkinView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        // 允许 file:// 内嵌资源互相加载（壁纸 assets/*.jpg）
+        // 允许 file:// 内嵌资源互相加载（壁纸 ip_*.jpg 与页面同目录）
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
+        config.preferences.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
         config.allowsInlineMediaPlayback = true
+        config.suppressesIncrementalRendering = false
+
         let web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = context.coordinator
         web.backgroundColor = .black
         web.isOpaque = true
         web.scrollView.isScrollEnabled = false
         web.scrollView.bounces = false
         web.scrollView.showsVerticalScrollIndicator = false
         web.scrollView.showsHorizontalScrollIndicator = false
-        // 内容按比例铺满，不改用户缩放
-        web.contentMode = .scaleAspectFit
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.pinchGestureRecognizer?.isEnabled = false
+        web.allowsBackForwardNavigationGestures = false
+        // 触屏别弹放大镜/选择菜单
+        web.configuration.userContentController.addUserScript(
+            WKUserScript(source: """
+            var s=document.createElement('style');
+            s.textContent='*{-webkit-user-select:none!important;-webkit-touch-callout:none!important;}';
+            document.documentElement.appendChild(s);
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
 
         context.coordinator.webView = web
-        loadPage(web, presetId: presetId)
-
-        // 数据刷新定时器：10Hz 足够跟手，且不会因频繁重绘掉帧
+        loadPage(web)
         context.coordinator.startTimer()
         return web
     }
@@ -46,7 +59,7 @@ struct WebSkinView: UIViewRepresentable {
     func updateUIView(_ web: WKWebView, context: Context) {
         let c = context.coordinator
         c.parent = self
-        // 套系变化才重新 setSkin（避免每帧切）
+        // 套系变化才重新 setSkin（首次由 lastPresetId="" 触发）
         if c.lastPresetId != presetId {
             c.lastPresetId = presetId
             c.pendingPreset = presetId
@@ -55,18 +68,19 @@ struct WebSkinView: UIViewRepresentable {
 
     static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
         coordinator.stopTimer()
+        web.navigationDelegate = nil
+        web.configuration.userContentController.removeAllUserScripts()
     }
 
-    private func loadPage(_ web: WKWebView, presetId: String) {
+    private func loadPage(_ web: WKWebView) {
         // Xcode 把资源拍平到 bundle 根目录（无 WebSkin 子目录），直接按名字找
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html") else {
             NSLog("[WebSkin] index.html 未找到")
             return
         }
-        // baseURL 指向 bundle 根目录；HTML 内壁纸已改为 ip_xxx.jpg（同样拍平在根目录）
-        let base = Bundle.main.bundleURL
-        let html = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        web.loadHTMLString(html, baseURL: base)
+        // loadFileURL 比 loadHTMLString 更可靠：页面与同目录壁纸共享 file 源
+        web.loadFileURL(url, allowingReadAccessTo: Bundle.main.bundleURL)
+        NSLog("[WebSkin] load %@", url.lastPathComponent)
     }
 
     // MARK: - Coordinator
@@ -74,11 +88,12 @@ struct WebSkinView: UIViewRepresentable {
         weak var webView: WKWebView?
         var parent: WebSkinView
         var timer: Timer?
+        // 空串：首帧必定下发一次 setSkin，保证用户选的套系生效
         var lastPresetId: String = ""
         var pendingPreset: String? = nil
-        var isReady = false
+        var didFinish = false
 
-        init(_ p: WebSkinView) { self.parent = p; self.lastPresetId = p.presetId }
+        init(_ p: WebSkinView) { self.parent = p }
 
         func startTimer() {
             timer?.invalidate()
@@ -88,6 +103,26 @@ struct WebSkinView: UIViewRepresentable {
             RunLoop.main.add(timer!, forMode: .common)
         }
         func stopTimer() { timer?.invalidate(); timer = nil }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            didFinish = true
+            // 页面 load 事件后桥接口才挂上，这里补发一次套系，避免首帧竞态
+            let sk = jsq(parent.presetId)
+            webView.evaluateJavaScript("""
+            (function(){ try{
+              document.documentElement.classList.add('embed');
+              if(typeof setSkin==='function') setSkin(\(sk));
+              if(typeof forceRender==='function') forceRender();
+            }catch(e){} })();
+            """, completionHandler: nil)
+            pendingPreset = nil
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            NSLog("[WebSkin] didFail %@", error.localizedDescription)
+        }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            NSLog("[WebSkin] didFailProvisional %@", error.localizedDescription)
+        }
 
         private func pushData() {
             guard let web = webView, web.isLoading == false else { return }
@@ -125,7 +160,6 @@ struct WebSkinView: UIViewRepresentable {
             """
             web.evaluateJavaScript(js, completionHandler: nil)
         }
-
     }
 }
 

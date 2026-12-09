@@ -541,15 +541,23 @@ struct MusicDialView: View {
                          style: haloStyle,
                          animating: true)
         }
-        .onChange(of: music.title) { newTitle in
-            if lyricsEnabled { lyrics.request(title: newTitle, artist: music.artist) }
-        }
-        .onChange(of: music.artist) { newArtist in
-            if lyricsEnabled { lyrics.request(title: music.title, artist: newArtist) }
-        }
-        .onAppear {
-            if lyricsEnabled && music.available { lyrics.request(title: music.title, artist: music.artist) }
-        }
+        // 【v2.4.2】标题与歌手合并成一个 key 监听：
+        // 之前 title/artist 分别 onChange，切歌瞬间会连发两次请求（再叠一次 duration 变化），
+        // 先按「歌名」搜到的版本、后按「歌名+歌手」搜到的另一个版本互相覆盖 → 歌词错乱。
+        .onChange(of: lyricRequestKey) { _ in syncLyrics() }
+        .onAppear { syncLyrics() }
+    }
+
+    /// 请求 key：歌名 + 歌手 + 时长（时长决定版本，缺一会重新请求一次）
+    private var lyricRequestKey: String {
+        "\(music.title)|\(music.artist)|\(Int(music.duration.rounded()))"
+    }
+
+    private func syncLyrics() {
+        guard lyricsEnabled else { return }
+        let t = music.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        lyrics.request(title: t, artist: music.artist, duration: music.duration)
     }
 
     private var batteryBadge: some View {
@@ -768,7 +776,9 @@ struct MusicDialView: View {
                     .shadow(color: palette.accent.opacity(0.55), radius: 7, y: 0)
                     .animation(.easeInOut(duration: 0.32), value: line.cur)
             } else if lyrics.lines.isEmpty {
-                Text("♪  歌词加载中…")
+                // 【v2.4.2】区分「正在搜」和「确实没有」：以前一直显示"加载中"，
+                // 用户以为是卡住；现在搜不到（版本对不上/无版权）明确提示暂无歌词。
+                Text(lyrics.loading ? "♪  歌词加载中…" : "♪  暂无歌词")
                     .font(.system(size: max(10, r * 0.10), weight: .medium))
                     .foregroundColor(.white.opacity(0.7))
                     .lineLimit(1)

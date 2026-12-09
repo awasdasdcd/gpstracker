@@ -27,7 +27,10 @@ struct DialHaloRing: View {
     private var dotCount: Int { style.isEmpty ? 8 : 12 }
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        // 【v2.4.2】从 .animation（跟满 60/120fps）降到 24fps：
+        // 光点公转/呼吸这种慢动作肉眼几乎无差别，但能省一半以上持续绘制开销，
+        // 避免音乐盘 + 左右双盘同时动画时挤占主线程造成「一卡一卡」。
+        TimelineView(.periodic(from: .now, by: 1.0 / 24.0)) { timeline in
             let t = animating ? timeline.date.timeIntervalSinceReferenceDate : 0
             Canvas { ctx, size in
                 let c = CGPoint(x: size.width / 2, y: size.height / 2)
