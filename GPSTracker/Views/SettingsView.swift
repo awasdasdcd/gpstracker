@@ -599,8 +599,8 @@ struct SettingsView: View {
                         .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                 }
 
-                // 【v2.4.0】网页皮肤（横屏 WebView 皮肤，真实数据注入）
-                webSkinSection
+                // 【v2.7.0】网页皮肤已取消：横竖屏统一使用原生表盘（真实地图 + 双盘 + 图标）
+                // 保留"网址换肤"导入：粘贴 ?skin= 链接即可把红蓝掌机等套系套到原生表盘。
 
                 // 内置皮肤库：从网址提取的全部预设，点选即用（v2.0.4）
                 skinLibrarySection
@@ -612,7 +612,7 @@ struct SettingsView: View {
                             Image(systemName: "link.badge.plus")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Theme.cyan)
-                            Text("粘贴带 ?skin= 的网址直接套用皮肤（如红蓝掌机）；无参数则生成全部选项供点选")
+                            Text("粘贴红蓝掌机链接（?skin=set_console）会直接套到原生表盘，真实地图+双盘+图标都在；也可只粘贴「红蓝掌机」。无参数链接则生成全部选项供点选")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textDim)
                         }

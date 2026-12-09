@@ -560,36 +560,85 @@ final class CustomSkinManager: ObservableObject {
         applyDynamicEffects(s)
     }
 
-    /// 【v2.5.0】从链接里识别 `?skin=<key>`（或 ?preset=），直接套用对应的原生内置皮肤。
-    /// 支持 set_console（红蓝掌机）等。命中后关闭网页皮肤开关，确保回到"真实地图+双盘+图标"的原生表盘。
-    /// 返回是否命中。
+    /// 【v2.7.0 强化】从链接里识别皮肤套系，直接套用对应的原生内置皮肤。
+    /// 支持形式：?skin=set_console / ?preset= / ?s= / #skin=set_console（hash）/ 裸 key / 中文别名"红蓝掌机"。
+    /// 命中后强制关闭网页皮肤开关、清掉开窗形状手动覆盖，确保回到"真实地图 + 双盘 + 图标"的原生表盘，
+    /// 且开窗形状跟随该套系（红蓝掌机 = arc 咬合开窗），动效即时生效，无需重启。返回是否命中。
     @discardableResult
     func applySkinFromLink(_ urlString: String) -> Bool {
-        guard let url = URL(string: urlString),
-              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let items = comps.queryItems else { return false }
-        var raw: String?
-        for it in items where ["skin", "preset", "s"].contains(it.name.lowercased()) {
-            if let v = it.value, !v.isEmpty { raw = v; break }
+        guard let rawKey = Self.extractSkinKey(from: urlString) else { return false }
+        // 解析到标准 key（含 set_ 前缀），并支持中文别名
+        guard let resolved = Self.resolvePresetKey(rawKey) else { return false }
+        guard let preset = SkinLibrary.preset(forKey: resolved) else { return false }
+
+        let st = AppSettings.shared
+        st.webSkinEnabled = false                        // 关键：退出 WebView，回到真实地图原生表盘
+        st.windowShapeOverride = nil                     // 清掉旧手动覆盖，让开窗跟随该套系
+        apply(preset: preset)                            // 内部 applyDynamicEffects 会设 rhythm/needleFx/开窗形状
+        return true
+    }
+
+    /// 从任意粘贴文本里提取皮肤 key：URL query、URL fragment、#skin=、裸 key。
+    private static func extractSkinKey(from text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        // 1) 中文别名直接命中（用户可能只粘贴名字）
+        let aliases: [String: String] = [
+            "红蓝掌机": "set_console", "掌机": "set_console", "console": "set_console",
+            "joycon": "set_console", "joy-con": "set_console", "switch": "set_console",
+            "荧光星海": "set_xusong", "许嵩": "set_xusong", "星海": "set_xusong"
+        ]
+        if let a = aliases[trimmed.lowercased()] { return a }
+
+        // 2) URL 解析：query + fragment 都看
+        var candidate: String?
+        if let url = URL(string: trimmed),
+           let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            var items: [URLQueryItem] = comps.queryItems ?? []
+            if let frag = comps.fragment, let fragItems = URLComponents(string: "?" + frag)?.queryItems {
+                items.append(contentsOf: fragItems)
+            }
+            for it in items where ["skin", "preset", "s", "set"].contains(it.name.lowercased()) {
+                if let v = it.value, !v.isEmpty { candidate = v; break }
+            }
         }
-        guard var key = raw else { return false }
-        // 归一化：console / set_console → set_console；大小写、空格容错
-        key = key.trimmingCharacters(in: .whitespaces).lowercased()
-        var resolved = key.hasPrefix("set_") ? key : "set_" + key
-        // 皮肤库直接命中（红蓝掌机 set_console 等）
-        if let preset = SkinLibrary.preset(forKey: resolved) {
-            AppSettings.shared.webSkinEnabled = false   // 关键：退出 WebView，回到真实地图原生表盘
-            apply(preset: preset)
-            return true
+        // 3) 兜底：正则直接扫文本（含 #skin=、hash 里的 skin=、独立一行 skin=xxx）
+        if candidate == nil {
+            let p = "(?:skin|preset|set)\\s*[=:]\\s*([A-Za-z0-9_\\-]+)"
+            if let re = try? NSRegularExpression(pattern: p, options: .caseInsensitive) {
+                let ns = trimmed as NSString
+                if let m = re.firstMatch(in: trimmed, options: [], range: NSRange(location: 0, length: ns.length)),
+                   m.numberOfRanges > 1 {
+                    candidate = ns.substring(with: m.range(at: 1))
+                }
+            }
         }
-        // 容忍别名：console→set_console 已在上面；再试去前缀/加前缀互换
-        let alt = resolved.hasPrefix("set_") ? String(resolved.dropFirst(4)) : "set_" + resolved
-        if let preset = SkinLibrary.preset(forKey: alt) {
-            AppSettings.shared.webSkinEnabled = false
-            apply(preset: preset)
-            return true
+        // 4) 裸 key：整段就是 set_console / console 之类
+        if candidate == nil, trimmed.range(of: "^[A-Za-z0-9_\\-]+$", options: .regularExpression) != nil {
+            candidate = trimmed
         }
-        return false
+        return candidate
+    }
+
+    /// 把任意 key 归一化到皮肤库标准 key（set_ 前缀），处理大小写、连字符、前缀互换。
+    private static func resolvePresetKey(_ raw: String) -> String? {
+        var k = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // 常见别名（含 set_ 前缀的情况）
+        let alias: [String: String] = [
+            "set_console": "set_console", "console": "set_console", "set_joycon": "set_console",
+            "set_joy-con": "set_console", "joycon": "set_console", "joy-con": "set_console",
+            "switch": "set_console", "set_switch": "set_console", "红蓝掌机": "set_console",
+            "set_xusong": "set_xusong", "xusong": "set_xusong", "许嵩": "set_xusong"
+        ]
+        if let a = alias[k] { return a }
+        // 通用：去/加 set_ 前缀，连字符转下划线
+        k = k.replacingOccurrences(of: "-", with: "_")
+        let withPrefix = k.hasPrefix("set_") ? k : "set_" + k
+        let withoutPrefix = k.hasPrefix("set_") ? String(k.dropFirst(4)) : k
+        if SkinLibrary.preset(forKey: withPrefix) != nil { return withPrefix }
+        if SkinLibrary.preset(forKey: withoutPrefix) != nil { return withoutPrefix }
+        return withPrefix  // 交回给调用方再判空（保持原行为）
     }
 
     /// 【v2.2.9】从网址/源码解析出全部套系选项，填充 linkedSkins（不覆盖当前皮肤）。

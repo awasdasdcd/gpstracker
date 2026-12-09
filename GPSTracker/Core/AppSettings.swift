@@ -353,12 +353,10 @@ final class AppSettings: ObservableObject {
         dialOuterScale = osRaw > 0 ? min(1.5, max(0.5, osRaw)) : 1.0
         let fsRaw = UserDefaults.standard.double(forKey: "gpstracker.dialFaceScale")
         dialFaceScale = fsRaw > 0 ? min(1.5, max(0.5, fsRaw)) : 1.0
-        // 【v2.4.0】网页皮肤：默认关闭；套系默认红蓝掌机
-        if let webOn = UserDefaults.standard.object(forKey: "gpstracker.webSkinEnabled") as? Bool {
-            webSkinEnabled = webOn
-        } else {
-            webSkinEnabled = false
-        }
+        // 【v2.7.0】彻底取消网页皮肤：无论历史值，一律强制关闭，回归原生表盘
+        // （旧版本 webSkinEnabled 曾为 true，横屏时 WebView 盖住原生表盘，导致红蓝掌机导入看不到效果）
+        webSkinEnabled = false
+        UserDefaults.standard.set(false, forKey: "gpstracker.webSkinEnabled")
         webSkinPreset = UserDefaults.standard.string(forKey: "gpstracker.webSkinPreset") ?? "set_console"
     }
 
