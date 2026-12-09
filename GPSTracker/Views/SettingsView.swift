@@ -612,7 +612,7 @@ struct SettingsView: View {
                             Image(systemName: "link.badge.plus")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Theme.cyan)
-                            Text("粘贴换肤台网址 → 生成全部皮肤选项 → 点选套用（也可粘贴 HTML 源码）")
+                            Text("粘贴带 ?skin= 的网址直接套用皮肤（如红蓝掌机）；无参数则生成全部选项供点选")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textDim)
                         }
@@ -642,7 +642,7 @@ struct SettingsView: View {
                                     if generatingOptions {
                                         ProgressView().scaleEffect(0.8)
                                     }
-                                    Text(generatingOptions ? "解析中…" : "生成皮肤选项")
+                                    Text(generatingOptions ? "导入中…" : "导入 / 套用皮肤")
                                 }
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)

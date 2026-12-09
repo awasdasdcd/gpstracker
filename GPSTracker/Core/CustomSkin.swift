@@ -560,12 +560,53 @@ final class CustomSkinManager: ObservableObject {
         applyDynamicEffects(s)
     }
 
+    /// 【v2.5.0】从链接里识别 `?skin=<key>`（或 ?preset=），直接套用对应的原生内置皮肤。
+    /// 支持 set_console（红蓝掌机）等。命中后关闭网页皮肤开关，确保回到"真实地图+双盘+图标"的原生表盘。
+    /// 返回是否命中。
+    @discardableResult
+    func applySkinFromLink(_ urlString: String) -> Bool {
+        guard let url = URL(string: urlString),
+              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let items = comps.queryItems else { return false }
+        var raw: String?
+        for it in items where ["skin", "preset", "s"].contains(it.name.lowercased()) {
+            if let v = it.value, !v.isEmpty { raw = v; break }
+        }
+        guard var key = raw else { return false }
+        // 归一化：console / set_console → set_console；大小写、空格容错
+        key = key.trimmingCharacters(in: .whitespaces).lowercased()
+        var resolved = key.hasPrefix("set_") ? key : "set_" + key
+        // 皮肤库直接命中（红蓝掌机 set_console 等）
+        if let preset = SkinLibrary.preset(forKey: resolved) {
+            AppSettings.shared.webSkinEnabled = false   // 关键：退出 WebView，回到真实地图原生表盘
+            apply(preset: preset)
+            return true
+        }
+        // 容忍别名：console→set_console 已在上面；再试去前缀/加前缀互换
+        let alt = resolved.hasPrefix("set_") ? String(resolved.dropFirst(4)) : "set_" + resolved
+        if let preset = SkinLibrary.preset(forKey: alt) {
+            AppSettings.shared.webSkinEnabled = false
+            apply(preset: preset)
+            return true
+        }
+        return false
+    }
+
     /// 【v2.2.9】从网址/源码解析出全部套系选项，填充 linkedSkins（不覆盖当前皮肤）。
     /// 用户粘贴链接 → 点"生成选项" → 看到所有套系网格 → 点选套用。
+    /// 【v2.5.0】若链接带 ?skin=<key> 且命中内置皮肤，则直接套用（一步到位，不再只生成选项）。
     func generateOptions(from urlString: String, completion: @escaping (Bool, String) -> Void) {
         var trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             finish(false, "请输入皮肤网址或粘贴源码", completion); return
+        }
+        // 【v2.5.0】网址优先：识别 ?skin=set_console 等，直接套用原生皮肤（保住真实地图与图标）
+        var normalized = trimmed
+        if !normalized.hasPrefix("http://") && !normalized.hasPrefix("https://") { normalized = "https://" + normalized }
+        if applySkinFromLink(normalized) {
+            self.linkedSkins = []
+            finish(true, "已套用「\(self.skin?.displayName ?? "皮肤")」· 原生表盘（真实地图+图标）", completion)
+            return
         }
         // 情形②：直接粘贴源码
         if trimmed.contains("PRESETS") || trimmed.contains("MASK_SKINS") || trimmed.contains("<script") {
