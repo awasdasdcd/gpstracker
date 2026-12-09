@@ -54,11 +54,24 @@ struct AtmosphereLayer: View {
     private var windowH: CGFloat { h * windowSize.heightRatio }
     private var windowX: CGFloat { (w - windowW) / 2 }
     private var windowY: CGFloat { h * 0.245 }   // 顶部状态栏下方起，与双表盘中心对齐
-    private var windowCorner: CGFloat {
-        let base = min(windowW, windowH) * 0.10
-        // v2.1.5：arc=超大圆角（两端弧形，贴合表盘轮廓）、round=中圆角、square=小圆角
-        let shape = windowShape ?? .arc
-        return shape == .arc ? base * 2.6 : (shape == .round ? base * 1.25 : base)
+
+    /// 【v2.1.8】按形状计算圆角半径（基于传入的实际 rect，缩放后依旧准确）
+    private func windowCorner(for rect: CGRect) -> CGFloat {
+        let base = min(rect.width, rect.height)
+        switch (windowShape ?? .arc) {
+        case .arc:        return base * 0.26    // 贴盘超圆角
+        case .round:      return base * 0.125   // 中圆角
+        case .square:     return base * 0.045   // 方形（小圆角）
+        case .rectangle:  return base * 0.05    // 长形（直边小圆角）
+        case .capsule:    return base / 2       // 两边弧形（短边一半=两端半圆）
+        case .circle, .ellipse: return 0        // 用 addEllipse 绘制
+        }
+    }
+
+    /// 是否用椭圆绘制（圆形/椭圆形）
+    private var usesEllipse: Bool {
+        let s = windowShape ?? .arc
+        return s == .circle || s == .ellipse
     }
 
     var body: some View {
@@ -109,12 +122,13 @@ struct AtmosphereLayer: View {
                             var path = Path()
                             path.addRect(CGRect(origin: .zero, size: s))
                             let win = windowRect(s)
-                            let shape = windowShape ?? .arc
-                            if shape == .circle {
+                            // v2.1.8：圆形/椭圆用 addEllipse，其余（含两边弧形/方形/长形）用圆角矩形
+                            if usesEllipse {
                                 path.addEllipse(in: win)
                             } else {
+                                let cr = windowCorner(for: win)
                                 path.addRoundedRect(in: win,
-                                                    cornerSize: CGSize(width: windowCorner, height: windowCorner))
+                                                    cornerSize: CGSize(width: cr, height: cr))
                             }
                             ctx.fill(path, with: .color(.white), style: FillStyle(eoFill: true))
                         }
@@ -134,16 +148,32 @@ struct AtmosphereLayer: View {
         let sw = s.width > 0 ? s.width : w
         let sh = s.height > 0 ? s.height : h
         let scale = CGFloat(windowScale)
-        let ww = sw * windowSize.widthRatio * scale
-        let wh = sh * windowSize.heightRatio * scale
+        var ww = sw * windowSize.widthRatio * scale
+        var wh = sh * windowSize.heightRatio * scale
         let wx = (sw - ww) / 2
         let wy = sh * 0.245
-        // 圆形窗：用正方形居中
-        if (windowShape ?? .arc) == .circle {
+
+        switch (windowShape ?? .arc) {
+        case .circle:
+            // 圆形窗：用正方形居中
             let side = min(ww, wh)
             return CGRect(x: (sw - side) / 2, y: wy + (wh - side) / 2, width: side, height: side)
+        case .square:
+            // 方形窗：宽高取一致（以高度为准，居中）
+            let side = min(ww, wh)
+            return CGRect(x: (sw - side) / 2, y: wy + (wh - side) / 2, width: side, height: side)
+        case .ellipse:
+            // 椭圆形：横向拉宽一点，高度略收，得到扁椭圆
+            ww = sw * windowSize.widthRatio * scale * 1.12
+            wh = sh * windowSize.heightRatio * scale * 0.82
+        case .rectangle:
+            // 长形窗：收窄 + 拉高
+            ww = sw * windowSize.widthRatio * scale * 0.78
+            wh = sh * windowSize.heightRatio * scale * 1.12
+        case .capsule, .arc, .round:
+            break
         }
-        return CGRect(x: wx, y: wy, width: ww, height: wh)
+        return CGRect(x: (sw - ww) / 2, y: wy, width: ww, height: wh)
     }
 
     /// 开窗主题色玻璃描边（v2.1.4 加强：参考图那种清晰可见的金色/主题色圆角框）
@@ -151,28 +181,29 @@ struct AtmosphereLayer: View {
     private var windowBorder: some View {
         Canvas { ctx, s in
             let r = windowRect(s)
-            let cr = windowCorner
-            let isCircle = (windowShape ?? .arc) == .circle
 
-            func path(_ rect: CGRect, _ radius: CGFloat) -> Path {
+            func path(_ rect: CGRect) -> Path {
                 var pth = Path()
-                if isCircle { pth.addEllipse(in: rect) }
-                else { pth.addRoundedRect(in: rect,
-                                          cornerSize: CGSize(width: max(0, radius), height: max(0, radius))) }
+                if usesEllipse { pth.addEllipse(in: rect) }
+                else {
+                    let cr = windowCorner(for: rect)
+                    pth.addRoundedRect(in: rect,
+                                       cornerSize: CGSize(width: max(0, cr), height: max(0, cr)))
+                }
                 return pth
             }
 
             // 1) 深色外衬：让边框在亮色地图上也有清晰轮廓
-            ctx.stroke(path(r.insetBy(dx: -3.5, dy: -3.5), cr + 3.5),
+            ctx.stroke(path(r.insetBy(dx: -3.5, dy: -3.5)),
                        with: .color(Color.black.opacity(0.55)), lineWidth: 4.5)
             // 2) 主题色外辉光
-            ctx.stroke(path(r.insetBy(dx: -2, dy: -2), cr + 2),
+            ctx.stroke(path(r.insetBy(dx: -2, dy: -2)),
                        with: .color(accentColor.opacity(0.30)), lineWidth: 9)
             // 3) 主题色主线（明显，参考图的金色描边）
-            ctx.stroke(path(r, cr),
+            ctx.stroke(path(r),
                        with: .color(accentColor.opacity(0.95)), lineWidth: 2.6)
             // 4) 白色内高光
-            ctx.stroke(path(r.insetBy(dx: 2.2, dy: 2.2), max(0, cr - 2.2)),
+            ctx.stroke(path(r.insetBy(dx: 2.2, dy: 2.2)),
                        with: .color(Color.white.opacity(0.45)), lineWidth: 1.0)
         }
     }

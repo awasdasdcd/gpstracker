@@ -30,21 +30,22 @@ final class NavigationService: NSObject, ObservableObject {
         voiceDelegate.owner = self
         let raw = UserDefaults.standard.integer(forKey: "gpstracker.naviViewMode")
         if let mode = ViewMode(rawValue: raw) { viewMode = mode }
-        // 【v2.1.7 地图跟随路线】改回车头朝上(carNorth=1)：地图随车头转动、车标固定在下部跟随路线，
-        // 解决"导航时地图不跟随路线移动"。v2.1.1 曾为正北朝上(mapNorth)让本机箭头转，
-        // 但导航车标已改回高德原生（车头朝上才贴路跟随），故一次性迁移到 carNorth。
+        // 【v2.1.8】默认改回正北朝上(mapNorth=0)：地图固定正北、有方位感，车标随手机方向实时旋转，
+        // 解决"导航箭头不跟随手机方向旋转、点车头按钮不切换"。
+        // v2.1.7 曾改车头朝上(carNorth)想解决"地图不跟随路线"，但车头朝上会把车标固定在屏幕上方、
+        // 看着像箭头不转；现用高德原生车标（本就贴真实路线），正北朝上同样跟随移动，只是地图不旋转。
         // 用户之后手动切换的选择照常保留。
         let defs = UserDefaults.standard
-        let migratedKey = "gpstracker.naviTrackMode.migrated217"
+        let migratedKey = "gpstracker.naviTrackMode.migrated218"
         if !defs.bool(forKey: migratedKey) {
             defs.set(true, forKey: migratedKey)
-            defs.set(TrackMode.carNorth.rawValue, forKey: "gpstracker.naviTrackMode")
+            defs.set(TrackMode.mapNorth.rawValue, forKey: "gpstracker.naviTrackMode")
         }
         if let tRaw = defs.object(forKey: "gpstracker.naviTrackMode") as? Int,
            let t = TrackMode(rawValue: tRaw) {
             trackMode = t
         } else {
-            trackMode = .carNorth
+            trackMode = .mapNorth
         }
         // 语音播报默认开启
         if let v = UserDefaults.standard.object(forKey: "gpstracker.naviVoice") as? Bool {
@@ -108,9 +109,9 @@ final class NavigationService: NSObject, ObservableObject {
     private let degree2D: CGFloat = 0
 
     /// 导航朝向：车头朝上(随车转) / 正北朝上。高德枚举 AMapNaviViewTrackingMode：
-    /// MapNorth=0(默认，正北朝上)，CarNorth=1(车头朝上)。默认改成车头朝上，转手机/转向时地图跟随。
+    /// MapNorth=0(默认，正北朝上)，CarNorth=1(车头朝上)。默认正北朝上→车标随手机方向转。
     enum TrackMode: Int { case carNorth = 1, mapNorth = 0 }
-    @Published var trackMode: TrackMode = .carNorth {
+    @Published var trackMode: TrackMode = .mapNorth {
         didSet { UserDefaults.standard.set(trackMode.rawValue, forKey: "gpstracker.naviTrackMode") }
     }
 
@@ -192,9 +193,10 @@ final class NavigationService: NSObject, ObservableObject {
         // 防双箭头：导航时 SpeedometerView 会隐藏本机 LocalHeadingPuck（见该文件）。
         AMapBridge.setProperty(v, "showCar", true)
 
-        // 【朝向跟随】高德默认 trackingMode=MapNorth(正北朝上)，转手机/转向时地图不跟随。
-        // 【v2.1.0】只用 KVC（有 responds 保护，属性缺失安全返回），移除裸 IMP setTrackingMode: 以根治闪退。
-        AMapBridge.setProperty(v, "trackingMode", trackMode.rawValue)
+        // 【朝向跟随 v2.1.8】用 NSNumber 包装枚举值（KVC 对 Swift Int 桥接不可靠，是按钮不生效的根因）。
+        // canChangeTrackingMode=YES 允许导航中动态切换朝向（IPA 确认该属性存在）。
+        AMapBridge.setProperty(v, "canChangeTrackingMode", true)
+        AMapBridge.setProperty(v, "trackingMode", NSNumber(value: trackMode.rawValue))
 
         // 应用视角（3D 低镜头 / 2D 俯视）。
         applyViewMode()
@@ -213,17 +215,27 @@ final class NavigationService: NSObject, ObservableObject {
     }
 
     /// 用户切换朝向：车头朝上 <-> 正北朝上（转手机是否跟随）
-    /// 【v2.1.0 闪退根治】移除裸 IMP 调用 setTrackingMode:（签名/内部状态易崩），
-    /// 只保留 KVC（高德 DriveView 的 trackingMode 支持 KVC）；并延迟到下一帧执行，
-    /// 避免与高德内部动画/布局在同一 runloop 帧争抢导致崩溃。
+    /// 【v2.1.8 按钮修复】之前传 Swift Int 给 KVC，枚举属性桥接不可靠 → 点按钮文字变了但地图不动。
+    /// 修复：① 用 NSNumber 包装枚举值（官方 setTrackingMode: 期望 NSInteger）；
+    /// ② KVC + 官方方法双通道；③ 切换后 0.05/0.4/1.2s 三次重应用，对抗导航引擎内部重置。
+    /// 仍不用裸 IMP unsafeBitCast（历史闪退源），全部走 setProperty(有 responds 保护)。
     func toggleTrackMode() {
         trackMode = (trackMode == .carNorth) ? .mapNorth : .carNorth
         Diagnostics.shared.write("navi: 朝向切换 -> \(trackMode == .carNorth ? "车头朝上" : "正北朝上")")
-        let mode = trackMode.rawValue
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            guard let self = self, let v = self.driveView else { return }
-            // 只用 KVC，setProperty 内部有 respondsToSelector 保护，属性不存在会安全返回 false
-            _ = AMapBridge.setProperty(v, "trackingMode", mode)
+        applyTrackingMode()
+    }
+
+    /// 把当前 trackMode 写回 DriveView（KVC + 多次延迟重应用）
+    private func applyTrackingMode() {
+        let mode = NSNumber(value: trackMode.rawValue)
+        // 立即写一次
+        if let v = driveView { AMapBridge.setProperty(v, "trackingMode", mode) }
+        // 导航中高德会重建朝向，延迟补写确保生效
+        for delay in [0.05, 0.4, 1.2] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self, let v = self.driveView else { return }
+                AMapBridge.setProperty(v, "trackingMode", NSNumber(value: self.trackMode.rawValue))
+            }
         }
     }
 
@@ -356,8 +368,8 @@ final class NavigationService: NSObject, ObservableObject {
     private func reapplyOrientation(delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self = self, let v = self.driveView, self.phase == .navigating else { return }
-            // v2.1.0：只用 KVC，移除裸 IMP setTrackingMode:
-            _ = AMapBridge.setProperty(v, "trackingMode", self.trackMode.rawValue)
+            // v2.1.8：NSNumber 包装枚举值，确保朝向真正写回
+            AMapBridge.setProperty(v, "trackingMode", NSNumber(value: self.trackMode.rawValue))
             self.applyViewMode()
         }
     }

@@ -23,10 +23,10 @@ struct AMapMapRepresentable: UIViewRepresentable {
 
     /// 车道级默认缩放级别（高德 3~20，越大越近）
     static let defaultZoom: Float = 18.5
-    /// 【v2.1.1 箭头随方向转】改用 MAUserTrackingModeFollow = 1（正北朝上，地图不转），
-    /// 车标由我们在开窗中心叠加的本机 heading 箭头驱动旋转（见 SpeedometerView 的 LocalHeadingPuck）。
-    /// 原 followWithHeading=2 是车头朝上：地图转、车标固定朝上 → 表现为"箭头不转"。
-    private static let trackingFollowHeading = 1
+    /// 【v2.1.8 巡航模拟】改用 MAUserTrackingModeFollowWithHeading = 2（车头朝上，地图随手机方向转），
+    /// 车标高德原生贴路、地图跟着车头转，模拟真实巡航/行车记录仪效果。
+    /// 注：导航态由 NavigationService 的 DriveView 独立控制，此处只作用于非导航的车速表巡航地图。
+    private static let trackingFollowHeading = 2
 
     func makeUIView(context: Context) -> UIView {
         ensureKey()
@@ -74,7 +74,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
             c.cameraApplied = true
             // 车头朝上 + 连续跟随（高德内部完成 GCJ-02 转换与旋转）
             AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
-            setNumber(uiView, "cameraDegree", 55)
+            // 【v2.1.8 巡航低视角】俯仰角 55→58：镜头更贴地、3D 建筑更立体，模拟巡航/行车记录仪效果
+            setNumber(uiView, "cameraDegree", 58)
             setNumber(uiView, "zoomLevel", Self.defaultZoom)
         }
         // 时间跨越白天/夜晚时自动切换底图（例如 18:00 到点、清晨 6:00 到点）

@@ -37,21 +37,24 @@ struct NaviInDial: View {
     private var distanceUnit: String { turnDistance >= 1000 ? "km" : "m" }
 
     var body: some View {
-        VStack(spacing: radius * 0.02) {
-            // 转向箭头
+        VStack(spacing: radius * 0.01) {
+            // 【v2.1.8】转向箭头放大：去掉深色圆角边框（原来黑底+描边会遮挡、显小），
+            // 仅用双层阴影保证在花哨表盘上依然清晰——一层黑影压底、一层主题色辉光。
             Image(systemName: turnIcon)
-                .font(.system(size: radius * 0.30, weight: .heavy))
+                .font(.system(size: radius * 0.44, weight: .heavy))
                 .foregroundColor(accent)
-                .shadow(color: accent.opacity(0.7), radius: radius * 0.09)
-            // 距离 + 单位
+                .shadow(color: .black.opacity(0.95), radius: 3, x: 0, y: 1)
+                .shadow(color: accent.opacity(0.85), radius: radius * 0.14)
+            // 距离 + 单位（同步放大，数字更醒目）
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(distanceText)
-                    .font(.system(size: radius * 0.24, weight: .bold))
+                    .font(.system(size: radius * 0.30, weight: .heavy))
                     .monospacedDigit()
                 Text(distanceUnit)
-                    .font(.system(size: radius * 0.11, weight: .semibold))
+                    .font(.system(size: radius * 0.13, weight: .semibold))
             }
             .foregroundColor(.white)
+            .shadow(color: .black.opacity(0.95), radius: 3, y: 1)
             // 当前道路名 + 全程剩余（贴合车机大屏）
             if !roadName.isEmpty || !remainText.isEmpty {
                 HStack(spacing: radius * 0.02) {
@@ -59,22 +62,15 @@ struct NaviInDial: View {
                         Text(roadName).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     if !remainText.isEmpty {
-                        Text(remainText).foregroundColor(accent.opacity(0.85))
+                        Text(remainText).foregroundColor(accent.opacity(0.9))
                     }
                 }
-                .font(.system(size: radius * 0.09, weight: .medium))
-                .foregroundColor(.white.opacity(0.75))
+                .font(.system(size: radius * 0.10, weight: .medium))
+                .foregroundColor(.white.opacity(0.85))
+                .shadow(color: .black.opacity(0.9), radius: 2, y: 1)
             }
         }
-        .frame(width: radius * 1.05)
-        .padding(.vertical, radius * 0.05)
-        .background(
-            RoundedRectangle(cornerRadius: radius * 0.12)
-                .fill(Color.black.opacity(0.42))
-                .overlay(RoundedRectangle(cornerRadius: radius * 0.12)
-                    .stroke(accent.opacity(0.35), lineWidth: 0.8))
-        )
-        .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
+        .frame(width: radius * 1.15)
         .allowsHitTesting(false)
     }
 }

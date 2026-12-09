@@ -7,20 +7,26 @@ enum SkinShape: String, CaseIterable {
     case squircle
 }
 
-/// 中间开窗形状：来自换肤台 WIN_SHAPE（arc贴盘弧形/round圆角方窗/circle圆窗/square小方块）
+/// 中间开窗形状：来自换肤台 WIN_SHAPE，v2.1.8 扩展方形/长形/椭圆/两边弧形
 enum WindowShape: String, CaseIterable {
-    case arc
-    case round
-    case square
-    case circle
+    case arc          // 贴盘弧形（超圆角，两端贴合表盘）
+    case round        // 圆角方窗
+    case square       // 方形（小圆角）
+    case circle       // 圆形窗
+    case capsule      // 两边弧形（胶囊/药丸，竖长条两端半圆）—— 参考巡航图
+    case ellipse      // 椭圆形
+    case rectangle    // 长形（竖长矩形，直边小圆角）
 
     /// 设置页展示名
     var label: String {
         switch self {
         case .arc: return "贴盘弧形"
         case .round: return "圆角方窗"
-        case .square: return "小方块"
-        case .circle: return "圆形窗"
+        case .square: return "方形"
+        case .circle: return "圆形"
+        case .capsule: return "两边弧形"
+        case .ellipse: return "椭圆形"
+        case .rectangle: return "长形"
         }
     }
 }
