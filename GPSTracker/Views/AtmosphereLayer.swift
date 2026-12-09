@@ -28,9 +28,15 @@ struct AtmosphereLayer: View {
     /// 开窗腰线内收 = 盘内缘 + gap，使盘窗共用同一 scale 时腰线始终贴盘不脱开。
     var leftDiscCenterX: CGFloat? = nil
     var rightDiscCenterX: CGFloat? = nil
-    var discCenterY: CGFloat = 0.422       // 盘心 y（占屏高比例）—— 腰峰落点，随 dy 滑块对齐
+    var discCenterY: CGFloat = 0.422       // 左盘心 y（占屏高比例）
+    /// 【v2.2.7】右盘心 y（独立）：左右盘分别拖动后，开窗左右腰线各自跟随对应盘，杜绝错位缝。
+    var rightDiscCenterY: CGFloat = 0.422
     var discRadius: CGFloat? = nil
-    var discGap: CGFloat = 0.014           // 贴合间隙，占屏宽比例（约编辑器 6pt）
+    var discGap: CGFloat = 0.014           // 兼容旧字段（fitDisc 已改用 biteRatio）
+    /// 【v2.2.7】咬合半径 = 盘面半径 × 此系数。取 0.985（略小于盘面半径 R），
+    /// 让不透明盘面完整盖住开窗挖空边界 → 盘外沿直接接开窗地图，杜绝壁纸色缝；
+    /// 拖动/缩放盘时腰线随盘实时移动，自动覆盖对应贴盘区域。
+    var discBiteRatio: CGFloat = 0.985
     var phoneCornerRatio: CGFloat = 0.12   // 手机边框圆角，占屏幕短边比例（文档 44~47pt）
     var waistSmoothness: CGFloat = 2.0     // 收腰丝滑度 p：sin^p，越大收得越急（文档默认 2.0）
 
@@ -96,20 +102,24 @@ struct AtmosphereLayer: View {
         return s == .circle || s == .ellipse
     }
 
-    /// 【v2.2.5】全屏贴盘开窗几何。Rw（腰线有效半径）乘 windowScale 实现"开窗单独缩放"，
-    /// 盘本体半径 R 不含 windowScale → 缩放窗时盘不动。
+    /// 【v2.2.7】全屏贴盘无缝几何：咬合半径锁定盘面内侧，左右盘心各自独立。
+    /// 盘本体半径 R 不含 windowScale，腰线咬合半径也不含 → 缩放窗时盘不动、也不脱缝。
     private var fullDiscGeom: FullDiscGeom? {
         guard let lc = leftDiscCenterX, let rc = rightDiscCenterX, let rad = discRadius else { return nil }
         let sw = w > 0 ? w : size.width
         let sh = h > 0 ? h : size.height
-        let sc = CGFloat(max(0.5, windowScale))
         let R = rad * sw
+        // 【v2.2.7 无缝核心】开窗腰线的咬合半径 = 盘面半径 × biteRatio(0.985)。
+        // 盘的不透明盘面半径 = R（size/2 的黑圆实填）；bezel 只是描边环（内沿≈1.05R，环内透明），
+        // 故咬合半径取 0.985R < R → 腰线落在实心盘面内，盘面+金边完整盖住开窗边界，杜绝壁纸缝。
+        // windowScale 不再改变咬合半径（Rw 已废弃），只微调中段腰线松紧，缩放窗时盘不动也不脱缝。
         return FullDiscGeom(W: sw, H: sh,
-                            CLx: lc * sw, CRx: rc * sw, Cy: discCenterY * sh,
-                            R: R, Rw: R * sc,
-                            gap: discGap * sw,
+                            CLx: lc * sw, CRx: rc * sw,
+                            CLy: discCenterY * sh, CRy: rightDiscCenterY * sh,
+                            R: R, bite: R * discBiteRatio,
                             corner: min(sw, sh) * phoneCornerRatio,
-                            p: waistSmoothness)
+                            p: waistSmoothness,
+                            waistTight: CGFloat(max(0.6, min(1.4, windowScale))))
     }
 
     /// 【v2.2.3】旧束腰形固定内收（waist 专用，保留手绘造型）
@@ -410,23 +420,26 @@ struct AtmosphereLayer: View {
     }
 }
 
-/// 【v2.2.5】全屏贴盘开窗几何（文档改动1+4 的单一几何源）。
-/// 开窗 = 整屏矩形被左右双盘"咬"出腰：四角顺手机圆角、两段 sin 连续收腰、中段混合精确盘弧。
-/// R 是盘本体半径（不随窗缩放）；Rw 是腰线有效半径（随窗缩放）—— 实现"开窗单独缩放、盘不动"。
+/// 【v2.2.7】全屏贴盘开窗几何（盘窗无缝版 · 单一几何源）。
+/// 开窗 = 整屏矩形被左右双盘"咬"出腰：四角顺手机圆角、两段 sin 连续收腰、贴盘段精确盘弧。
+/// 无缝关键：腰线在盘附近**内收进实心盘面**（bite = R*0.985 < R，盘面不透明可完整覆盖边界），
+/// 且左右各用自己的盘心 CLy/CRy —— 拖动任一盘，对应腰线同步跟随，盘面盖住开窗边界，绝无缝。
+/// R 是盘面半径；windowScale 只调中段腰线松紧(waistTight)，不改变贴盘咬合半径 → 缩放窗盘不动、也不脱缝。
 private struct FullDiscGeom {
     let W: CGFloat, H: CGFloat
-    let CLx: CGFloat, CRx: CGFloat, Cy: CGFloat
-    let R: CGFloat      // 盘本体半径（绝对 px），盘绘制用，不随窗缩放
-    let Rw: CGFloat     // 腰线有效半径（绝对 px），仅用于开窗边界，随窗缩放
-    let gap: CGFloat
-    let corner: CGFloat // 手机圆角（绝对 px）
-    let p: CGFloat      // 丝滑度（sin^p）
+    let CLx: CGFloat, CRx: CGFloat          // 左/右盘心 x（绝对 px）
+    let CLy: CGFloat, CRy: CGFloat          // 【v2.2.7】左/右盘心 y（各自独立，默认相同）
+    let R: CGFloat                          // 盘面半径（绝对 px）
+    let bite: CGFloat                       // 腰线咬合半径（绝对 px）= R * biteRatio，贴盘无缝
+    let corner: CGFloat                     // 手机圆角（绝对 px）
+    let p: CGFloat                          // 丝滑度（sin^p）
+    let waistTight: CGFloat                 // 中段腰线松紧（windowScale，仅调中段不碰贴盘弧）
 
-    /// 两段 sin：腰峰严格落在 Cy，顶/底=0、腰=1；两端导数为 0 → 切线水平贴手机边框。
-    func shape(_ y: CGFloat) -> CGFloat {
+    /// 两段 sin：腰峰严格落在给定盘心 cy，顶/底=0、腰=1；两端导数为 0 → 切线水平贴手机边框。
+    func shape(_ y: CGFloat, cy: CGFloat) -> CGFloat {
         let s: CGFloat
-        if y <= Cy { s = sin(.pi / 2 * max(0, y) / max(1, Cy)) }
-        else       { s = sin(.pi / 2 * max(0, H - y) / max(1, H - Cy)) }
+        if y <= cy { s = sin(.pi / 2 * max(0, y) / max(1, cy)) }
+        else       { s = sin(.pi / 2 * max(0, H - y) / max(1, H - cy)) }
         return pow(max(0, s), p)
     }
     /// 手机左上角圆弧基线（顶角切点 → 左边切点）
@@ -443,27 +456,34 @@ private struct FullDiscGeom {
         if y > H - corner { let t = y - (H - corner); return W - corner + sqrt(max(0, corner * corner - t * t)) }
         return W
     }
-    /// 左边界 x(y)：角→腰连续 sin 曲线，中段 smoothstep 混合精确盘弧
+    /// 中段 sin 腰线的目标 x（比手机边框更内收的程度由 waistTight 微调）。
+    /// waistTight>1 略内收（窗更小/腰更深），<1 略外放（窗更大/腰更浅）—— 仅影响中段，贴盘弧不受影响。
+    func midWaistL() -> CGFloat { CLx + bite * waistTight }
+    func midWaistR() -> CGFloat { CRx - bite * waistTight }
+
+    /// 左边界 x(y)：角→腰连续 sin 曲线，贴盘段(y≈CLy)精确咬合盘外沿圆弧。
     func leftX(_ y: CGFloat) -> CGFloat {
-        let sh = shape(y), edge = edgeL(y), waist = CLx + Rw + gap
+        let sh = shape(y, cy: CLy), edge = edgeL(y), waist = midWaistL()
         var x = edge + (waist - edge) * sh
-        let d = y - Cy
-        if abs(d) < Rw {
-            let disc = CLx + sqrt(max(0, Rw * Rw - d * d)) + gap
-            let q = min(max((abs(d) / Rw - 0.45) / 0.55, 0), 1)
+        let d = y - CLy
+        if abs(d) < bite {
+            // 盘外沿圆弧：bite 落在 bezel 描边带内，盘的金边正好盖住这条边界 → 无缝。
+            let disc = CLx + sqrt(max(0, bite * bite - d * d))
+            // 过渡权重：贴盘中心附近完全用精确盘弧，远离盘时平滑接回 sin 腰线。
+            let q = min(max((abs(d) / bite - 0.38) / 0.62, 0), 1)
             let wt = q * q * (3 - 2 * q)
             x = disc * (1 - wt) + x * wt
         }
         return x
     }
-    /// 右边界 x(y)：左边界镜像
+    /// 右边界 x(y)：镜像，用右盘自己的 CRy。
     func rightX(_ y: CGFloat) -> CGFloat {
-        let sh = shape(y), edge = edgeR(y), waist = CRx - Rw - gap
+        let sh = shape(y, cy: CRy), edge = edgeR(y), waist = midWaistR()
         var x = edge + (waist - edge) * sh
-        let d = y - Cy
-        if abs(d) < Rw {
-            let disc = CRx - sqrt(max(0, Rw * Rw - d * d)) - gap
-            let q = min(max((abs(d) / Rw - 0.45) / 0.55, 0), 1)
+        let d = y - CRy
+        if abs(d) < bite {
+            let disc = CRx - sqrt(max(0, bite * bite - d * d))
+            let q = min(max((abs(d) / bite - 0.38) / 0.62, 0), 1)
             let wt = q * q * (3 - 2 * q)
             x = disc * (1 - wt) + x * wt
         }
@@ -474,7 +494,6 @@ private struct FullDiscGeom {
     func path(inset: CGFloat = 0) -> Path {
         var path = Path()
         let step: CGFloat = 2
-        // 腰线按 inset 沿 x 方向平移；整屏四边按 inset 内缩，避免描边跑出屏幕。
         func lx(_ y: CGFloat) -> CGFloat { leftX(y) + inset }
         func rx(_ y: CGFloat) -> CGFloat { rightX(y) - inset }
         let top = max(0, inset), bottom = max(0, H - inset)
@@ -489,20 +508,19 @@ private struct FullDiscGeom {
         return path
     }
 
-    /// 【v2.2.6】仅左右"贴盘腰线弧段"（y 在 Cy±Rw 之间）。供盘窗融合光晕用：
-    /// 在这两段画宽柔主题色辉光，把圆盘辉光与开窗腰线连成一片、消除黑缝。
+    /// 【v2.2.7】左右贴盘腰线弧段：左弧绕左盘心、右弧绕右盘心（独立），供盘窗融合光晕用。
+    /// 贴盘弧段画宽柔主题色辉光，把圆盘辉光与开窗描边连成一片、消除黑缝。
     func waistArcs() -> (left: Path, right: Path) {
         var lp = Path(), rp = Path()
         let step: CGFloat = 2
-        let y0 = max(0, Cy - Rw), y1 = min(H, Cy + Rw)
-        var y = y0
-        rp.move(to: CGPoint(x: rightX(y0), y: y0))
-        lp.move(to: CGPoint(x: leftX(y0), y: y0))
-        while y < y1 {
-            y = min(y + step, y1)
-            rp.addLine(to: CGPoint(x: rightX(y), y: y))
-            lp.addLine(to: CGPoint(x: leftX(y), y: y))
-        }
+        let ly0 = max(0, CLy - bite), ly1 = min(H, CLy + bite)
+        var y = ly0
+        lp.move(to: CGPoint(x: leftX(ly0), y: ly0))
+        while y < ly1 { y = min(y + step, ly1); lp.addLine(to: CGPoint(x: leftX(y), y: y)) }
+        let ry0 = max(0, CRy - bite), ry1 = min(H, CRy + bite)
+        y = ry0
+        rp.move(to: CGPoint(x: rightX(ry0), y: ry0))
+        while y < ry1 { y = min(y + step, ry1); rp.addLine(to: CGPoint(x: rightX(y), y: y)) }
         return (lp, rp)
     }
 }

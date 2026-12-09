@@ -56,11 +56,14 @@ struct SpeedometerView: View {
                                 windowSize: settings.mapWindowSize,
                                 immersiveTransparent: settings.immersiveTransparent,
                                 windowScale: settings.windowScale,
-                                // 【v2.2.3】贴盘丝滑腰线：传入左右盘真实中心x/y(占屏)、半径(占屏宽)，
-                                // 腰线按盘外缘圆弧采样贴合。盘随 dialScale 缩放、窗随 windowScale 缩放，彼此独立。
+                                // 【v2.2.7 无缝】传入左右盘真实中心 x/y(占屏)、半径(占屏宽)；
+                                // 开窗腰线咬合半径锁定盘面内侧、左右盘心各自独立 → 拖动任一盘对应腰线同步，无缝。
                                 leftDiscCenterX: 0.209 + settings.dialOffsetX,
                                 rightDiscCenterX: 0.792 + settings.dialRightOffsetX,
                                 discCenterY: 0.422 + settings.dialOffsetY,
+                                // 【v2.2.7】右盘独立 Y：开窗右腰线跟随右盘真实位置（含其 -0.002h 视觉偏移），
+                                // 左右盘各自拖动时对应腰线同步移动，杜绝盘窗错位缝。
+                                rightDiscCenterY: 0.422 + settings.dialRightOffsetY - 0.002,
                                 discRadius: 0.134 * CGFloat(effectiveScale) * navFactor * fineFactor,
                                 // 【v2.1.9】开窗交互：导航中禁用（让位高德地图手势），其余场景点击切形状/拖动调大小
                                 onWindowTap: navigationActive ? nil : { settings.cycleWindowShape() },
