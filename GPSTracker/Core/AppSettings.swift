@@ -238,6 +238,14 @@ final class AppSettings: ObservableObject {
     @Published var dialFaceScale: Double {
         didSet { UserDefaults.standard.set(dialFaceScale, forKey: "gpstracker.dialFaceScale") }
     }
+    /// 【v2.4.0】网页皮肤开关：车速表页用 WebView 显示换肤台 embed 皮肤（横屏全屏）
+    @Published var webSkinEnabled: Bool {
+        didSet { UserDefaults.standard.set(webSkinEnabled, forKey: "gpstracker.webSkinEnabled") }
+    }
+    /// 【v2.4.0】网页皮肤当前套系 id（如 set_console / set_xusong）
+    @Published var webSkinPreset: String {
+        didSet { UserDefaults.standard.set(webSkinPreset, forKey: "gpstracker.webSkinPreset") }
+    }
 
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
@@ -345,6 +353,13 @@ final class AppSettings: ObservableObject {
         dialOuterScale = osRaw > 0 ? min(1.5, max(0.5, osRaw)) : 1.0
         let fsRaw = UserDefaults.standard.double(forKey: "gpstracker.dialFaceScale")
         dialFaceScale = fsRaw > 0 ? min(1.5, max(0.5, fsRaw)) : 1.0
+        // 【v2.4.0】网页皮肤：默认关闭；套系默认红蓝掌机
+        if let webOn = UserDefaults.standard.object(forKey: "gpstracker.webSkinEnabled") as? Bool {
+            webSkinEnabled = webOn
+        } else {
+            webSkinEnabled = false
+        }
+        webSkinPreset = UserDefaults.standard.string(forKey: "gpstracker.webSkinPreset") ?? "set_console"
     }
 
     /// 最终开窗形状：用户手动覆盖优先，否则跟随当前皮肤

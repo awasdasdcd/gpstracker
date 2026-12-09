@@ -25,7 +25,32 @@ struct SpeedometerView: View {
     /// 【v2.1.3】本次拖动作用于右盘（音乐）还是左盘（车速），按拖动起点落在左/右半屏判断
     @State private var dragIsRight = false
 
+    /// 【v2.4.0】网页皮肤总开关：横屏开启时用 WebView 显示换肤台 embed 皮肤（真实数据注入），
+    /// 竖屏或非开关状态仍用原生表盘（原生表盘竖屏体验更好）。
     var body: some View {
+        GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            if settings.webSkinEnabled && landscape {
+                WebSkinView(
+                    presetId: settings.webSkinPreset,
+                    speedKmh: loc.speedKmh,
+                    song: NowPlayingService.shared.title,
+                    artist: NowPlayingService.shared.artist,
+                    elapsed: NowPlayingService.shared.elapsed,
+                    duration: NowPlayingService.shared.duration,
+                    distanceKm: stats.distanceKm,
+                    avgSpeed: stats.avgSpeed,
+                    tripSeconds: stats.duration
+                )
+                .frame(width: geo.size.width, height: geo.size.height)
+                .ignoresSafeArea()
+            } else {
+                nativeBody
+            }
+        }
+    }
+
+    private var nativeBody: some View {
         GeometryReader { geo in
             // 基准半径 × 用户捏合缩放（v2.0.5）
             let baseR = geo.size.width * 0.134

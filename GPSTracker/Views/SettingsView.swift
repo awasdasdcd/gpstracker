@@ -171,6 +171,60 @@ struct SettingsView: View {
     /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
     /// v2.1.5：长按可删除（持久化），标题显示当前可用数。
     @ViewBuilder
+    /// 【v2.4.0】网页皮肤：WebView 显示换肤台 embed 皮肤（横屏全屏，真实数据注入）
+    private var webSkinSection: some View {
+        // 换肤台套系 id → 中文名（与网页 PRESETS 一致）
+        let options: [(key: String, name: String)] = [
+            ("set_console", "红蓝掌机"), ("set_xusong", "许嵩星海"),
+            ("set_dunhuang", "敦煌藻井"), ("set_platinum", "铂金流光"),
+            ("set_energy", "星环能量"), ("set_track", "赛道红区"),
+            ("set_memphis", "青瓷玉润"), ("set_steampunk", "曜石黑金"),
+            ("set_cyberguofeng", "赛博国潮"), ("set_classic", "暖金经典"),
+            ("set_blossom", "粉紫萌系"), ("set_cyber", "青蓝科技"),
+            ("set_lava", "熔岩赤焰"), ("set_aurora", "极光幻彩")
+        ]
+        return section("网页皮肤 · 横屏") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "rectangle.on.rectangle.angled")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.cyan)
+                    Text("横屏车速表页用官方网页皮肤，真实车速/歌词注入。竖屏仍用原生表盘")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.textDim)
+                }
+                HStack {
+                    Text("启用网页皮肤").font(.system(size: 12, weight: .medium))
+                    Spacer()
+                    Toggle("", isOn: $settings.webSkinEnabled)
+                        .labelsHidden().tint(Theme.cyan)
+                }
+                if settings.webSkinEnabled {
+                    Text("选择皮肤套系：").font(.system(size: 11)).foregroundColor(Theme.textFaint)
+                    let cols = [GridItem(.adaptive(minimum: 92), spacing: 8)]
+                    LazyVGrid(columns: cols, spacing: 8) {
+                        ForEach(options, id: \.key) { opt in
+                            let sel = settings.webSkinPreset == opt.key
+                            Button {
+                                settings.webSkinPreset = opt.key
+                            } label: {
+                                Text(opt.name)
+                                    .font(.system(size: 11, weight: sel ? .bold : .medium))
+                                    .foregroundColor(sel ? .black : Theme.text)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .frame(maxWidth: .infinity, minHeight: 30)
+                                    .background(RoundedRectangle(cornerRadius: 8)
+                                        .fill(sel ? Theme.cyan : Color.white.opacity(0.06)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private var skinLibrarySection: some View {
         let available = SkinLibrary.all.filter { !settings.deletedSkinKeys.contains($0.key) }
         section("皮肤库 · \(available.count) 套") {
@@ -527,6 +581,9 @@ struct SettingsView: View {
                     Text("表盘随手机朝向旋转（数字也转动）")
                         .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                 }
+
+                // 【v2.4.0】网页皮肤（横屏 WebView 皮肤，真实数据注入）
+                webSkinSection
 
                 // 内置皮肤库：从网址提取的全部预设，点选即用（v2.0.4）
                 skinLibrarySection
