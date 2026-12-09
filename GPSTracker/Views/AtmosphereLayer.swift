@@ -28,9 +28,10 @@ struct AtmosphereLayer: View {
     /// 开窗腰线内收 = 盘内缘 + gap，使盘窗共用同一 scale 时腰线始终贴盘不脱开。
     var leftDiscCenterX: CGFloat? = nil
     var rightDiscCenterX: CGFloat? = nil
+    var discCenterY: CGFloat = 0.422       // 盘心 y（占屏高比例）—— 腰峰落点，随 dy 滑块对齐
     var discRadius: CGFloat? = nil
-    var discGap: CGFloat = 0.018          // 贴合间隙，占屏宽比例（约编辑器 6px/540）
-    var phoneCornerRatio: CGFloat = 0.085 // 手机边框圆角，占开窗短边比例（丝滑四角）
+    var discGap: CGFloat = 0.014           // 贴合间隙，占屏宽比例（约编辑器 6pt）
+    var phoneCornerRatio: CGFloat = 0.16   // 手机边框圆角，占开窗短边比例（丝滑四角）
 
     /// 【v2.1.9】开窗交互回调：点击=切换形状样式；拖动=调大小（位置永远固定正中）
     var onWindowTap: (() -> Void)? = nil
@@ -94,33 +95,23 @@ struct AtmosphereLayer: View {
         return s == .circle || s == .ellipse
     }
 
-    /// 【v2.2.3】两侧腰部内收深度（每侧，绝对像素）—— 由圆盘真实外缘决定，而非固定比例。
-    /// 编辑器原理：腰线 x = 盘中心x ± (盘半径 + gap)，开窗贴近盘内缘、随盘窗共用 scale 联动。
+    /// 【v2.2.3】盘的绝对几何（像素），由占屏比例换算。单一几何源，开窗路径与热区共用。
+    private var discParams: DiscHitParams? {
+        guard let lc = leftDiscCenterX, let rc = rightDiscCenterX, let rad = discRadius else { return nil }
+        let sw = w > 0 ? w : size.width
+        let sh = h > 0 ? h : size.height
+        return DiscHitParams(leftCx: lc * sw, rightCx: rc * sw,
+                             cy: discCenterY * sh, rad: rad * sw, gap: discGap * sw)
+    }
+
+    /// 【v2.2.3】旧束腰形固定内收（waist 专用，保留手绘造型）
     private func waistInsets(_ rect: CGRect) -> (left: CGFloat, right: CGFloat) {
-        let shape = windowShape ?? .arc
-        if shape == .waist {
-            let v = rect.width * 0.16      // 旧束腰形：保留固定 16% 手绘造型
-            return (v, v)
-        }
-        // fitDisc：按左右盘真实内缘 + 间隙计算
-        guard let lc = leftDiscCenterX, let rc = rightDiscCenterX, let rad = discRadius else {
-            let v = rect.width * 0.16      // 无盘几何（如设置页预览）兜底
-            return (v, v)
-        }
-        let screenW = w > 0 ? w : size.width  // 盘参数是占"屏宽"比例，必须用真实屏宽换算
-        // 盘内缘 x（绝对屏坐标）→ 相对开窗左/右缘需要内收的距离
-        let leftEdgeX = (lc + rad + discGap) * screenW
-        let rightEdgeX = (rc - rad - discGap) * screenW
-        // rect.minX / rect.maxX 是开窗在屏上的绝对像素，与盘边缘同坐标系
-        let li = leftEdgeX - rect.minX
-        let ri = rect.maxX - rightEdgeX
-        // 限幅：避免盘被拖到极端时内收超过窗宽的 42%（否则地图可视区过小）
-        let cap = rect.width * 0.42
-        return (min(cap, max(0, li)), min(cap, max(0, ri)))
+        let v = rect.width * 0.16
+        return (v, v)
     }
 
     /// 【v2.2.1 / v2.2.3】统一开窗路径：mask / 描边 / 热区共用，保证边缘完全一致。
-    /// 内收深度由 waistInsets 给出：waist=固定束腰，fitDisc=贴合圆盘真实外缘。
+    /// fitDisc=贴盘圆弧采样；waist=固定束腰贝塞尔；其余=圆角矩形/椭圆。
     private func windowPath(_ rect: CGRect) -> Path {
         let shape = windowShape ?? .arc
         var path = Path()
@@ -128,55 +119,16 @@ struct AtmosphereLayer: View {
             path.addEllipse(in: rect)
             return path
         }
+        if shape == .fitDisc, let d = discParams {
+            return buildFitDiscPath(rect, disc: d, corner: windowCorner(for: rect))
+        }
         if shape == .waist || shape == .fitDisc {
-            return waistPath(rect, leftInset: waistInsets(rect).left,
-                             rightInset: waistInsets(rect).right,
-                             corner: windowCorner(for: rect))
+            return buildWaistPath(rect, leftInset: waistInsets(rect).left,
+                                  rightInset: waistInsets(rect).right,
+                                  corner: windowCorner(for: rect))
         }
         let cr = windowCorner(for: rect)
         path.addRoundedRect(in: rect, cornerSize: CGSize(width: max(0, cr), height: max(0, cr)))
-        return path
-    }
-
-    /// 左右各自内收的"贴盘丝滑"闭合路径：四角圆润 → 侧边以三次贝塞尔丝滑弯进腰点 → 中段贴盘。
-    private func waistPath(_ rect: CGRect, leftInset: CGFloat, rightInset: CGFloat,
-                           corner r: CGFloat) -> Path {
-        var path = Path()
-        let w = rect.width, h = rect.height
-        let insetL = min(max(0, leftInset), w * 0.42)
-        let insetR = min(max(0, rightInset), w * 0.42)
-        let midY = rect.midY
-        let neck = h * 0.26             // 角→腰的丝滑过渡带高度
-        // 顶边（左→右）
-        path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r),
-                          control: CGPoint(x: rect.maxX, y: rect.minY))
-        // 右侧上段：右上角 → 右腰点（内收 insetR）
-        path.addCurve(to: CGPoint(x: rect.maxX - insetR, y: midY),
-                      control1: CGPoint(x: rect.maxX, y: rect.minY + neck),
-                      control2: CGPoint(x: rect.maxX - insetR, y: midY - neck))
-        // 右侧下段：右腰点 → 右下角
-        path.addCurve(to: CGPoint(x: rect.maxX, y: rect.maxY - r),
-                      control1: CGPoint(x: rect.maxX - insetR, y: midY + neck),
-                      control2: CGPoint(x: rect.maxX, y: rect.maxY - neck))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX - r, y: rect.maxY),
-                          control: CGPoint(x: rect.maxX, y: rect.maxY))
-        // 底边（右→左）
-        path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
-        path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - r),
-                          control: CGPoint(x: rect.minX, y: rect.maxY))
-        // 左侧下段：左下角 → 左腰点（内收 insetL）
-        path.addCurve(to: CGPoint(x: rect.minX + insetL, y: midY),
-                      control1: CGPoint(x: rect.minX, y: rect.maxY - neck),
-                      control2: CGPoint(x: rect.minX + insetL, y: midY + neck))
-        // 左侧上段：左腰点 → 左上角
-        path.addCurve(to: CGPoint(x: rect.minX, y: rect.minY + r),
-                      control1: CGPoint(x: rect.minX + insetL, y: midY - neck),
-                      control2: CGPoint(x: rect.minX, y: rect.minY + neck))
-        path.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY),
-                          control: CGPoint(x: rect.minX, y: rect.minY))
-        path.closeSubpath()
         return path
     }
 
@@ -264,7 +216,8 @@ struct AtmosphereLayer: View {
             .contentShape(BackgroundHitShape(win: r,
                                              shape: shp,
                                              corner: windowCorner(for: r),
-                                             leftInset: ins.left, rightInset: ins.right), eoFill: true)
+                                             leftInset: ins.left, rightInset: ins.right,
+                                             disc: discParams), eoFill: true)
             .onTapGesture { onBackgroundTap?() }
     }
 
@@ -279,7 +232,8 @@ struct AtmosphereLayer: View {
             .position(x: r.midX, y: r.midY)
             // 【v2.2.3】热区贴合开窗实际轮廓（贴盘/束腰内凹处不误触），与 mask/描边完全同一路径
             .contentShape(WindowHitShape(shape: shp, corner: windowCorner(for: r),
-                                         leftInset: ins.left, rightInset: ins.right))
+                                         leftInset: ins.left, rightInset: ins.right,
+                                         disc: discParams))
             .onTapGesture { onWindowTap?() }
             .gesture(
                 DragGesture(minimumDistance: 14)
@@ -430,51 +384,114 @@ struct AtmosphereLayer: View {
     }
 }
 
+/// 【v2.2.3】盘的绝对几何（像素）—— 单一几何源，开窗路径与点击热区共用，保证像素级贴合。
+private struct DiscHitParams {
+    let leftCx: CGFloat     // 左盘心 x
+    let rightCx: CGFloat    // 右盘心 x
+    let cy: CGFloat         // 盘心 y（腰峰落点）
+    let rad: CGFloat        // 盘半径
+    let gap: CGFloat        // 窗离盘外缘间隙
+}
+
+/// 【v2.2.3】贴盘丝滑路径（文件级，View 与 Shape 共用）：沿左右盘外缘圆弧逐点采样。
+private func buildFitDiscPath(_ rect: CGRect, disc d: DiscHitParams, corner r: CGFloat) -> Path {
+    var path = Path()
+    let cap = rect.width * 0.42
+    func leftEdge(_ y: CGFloat) -> CGFloat {
+        let dy = y - d.cy
+        var e = rect.minX
+        if abs(dy) < d.rad {
+            e = d.leftCx + sqrt(max(0, d.rad * d.rad - dy * dy)) + d.gap
+        }
+        return min(max(rect.minX, e), rect.minX + cap)
+    }
+    func rightEdge(_ y: CGFloat) -> CGFloat {
+        let dy = y - d.cy
+        var e = rect.maxX
+        if abs(dy) < d.rad {
+            e = d.rightCx - sqrt(max(0, d.rad * d.rad - dy * dy)) - d.gap
+        }
+        return max(min(rect.maxX, e), rect.maxX - cap)
+    }
+    let step = max(2, rect.height / 100)
+    let cr = min(max(0, r), rect.width * 0.2, rect.height * 0.2)
+    path.move(to: CGPoint(x: leftEdge(rect.minY) + cr, y: rect.minY))
+    path.addLine(to: CGPoint(x: rightEdge(rect.minY) - cr, y: rect.minY))
+    path.addQuadCurve(to: CGPoint(x: rightEdge(rect.minY + cr), y: rect.minY + cr),
+                      control: CGPoint(x: rightEdge(rect.minY), y: rect.minY))
+    var y = rect.minY + cr
+    while y < rect.maxY - cr { path.addLine(to: CGPoint(x: rightEdge(y), y: y)); y += step }
+    path.addLine(to: CGPoint(x: rightEdge(rect.maxY - cr), y: rect.maxY - cr))
+    path.addQuadCurve(to: CGPoint(x: rightEdge(rect.maxY) - cr, y: rect.maxY),
+                      control: CGPoint(x: rightEdge(rect.maxY), y: rect.maxY))
+    path.addLine(to: CGPoint(x: leftEdge(rect.maxY) + cr, y: rect.maxY))
+    path.addQuadCurve(to: CGPoint(x: leftEdge(rect.maxY - cr), y: rect.maxY - cr),
+                      control: CGPoint(x: leftEdge(rect.maxY), y: rect.maxY))
+    y = rect.maxY - cr
+    while y > rect.minY + cr { path.addLine(to: CGPoint(x: leftEdge(y), y: y)); y -= step }
+    path.addLine(to: CGPoint(x: leftEdge(rect.minY + cr), y: rect.minY + cr))
+    path.addQuadCurve(to: CGPoint(x: leftEdge(rect.minY) + cr, y: rect.minY),
+                      control: CGPoint(x: leftEdge(rect.minY), y: rect.minY))
+    path.closeSubpath()
+    return path
+}
+
+/// 【v2.2.3】固定束腰路径（文件级，waist 手绘造型 / fitDisc 无盘几何兜底共用）
+private func buildWaistPath(_ rect: CGRect, leftInset li: CGFloat, rightInset ri: CGFloat,
+                            corner r: CGFloat) -> Path {
+    var path = Path()
+    let w = rect.width, h = rect.height
+    let insetL = min(max(0, li), w * 0.42)
+    let insetR = min(max(0, ri), w * 0.42)
+    let midY = rect.midY
+    let neck = h * 0.26
+    path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
+    path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+    path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r),
+                      control: CGPoint(x: rect.maxX, y: rect.minY))
+    path.addCurve(to: CGPoint(x: rect.maxX - insetR, y: midY),
+                  control1: CGPoint(x: rect.maxX, y: rect.minY + neck),
+                  control2: CGPoint(x: rect.maxX - insetR, y: midY - neck))
+    path.addCurve(to: CGPoint(x: rect.maxX, y: rect.maxY - r),
+                  control1: CGPoint(x: rect.maxX - insetR, y: midY + neck),
+                  control2: CGPoint(x: rect.maxX, y: rect.maxY - neck))
+    path.addQuadCurve(to: CGPoint(x: rect.maxX - r, y: rect.maxY),
+                      control: CGPoint(x: rect.maxX, y: rect.maxY))
+    path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+    path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - r),
+                      control: CGPoint(x: rect.minX, y: rect.maxY))
+    path.addCurve(to: CGPoint(x: rect.minX + insetL, y: midY),
+                  control1: CGPoint(x: rect.minX, y: rect.maxY - neck),
+                  control2: CGPoint(x: rect.minX + insetL, y: midY + neck))
+    path.addCurve(to: CGPoint(x: rect.minX, y: rect.minY + r),
+                  control1: CGPoint(x: rect.minX + insetL, y: midY - neck),
+                  control2: CGPoint(x: rect.minX, y: rect.minY + neck))
+    path.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY),
+                      control: CGPoint(x: rect.minX, y: rect.minY))
+    path.closeSubpath()
+    return path
+}
+
 /// 【v2.2.1 / v2.2.3】开窗热区形状：贴合实际开窗轮廓（含贴盘/束腰内凹），避免点到内凹处误触发。
 private struct WindowHitShape: Shape {
     var shape: WindowShape
     var corner: CGFloat
     var leftInset: CGFloat = 0
     var rightInset: CGFloat = 0
+    var disc: DiscHitParams? = nil
     func path(in rect: CGRect) -> Path {
-        var path = Path()
         if shape == .circle || shape == .ellipse {
-            path.addEllipse(in: rect); return path
+            var p = Path(); p.addEllipse(in: rect); return p
+        }
+        if shape == .fitDisc, let d = disc {
+            return buildFitDiscPath(rect, disc: d, corner: corner)
         }
         if shape == .waist || shape == .fitDisc {
-            let w = rect.width, h = rect.height
-            let insetL = min(max(0, leftInset), w * 0.42)
-            let insetR = min(max(0, rightInset), w * 0.42)
-            let midY = rect.midY
-            let neck = h * 0.26
-            path.move(to: CGPoint(x: rect.minX + corner, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX - corner, y: rect.minY))
-            path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + corner),
-                              control: CGPoint(x: rect.maxX, y: rect.minY))
-            path.addCurve(to: CGPoint(x: rect.maxX - insetR, y: midY),
-                          control1: CGPoint(x: rect.maxX, y: rect.minY + neck),
-                          control2: CGPoint(x: rect.maxX - insetR, y: midY - neck))
-            path.addCurve(to: CGPoint(x: rect.maxX, y: rect.maxY - corner),
-                          control1: CGPoint(x: rect.maxX - insetR, y: midY + neck),
-                          control2: CGPoint(x: rect.maxX, y: rect.maxY - neck))
-            path.addQuadCurve(to: CGPoint(x: rect.maxX - corner, y: rect.maxY),
-                              control: CGPoint(x: rect.maxX, y: rect.maxY))
-            path.addLine(to: CGPoint(x: rect.minX + corner, y: rect.maxY))
-            path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - corner),
-                              control: CGPoint(x: rect.minX, y: rect.maxY))
-            path.addCurve(to: CGPoint(x: rect.minX + insetL, y: midY),
-                          control1: CGPoint(x: rect.minX, y: rect.maxY - neck),
-                          control2: CGPoint(x: rect.minX + insetL, y: midY + neck))
-            path.addCurve(to: CGPoint(x: rect.minX, y: rect.minY + corner),
-                          control1: CGPoint(x: rect.minX + insetL, y: midY - neck),
-                          control2: CGPoint(x: rect.minX, y: rect.minY + neck))
-            path.addQuadCurve(to: CGPoint(x: rect.minX + corner, y: rect.minY),
-                              control: CGPoint(x: rect.minX, y: rect.minY))
-            path.closeSubpath()
-            return path
+            return buildWaistPath(rect, leftInset: leftInset, rightInset: rightInset, corner: corner)
         }
-        path.addRoundedRect(in: rect, cornerSize: CGSize(width: max(0, corner), height: max(0, corner)))
-        return path
+        var p = Path()
+        p.addRoundedRect(in: rect, cornerSize: CGSize(width: max(0, corner), height: max(0, corner)))
+        return p
     }
 }
 
@@ -485,11 +502,13 @@ private struct BackgroundHitShape: Shape {
     var corner: CGFloat
     var leftInset: CGFloat = 0
     var rightInset: CGFloat = 0
+    var disc: DiscHitParams? = nil
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.addRect(rect)
         let inner = WindowHitShape(shape: shape, corner: corner,
-                                   leftInset: leftInset, rightInset: rightInset).path(in: win)
+                                   leftInset: leftInset, rightInset: rightInset,
+                                   disc: disc).path(in: win)
         path.addPath(inner)
         return path  // 配合 contentShape(eoFill:true) 挖空开窗区域
     }
