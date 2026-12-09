@@ -171,15 +171,22 @@ struct SettingsView: View {
     /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
     /// v2.1.5：长按可删除（持久化），标题显示当前可用数。
     /// 【v2.4.0】网页皮肤套系列表（换肤台 id → 中文名）
+    /// 【v2.4.3】id 全部按网页 PRESETS 实际键名校准：
+    /// 之前 set_classic / set_blossom / set_cyber / set_lava / set_aurora 在页面里根本不存在，
+    /// 点选后 setSkin 返回 false，界面毫无反应 —— 用户以为"链接还是不行"。
     private static let webSkinOptions: [(key: String, name: String)] = [
         ("set_console", "红蓝掌机"), ("set_xusong", "许嵩星海"),
         ("set_dunhuang", "敦煌藻井"), ("set_platinum", "铂金流光"),
         ("set_energy", "星环能量"), ("set_track", "赛道红区"),
         ("set_memphis", "青瓷玉润"), ("set_steampunk", "曜石黑金"),
-        ("set_cyberguofeng", "赛博国潮"), ("set_classic", "暖金经典"),
-        ("set_blossom", "粉紫萌系"), ("set_cyber", "青蓝科技"),
-        ("set_lava", "熔岩赤焰"), ("set_aurora", "极光幻彩")
+        ("set_cyberguofeng", "赛博国潮"), ("set_mecha", "机甲夜景"),
+        ("set_future", "未来全息"), ("galaxy", "星河银河"),
+        ("classic", "暖金经典"), ("blossom", "粉紫萌系")
     ]
+
+    private static var webSkinValidIDs: Set<String> {
+        Set(webSkinOptions.map { $0.key })
+    }
 
     @ViewBuilder
     private func webSkinOptionCell(_ opt: (key: String, name: String)) -> some View {
@@ -224,6 +231,12 @@ struct SettingsView: View {
                             webSkinOptionCell(opt)
                         }
                     }
+                }
+            }
+            // 旧版本保存过无效 id：自动回到默认套系，避免"点了没反应"
+            .onAppear {
+                if !Self.webSkinValidIDs.contains(settings.webSkinPreset) {
+                    settings.webSkinPreset = "set_console"
                 }
             }
         }

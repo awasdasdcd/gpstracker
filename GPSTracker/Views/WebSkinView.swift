@@ -92,6 +92,13 @@ struct WebSkinView: UIViewRepresentable {
         var lastPresetId: String = ""
         var pendingPreset: String? = nil
         var didFinish = false
+        /// 10Hz 刷新用的日期格式化器：只创建一次，别在定时器里反复 new
+        private lazy var dateFmt: DateFormatter = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "zh_CN")
+            f.dateFormat = "yyyy年M月d日 EEEE HH:mm"
+            return f
+        }()
 
         init(_ p: WebSkinView) { self.parent = p }
 
@@ -126,7 +133,6 @@ struct WebSkinView: UIViewRepresentable {
 
         private func pushData() {
             guard let web = webView, web.isLoading == false else { return }
-            let p = parent
 
             // 套系切换（只发一次）
             if let sk = pendingPreset {
@@ -135,26 +141,23 @@ struct WebSkinView: UIViewRepresentable {
                 pendingPreset = nil
             }
 
-            // 日期/时钟
-            let now = Date()
-            let df = DateFormatter()
-            df.locale = Locale(identifier: "zh_CN")
-            df.dateFormat = "yyyy年M月d日 EEEE HH:mm"
-            let dateText = df.string(from: now)
-
-            // 组装 JS 对象。字符串用 JSON 序列化确保转义安全
-            let song = jsq(p.song)
-            let artist = jsq(p.artist)
-            let date = jsq(dateText)
+            // 【v2.4.3】直接读单例的实时值，不依赖父视图传进来的 struct 快照。
+            // SwiftUI 只在父视图重算时更新 parent，音乐进度(4Hz)根本不会触发 → 网页里的歌名/进度会是死的。
+            let np = NowPlayingService.shared
+            let loc = LocationService.shared
+            let stats = MotionStats.shared
+            let date = jsq(dateFmt.string(from: Date()))
+            let song = jsq(np.title)
+            let artist = jsq(np.artist)
+            let speed = loc.speedKmh.rounded(.toNearestOrAwayFromZero)
             let js = """
             (function(){
               if(typeof updateLive!=='function') return;
               updateLive({
-                speed:\(p.speedKmh.rounded(.toNearestOrAwayFromZero)),
-                song:\(song), artist:\(artist),
-                elapsed:\(p.elapsed), duration:\(p.duration),
-                distanceKm:\(p.distanceKm), avgSpeed:\(p.avgSpeed),
-                tripSeconds:\(p.tripSeconds), dateText:\(date)
+                speed:\(speed), song:\(song), artist:\(artist),
+                elapsed:\(np.elapsed), duration:\(np.duration),
+                distanceKm:\(stats.distanceKm), avgSpeed:\(stats.avgSpeed),
+                tripSeconds:\(stats.duration), dateText:\(date)
               });
             })();
             """
