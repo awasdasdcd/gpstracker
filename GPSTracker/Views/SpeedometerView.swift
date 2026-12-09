@@ -58,7 +58,9 @@ struct SpeedometerView: View {
                                 onWindowTap: navigationActive ? nil : { settings.cycleWindowShape() },
                                 onWindowScaleDrag: navigationActive ? nil : { delta in
                                     settings.adjustWindowScale(by: delta)
-                                })
+                                },
+                                // 【v2.2.1】点开窗外的背景切换下一套内置皮肤（导航中禁用）
+                                onBackgroundTap: navigationActive ? nil : { settings.cycleBackgroundSkin() })
                     .frame(width: geo.size.width, height: geo.size.height)
 
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),

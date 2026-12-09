@@ -16,6 +16,7 @@ enum WindowShape: String, CaseIterable {
     case capsule      // 两边弧形（胶囊/药丸，竖长条两端半圆）—— 参考巡航图
     case ellipse      // 椭圆形
     case rectangle    // 长形（竖长矩形，直边小圆角）
+    case waist        // 束腰形（上下宽、两侧中间内凹，四角圆润）—— 用户手绘黄色区域
 
     /// 设置页展示名
     var label: String {
@@ -27,6 +28,7 @@ enum WindowShape: String, CaseIterable {
         case .capsule: return "两边弧形"
         case .ellipse: return "椭圆形"
         case .rectangle: return "长形"
+        case .waist: return "束腰形"
         }
     }
 }

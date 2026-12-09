@@ -350,6 +350,22 @@ final class AppSettings: ObservableObject {
         windowScale = min(1.4, max(0.6, windowScale + Double(delta)))
     }
 
+    /// 【v2.2.1】背景交互：点击开窗外的氛围区，循环切换下一套内置成套皮肤。
+    /// 跳过用户已删除的皮肤；网址皮肤(非内置)则从第一套开始。即时生效，无需重启。
+    func cycleBackgroundSkin() {
+        let available = SkinLibrary.all.filter { !deletedSkinKeys.contains($0.key) }
+        guard !available.isEmpty else { return }
+        let mgr = CustomSkinManager.shared
+        // 当前是否为内置皮肤：sourceURL 形如 "内置·<key>"
+        var currentIdx: Int? = nil
+        if mgr.sourceURL.hasPrefix("内置·") {
+            let key = String(mgr.sourceURL.dropFirst("内置·".count))
+            currentIdx = available.firstIndex { $0.key == key }
+        }
+        let nextIdx = currentIdx.map { ($0 + 1) % available.count } ?? 0
+        mgr.apply(preset: available[nextIdx])
+    }
+
     /// 成套预设（移植自换肤预览台 PRESETS）：一键套用四层配色与形态
     enum Preset: String, CaseIterable, Identifiable {
         case cyber, classic, blossom, holo

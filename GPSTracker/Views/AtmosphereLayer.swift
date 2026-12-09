@@ -25,6 +25,8 @@ struct AtmosphereLayer: View {
     /// 【v2.1.9】开窗交互回调：点击=切换形状样式；拖动=调大小（位置永远固定正中）
     var onWindowTap: (() -> Void)? = nil
     var onWindowScaleDrag: ((CGFloat) -> Void)? = nil
+    /// 【v2.2.1】背景点击回调：点击开窗外的氛围区循环切换成套皮肤
+    var onBackgroundTap: (() -> Void)? = nil
 
     @State private var resizeStartY: CGFloat = 0
     @State private var resizeStartScale: Double = 1.0
@@ -70,6 +72,7 @@ struct AtmosphereLayer: View {
         case .square:     return base * 0.045   // 方形（小圆角）
         case .rectangle:  return base * 0.05    // 长形（直边小圆角）
         case .capsule:    return base / 2       // 两边弧形（短边一半=两端半圆）
+        case .waist:      return base * 0.16    // 束腰形：四角圆润度
         case .circle, .ellipse: return 0        // 用 addEllipse 绘制
         }
     }
@@ -78,6 +81,58 @@ struct AtmosphereLayer: View {
     private var usesEllipse: Bool {
         let s = windowShape ?? .arc
         return s == .circle || s == .ellipse
+    }
+
+    /// 【v2.2.1】统一开窗路径：mask / 描边 / 热区共用，保证边缘完全一致。
+    /// 束腰形用贝塞尔曲线：上下边近直、左右两侧在中点向内收、四角圆润。
+    private func windowPath(_ rect: CGRect) -> Path {
+        let shape = windowShape ?? .arc
+        var path = Path()
+        if shape == .circle || shape == .ellipse {
+            path.addEllipse(in: rect)
+            return path
+        }
+        if shape == .waist {
+            let w = rect.width, h = rect.height
+            let r = windowCorner(for: rect)
+            let inset = w * 0.085           // 腰部内收深度（每侧）
+            let midY = rect.midY
+            let neck = h * 0.22             // 内凹曲线的垂直过渡带
+            // 顶边（左→右）
+            path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+            path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r),
+                              control: CGPoint(x: rect.maxX, y: rect.minY))
+            // 右侧上段：从右上角平滑内收到腰点
+            path.addCurve(to: CGPoint(x: rect.maxX - inset, y: midY),
+                          control1: CGPoint(x: rect.maxX, y: rect.minY + neck),
+                          control2: CGPoint(x: rect.maxX - inset, y: midY - neck))
+            // 右侧下段：从腰点平滑外扩到右下角
+            path.addCurve(to: CGPoint(x: rect.maxX, y: rect.maxY - r),
+                          control1: CGPoint(x: rect.maxX - inset, y: midY + neck),
+                          control2: CGPoint(x: rect.maxX, y: rect.maxY - neck))
+            path.addQuadCurve(to: CGPoint(x: rect.maxX - r, y: rect.maxY),
+                              control: CGPoint(x: rect.maxX, y: rect.maxY))
+            // 底边（右→左）
+            path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+            path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - r),
+                              control: CGPoint(x: rect.minX, y: rect.maxY))
+            // 左侧下段：从右下角平滑内收到腰点
+            path.addCurve(to: CGPoint(x: rect.minX + inset, y: midY),
+                          control1: CGPoint(x: rect.minX, y: rect.maxY - neck),
+                          control2: CGPoint(x: rect.minX + inset, y: midY + neck))
+            // 左侧上段：从腰点平滑外扩到左上角
+            path.addCurve(to: CGPoint(x: rect.minX, y: rect.minY + r),
+                          control1: CGPoint(x: rect.minX + inset, y: midY - neck),
+                          control2: CGPoint(x: rect.minX, y: rect.minY + neck))
+            path.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY),
+                              control: CGPoint(x: rect.minX, y: rect.minY))
+            path.closeSubpath()
+            return path
+        }
+        let cr = windowCorner(for: rect)
+        path.addRoundedRect(in: rect, cornerSize: CGSize(width: max(0, cr), height: max(0, cr)))
+        return path
     }
 
     var body: some View {
@@ -128,17 +183,17 @@ struct AtmosphereLayer: View {
                             var path = Path()
                             path.addRect(CGRect(origin: .zero, size: s))
                             let win = windowRect(s)
-                            // v2.1.8：圆形/椭圆用 addEllipse，其余（含两边弧形/方形/长形）用圆角矩形
-                            if usesEllipse {
-                                path.addEllipse(in: win)
-                            } else {
-                                let cr = windowCorner(for: win)
-                                path.addRoundedRect(in: win,
-                                                    cornerSize: CGSize(width: cr, height: cr))
-                            }
+                            // 【v2.2.1】统一路径：含新增束腰形，even-odd 挖空
+                            path.addPath(windowPath(win))
                             ctx.fill(path, with: .color(.white), style: FillStyle(eoFill: true))
                         }
                     )
+
+                    // 【v2.2.1】背景点击热区：全屏减去开窗(even-odd)，点窗外氛围区换肤。
+                    // 放在 windowBorder 之下、开窗交互层之下，点开窗内优先被上面热区拦截。
+                    if onBackgroundTap != nil {
+                        backgroundHitLayer
+                    }
 
                     // 【参考图适配】开窗主题色玻璃描边：外辉光 + 主题色细线 + 白色内高光
                     windowBorder
@@ -154,14 +209,28 @@ struct AtmosphereLayer: View {
         }
     }
 
+    /// 【v2.2.1】背景点击热区：全屏矩形挖掉开窗(even-odd)，点击窗外氛围区换肤。
+    private var backgroundHitLayer: some View {
+        let r = windowRect(size)
+        let shp = windowShape ?? .arc
+        return Color.clear
+            .frame(width: w, height: h)
+            .contentShape(BackgroundHitShape(win: r,
+                                             shape: shp,
+                                             corner: windowCorner(for: r)), eoFill: true)
+            .onTapGesture { onBackgroundTap?() }
+    }
+
     /// 【v2.1.9】开窗透明交互热区：点击切换形状样式，垂直拖动调节大小，位置不变。
     private var windowInteraction: some View {
         let r = windowRect(size)
+        let shp = windowShape ?? .arc
         return Rectangle()
             .fill(Color.clear)
             .frame(width: r.width, height: r.height)
             .position(x: r.midX, y: r.midY)
-            .contentShape(Rectangle())
+            // 【v2.2.1】热区贴合开窗实际轮廓（束腰形内凹处不误触）
+            .contentShape(WindowHitShape(shape: shp, corner: windowCorner(for: r)))
             .onTapGesture { onWindowTap?() }
             .gesture(
                 DragGesture(minimumDistance: 14)
@@ -207,7 +276,8 @@ struct AtmosphereLayer: View {
             // 长形窗：收窄 + 拉高
             ww = sw * windowSize.widthRatio * scale * 0.78
             wh = sh * windowSize.heightRatio * scale * 1.12
-        case .capsule, .arc, .round:
+        case .capsule, .arc, .round, .waist:
+            // 束腰形保持标准开窗宽高比（上下宽、两侧内凹由 windowPath 处理）
             break
         }
         return CGRect(x: (sw - ww) / 2, y: wy, width: ww, height: wh)
@@ -220,14 +290,7 @@ struct AtmosphereLayer: View {
             let r = windowRect(s)
 
             func path(_ rect: CGRect) -> Path {
-                var pth = Path()
-                if usesEllipse { pth.addEllipse(in: rect) }
-                else {
-                    let cr = windowCorner(for: rect)
-                    pth.addRoundedRect(in: rect,
-                                       cornerSize: CGSize(width: max(0, cr), height: max(0, cr)))
-                }
-                return pth
+                windowPath(rect)
             }
 
             // 1) 深色外衬：让边框在亮色地图上也有清晰轮廓
@@ -317,5 +380,65 @@ struct AtmosphereLayer: View {
                 .frame(width: w * 0.34)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
+    }
+}
+
+/// 【v2.2.1】开窗热区形状：贴合实际开窗轮廓（含束腰形内凹），避免点到内凹处误触发。
+private struct WindowHitShape: Shape {
+    var shape: WindowShape
+    var corner: CGFloat
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        if shape == .circle || shape == .ellipse {
+            path.addEllipse(in: rect); return path
+        }
+        if shape == .waist {
+            let w = rect.width, h = rect.height
+            let r = corner
+            let inset = w * 0.085
+            let midY = rect.midY
+            let neck = h * 0.22
+            path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+            path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r),
+                              control: CGPoint(x: rect.maxX, y: rect.minY))
+            path.addCurve(to: CGPoint(x: rect.maxX - inset, y: midY),
+                          control1: CGPoint(x: rect.maxX, y: rect.minY + neck),
+                          control2: CGPoint(x: rect.maxX - inset, y: midY - neck))
+            path.addCurve(to: CGPoint(x: rect.maxX, y: rect.maxY - r),
+                          control1: CGPoint(x: rect.maxX - inset, y: midY + neck),
+                          control2: CGPoint(x: rect.maxX, y: rect.maxY - neck))
+            path.addQuadCurve(to: CGPoint(x: rect.maxX - r, y: rect.maxY),
+                              control: CGPoint(x: rect.maxX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+            path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - r),
+                              control: CGPoint(x: rect.minX, y: rect.maxY))
+            path.addCurve(to: CGPoint(x: rect.minX + inset, y: midY),
+                          control1: CGPoint(x: rect.minX, y: rect.maxY - neck),
+                          control2: CGPoint(x: rect.minX + inset, y: midY + neck))
+            path.addCurve(to: CGPoint(x: rect.minX, y: rect.minY + r),
+                          control1: CGPoint(x: rect.minX + inset, y: midY - neck),
+                          control2: CGPoint(x: rect.minX, y: rect.minY + neck))
+            path.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY),
+                              control: CGPoint(x: rect.minX, y: rect.minY))
+            path.closeSubpath()
+            return path
+        }
+        path.addRoundedRect(in: rect, cornerSize: CGSize(width: max(0, corner), height: max(0, corner)))
+        return path
+    }
+}
+
+/// 【v2.2.1】背景热区形状：全屏矩形挖掉开窗，even-odd 填充只保留窗外区域。
+private struct BackgroundHitShape: Shape {
+    var win: CGRect
+    var shape: WindowShape
+    var corner: CGFloat
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(rect)
+        let inner = WindowHitShape(shape: shape, corner: corner).path(in: win)
+        path.addPath(inner)
+        return path  // 配合 contentShape(eoFill:true) 挖空开窗区域
     }
 }

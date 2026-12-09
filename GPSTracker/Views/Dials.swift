@@ -681,13 +681,15 @@ struct MusicDialView: View {
                     .minimumScaleFactor(0.7)
             }
 
-            // 歌词区（跟随播放进度）：只保留当前行 + 下一行，歌名上方不再压歌词
+            // 【v2.2.1】曲目信息后留白，把歌词下移到表盘中段，不再紧贴顶部
+            Spacer(minLength: r * 0.045)
+
+            // 歌词区（跟随播放进度）：只保留当前行 + 下一行
             if lyricsEnabled {
                 lyricBlock
-                    .padding(.top, r * 0.030)
             }
 
-            Spacer(minLength: r * 0.012)
+            Spacer(minLength: r * 0.045)
 
             HStack(spacing: r * 0.075) {
                 iconButton("backward.fill", icon: r * 0.14) { music.previous() }
@@ -703,14 +705,14 @@ struct MusicDialView: View {
     }
 
     /// 歌词：当前行高亮 + 下一行淡出；去掉上一行，避免挤压歌名
-    /// 【v2.1.3】字号可按档位放大、彩色渐变字、长句跑马灯
+    /// 【v2.2.1】字号加大、推到表盘中段、去掉淡化 mask，解决"太靠上、字不明显"
     private var lyricBlock: some View {
         let line = lyrics.line(at: music.elapsed)
-        // 字号档位：0 标准 / 1 大 / 2 特大
-        let bump: CGFloat = lyricSizeStep == 2 ? 1.30 : (lyricSizeStep == 1 ? 1.14 : 1.0)
-        let curSize = max(10, r * 0.112) * bump
-        let nextSize = max(8, r * 0.086) * bump
-        return VStack(spacing: r * 0.018) {
+        // 字号档位：0 标准 / 1 大 / 2 特大（基准已放大，档位系数相应收敛避免溢出）
+        let bump: CGFloat = lyricSizeStep == 2 ? 1.20 : (lyricSizeStep == 1 ? 1.10 : 1.0)
+        let curSize = max(12, r * 0.148) * bump
+        let nextSize = max(10, r * 0.112) * bump
+        return VStack(spacing: r * 0.026) {
             if !line.cur.isEmpty {
                 // 跑马灯只对过长的单行生效（字数 > 12），短句照常居中显示
                 let needMarquee = lyricMarquee && line.cur.count > 12
@@ -721,37 +723,35 @@ struct MusicDialView: View {
                                     colorful: lyricRainbow)
                     } else {
                         lyricText(line.cur, size: curSize, colorful: lyricRainbow)
-                            .font(.system(size: curSize, weight: .bold))
+                            .font(.system(size: curSize, weight: .heavy))
                             .multilineTextAlignment(.center)
-                            .lineSpacing(r * 0.006)
+                            .lineSpacing(r * 0.008)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .shadow(color: palette.accent.opacity(0.55), radius: 4, y: 0)
+                // 双层阴影：黑底打底保证亮封面上也清晰 + 主题色辉光
+                .shadow(color: .black.opacity(0.95), radius: 3, y: 1)
+                .shadow(color: palette.accent.opacity(0.55), radius: 7, y: 0)
                 .animation(.easeInOut(duration: 0.28), value: line.cur)
             } else if lyrics.lines.isEmpty {
                 Text("♪  歌词加载中…")
-                    .font(.system(size: max(8, r * 0.082), weight: .regular))
-                    .foregroundColor(.white.opacity(0.45))
+                    .font(.system(size: max(10, r * 0.10), weight: .medium))
+                    .foregroundColor(.white.opacity(0.7))
                     .lineLimit(1)
             }
 
             if !line.next.isEmpty {
                 Text(line.next)
-                    .font(.system(size: nextSize, weight: .regular))
-                    .foregroundColor(.white.opacity(0.40))
+                    .font(.system(size: nextSize, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.72))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.center)
+                    .shadow(color: .black.opacity(0.75), radius: 2, y: 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
-        .mask(
-            LinearGradient(stops: [.init(color: .white, location: 0),
-                                   .init(color: .white, location: 0.74),
-                                   .init(color: .white.opacity(0.35), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-        )
+        // 去掉原来的底部淡化 mask——它把下一行歌词压到 0.35，正是"不明显"的元凶之一
     }
 
     /// 单行歌词：彩色时用彩虹渐变填充，否则纯白
