@@ -34,7 +34,10 @@ struct SpeedometerView: View {
             let navFactor: CGFloat = navigationActive ? 0.78 : 1.0
             // 【v2.1.7】贴盘精细调节：外圈/盘面倍率（来自换肤台 SLIDER_GROUPS）
             let fineFactor = (CGFloat(settings.dialOuterScale) + CGFloat(settings.dialFaceScale)) / 2
-            let faceR = baseR * CGFloat(effectiveScale) * navFactor * fineFactor
+            // 【v2.2.3】贴盘丝滑：盘半径也乘开窗 scale，使盘与开窗共用同一倍率缩放，
+            // 腰线按同一盘半径计算 → 缩放时始终贴合、不脱开（编辑器核心）。
+            let fitFactor: CGFloat = settings.effectiveWindowShape == .fitDisc ? CGFloat(settings.windowScale) : 1.0
+            let faceR = baseR * CGFloat(effectiveScale) * navFactor * fineFactor * fitFactor
             // 左右盘各自独立位置（v2.1.3）：左盘 dialOffsetX/Y，右盘 dialRightOffsetX/Y
             let dyL = geo.size.height * CGFloat(settings.dialOffsetY)
             let dxL = geo.size.width * CGFloat(settings.dialOffsetX)
@@ -54,6 +57,11 @@ struct SpeedometerView: View {
                                 windowSize: settings.mapWindowSize,
                                 immersiveTransparent: settings.immersiveTransparent,
                                 windowScale: settings.windowScale,
+                                // 【v2.2.3】贴盘丝滑：传入左右盘真实中心(占屏宽)与半径(占屏宽)，
+                                // 开窗腰线按盘内缘+gap计算，盘窗共用 scale 缩放时腰线始终贴盘不脱开。
+                                leftDiscCenterX: 0.209 + settings.dialOffsetX,
+                                rightDiscCenterX: 0.792 + settings.dialRightOffsetX,
+                                discRadius: 0.134 * CGFloat(effectiveScale) * navFactor * fineFactor * fitFactor,
                                 // 【v2.1.9】开窗交互：导航中禁用（让位高德地图手势），其余场景点击切形状/拖动调大小
                                 onWindowTap: navigationActive ? nil : { settings.cycleWindowShape() },
                                 onWindowScaleDrag: navigationActive ? nil : { delta in

@@ -17,6 +17,7 @@ enum WindowShape: String, CaseIterable {
     case ellipse      // 椭圆形
     case rectangle    // 长形（竖长矩形，直边小圆角）
     case waist        // 束腰形（上下宽、两侧中间内凹，四角圆润）—— 用户手绘黄色区域
+    case fitDisc      // 贴盘丝滑（v2.2.3）：腰线按左右盘真实外缘内收，四角顺手机圆角丝滑收窄，盘窗共用 scale
 
     /// 设置页展示名
     var label: String {
@@ -29,6 +30,7 @@ enum WindowShape: String, CaseIterable {
         case .ellipse: return "椭圆形"
         case .rectangle: return "长形"
         case .waist: return "束腰形"
+        case .fitDisc: return "贴盘丝滑"
         }
     }
 }
@@ -412,6 +414,17 @@ enum SkinLibrary {
                   bezel: "#1a1f28", bezelGlow: "#e6c98a", rim: "#e6c98a", tick: "#eef2f7",
                   bigNum: "#fbfdff", unit: "#d8b878", needle: "#f2f6fb", battery: "#e6c98a",
                   cardBg: "#1c2029", accent: "#e6c98a"),
+        // 【v2.2.3】极光幻彩 / 熔岩余晖（按换肤台 WALL 壁纸格式新增，开窗用贴盘丝滑）
+        SkinPreset(key: "set_aurora", name: "套系·极光幻彩", shape: .circle, winShape: .fitDisc,
+                  wallpaper: "aurora.jpg", washTop: "#0a0e28", washBottom: "#061e22",
+                  bezel: "#0e1a2c", bezelGlow: "#50f0be", rim: "#50f0be", tick: "#d8fff0",
+                  bigNum: "#f2fffb", unit: "#78c8ff", needle: "#8affe0", battery: "#50f0be",
+                  cardBg: "#0c1826", accent: "#50f0be"),
+        SkinPreset(key: "set_lava", name: "套系·熔岩余晖", shape: .squircle, winShape: .fitDisc,
+                  wallpaper: "lava.jpg", washTop: "#1c080a", washBottom: "#0c0406",
+                  bezel: "#1e0c0e", bezelGlow: "#ff6a28", rim: "#ff6a28", tick: "#ffe6d0",
+                  bigNum: "#fff4ec", unit: "#ff9a4a", needle: "#ff7a34", battery: "#ffb54a",
+                  cardBg: "#1e0d0e", accent: "#ff6a28"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -422,11 +435,11 @@ enum SkinLibrary {
         switch key {
         case "set_memphis", "set_cyberguofeng", "set_steampunk", "set_energy", "set_track",
              "set_mecha", "set_carbon", "set_starship", "set_xianni", "set_jianlai",
-             "set_darkwuxia", "set_pirate", "set_platinum", "imm_star":
+             "set_darkwuxia", "set_pirate", "set_platinum", "set_lava", "imm_star":
             return "beat"
         case "set_holo", "set_future", "set_funny", "set_ocean", "set_wuxia",
              "set_xianxia", "set_jianxin", "imm_spring", "imm_aurora", "imm_guofeng",
-             "imm_forest", "imm_coast":
+             "imm_forest", "imm_coast", "set_aurora":
             return "soft"
         default:
             return ""
@@ -436,10 +449,10 @@ enum SkinLibrary {
     /// 【v2.1.9】指针光效：动感套系用 pulse，科幻/能量用 both
     static func needleFx(forKey key: String) -> String {
         switch key {
-        case "set_holo", "set_starship", "set_energy", "set_cyberguofeng", "imm_star":
+        case "set_holo", "set_starship", "set_energy", "set_cyberguofeng", "imm_star", "set_aurora":
             return "both"
         case "set_memphis", "set_mecha", "set_carbon", "set_future", "set_track",
-             "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia", "set_platinum":
+             "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia", "set_platinum", "set_lava":
             return "pulse"
         default:
             return ""
