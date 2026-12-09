@@ -333,9 +333,15 @@ final class CustomSkinManager: ObservableObject {
         var dialKey = selectedKey("dial", default: "cyber")
         var musicKey = selectedKey("music", default: "cyber")
 
-        // 【v2.1.9】若 URL 带 ?skin=<presetKey>，直接从 PRESETS 取该套组合，覆盖 state 选择
+        // 【v2.2.8】确定实际套系，优先级：
+        //   ① URL 带 ?skin=<presetKey>（显式指定，最高）
+        //   ② 页面运行时的默认套系 Object.assign(state, PRESETS[id]) 的 fallback id（裸链接跟随网页真实显示）
+        //   ③ 都没有才退回静态 const state 的选择（旧版页面兼容）
+        // 这样裸链接不再解析成写死的 cyber，而是页面真正展示的默认皮肤。
+        var effectivePresetKey = presetKey
+        if effectivePresetKey == nil { effectivePresetKey = SkinJSParser.runtimeDefaultPreset(html) }
         var presetBody: String? = nil
-        if let pk = presetKey, let body = presetObject(forKey: pk, in: html) {
+        if let pk = effectivePresetKey, let body = presetObject(forKey: pk, in: html) {
             presetBody = body
             if let v = SkinJSParser.string(body, key: "mask") { maskKey = v }
             if let v = SkinJSParser.string(body, key: "dial") { dialKey = v }
@@ -423,6 +429,28 @@ final class CustomSkinManager: ObservableObject {
             return "pulse"
         }
         return ""
+    }
+
+    /// 【v2.2.8】提取页面运行时的默认套系 id。
+    /// 新换肤台加载时执行
+    ///   `var id = (p && PRESETS[p]) ? p : "set_console"; Object.assign(state, PRESETS[id]);`
+    /// 用 JS 在运行时把默认皮肤写进 state —— 静态 `const state={mask:"cyber"...}` 只是占位符。
+    /// App 必须读这个 fallback id，裸链接（无 ?skin=）才能解析到页面真正显示的默认皮肤，
+    /// 而不是永远拿到写死的 cyber（这正是"导入不显示应有皮肤效果"的根因）。
+    static func runtimeDefaultPreset(_ html: String) -> String? {
+        let patterns = [
+            "var\\s+id\\s*=\\s*\\(p\\s*&&\\s*PRESETS\\[p\\]\\)\\s*\\?\\s*p\\s*:\\s*\"([^\"]+)\"",
+            ":\\s*\"([^\"]+)\"\\s*;?\\s*Object\\.assign\\(state\\s*,\\s*PRESETS\\[id\\]\\)"
+        ]
+        let ns = html as NSString
+        for p in patterns {
+            guard let re = try? NSRegularExpression(pattern: p, options: []) else { continue }
+            if let m = re.firstMatch(in: html, options: [], range: NSRange(location: 0, length: ns.length)),
+               m.numberOfRanges > 1 {
+                return ns.substring(with: m.range(at: 1))
+            }
+        }
+        return nil
     }
 
     /// 【v2.1.9】在 PRESETS 表里按外层 key（如 set_memphis）取该套对象体。
