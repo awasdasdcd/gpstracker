@@ -141,7 +141,7 @@ struct WebSkinView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             didFinish = true
             // 页面就绪后读一次布局，供 hitTest 使用
-            webView.evaluateJavaScript("window.__getSkinLayout__?window.__getSkinLayout__():null") { [weak self] obj in
+            webView.evaluateJavaScript("window.__getSkinLayout__?window.__getSkinLayout__():null") { [weak self] obj, _ in
                 guard let self, let d = obj as? [String: Any] else { return }
                 if let cxL = d["cxL"] as? Double, let cy = d["cy"] as? Double,
                    let cxR = d["cxR"] as? Double, let rOut = d["rOut"] as? Double {
