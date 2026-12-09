@@ -22,6 +22,12 @@ struct AtmosphereLayer: View {
     var immersiveTransparent: Bool = false
     /// 开窗大小微调倍率（v2.1.5：0.6~1.4，叠加在 windowSize 档位之上）
     var windowScale: Double = 1.0
+    /// 【v2.1.9】开窗交互回调：点击=切换形状样式；拖动=调大小（位置永远固定正中）
+    var onWindowTap: (() -> Void)? = nil
+    var onWindowScaleDrag: ((CGFloat) -> Void)? = nil
+
+    @State private var resizeStartY: CGFloat = 0
+    @State private var resizeStartScale: Double = 1.0
 
     private var p: AtmospherePalette { skin.palette }
     /// 沉浸透明时遮罩整体透明度降到很低（只剩极淡暗角与开窗描边）
@@ -136,10 +142,41 @@ struct AtmosphereLayer: View {
 
                     // 【参考图适配】开窗主题色玻璃描边：外辉光 + 主题色细线 + 白色内高光
                     windowBorder
+                        .allowsHitTesting(false)
+
+                    // 【v2.1.9】开窗交互层：位置永远固定正中，点击切形状、上下拖动调大小。
+                    // 只在开窗矩形范围内响应，且仅在地图静止（非导航）场景下由外部启用。
+                    if onWindowTap != nil || onWindowScaleDrag != nil {
+                        windowInteraction
+                    }
                 }
-                .allowsHitTesting(false)
             }
         }
+    }
+
+    /// 【v2.1.9】开窗透明交互热区：点击切换形状样式，垂直拖动调节大小，位置不变。
+    private var windowInteraction: some View {
+        let r = windowRect(size)
+        return Rectangle()
+            .fill(Color.clear)
+            .frame(width: r.width, height: r.height)
+            .position(x: r.midX, y: r.midY)
+            .contentShape(Rectangle())
+            .onTapGesture { onWindowTap?() }
+            .gesture(
+                DragGesture(minimumDistance: 14)
+                    .onChanged { g in
+                        if resizeStartY == 0 {
+                            resizeStartY = g.startLocation.y
+                            resizeStartScale = windowScale
+                        }
+                        // 上拖放大、下拖缩小；全屏高度一半对应 0.4 倍率
+                        let dy = resizeStartY - g.location.y
+                        let delta = Double(dy / max(1, h)) * 0.8
+                        onWindowScaleDrag?(CGFloat(delta) + CGFloat(resizeStartScale - windowScale))
+                    }
+                    .onEnded { _ in resizeStartY = 0 }
+            )
     }
 
     /// 开窗矩形（按 Canvas 实际 size 用比例换算，横竖屏自适应；w/h 为 0 时兜底）

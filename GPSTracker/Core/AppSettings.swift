@@ -337,6 +337,19 @@ final class AppSettings: ObservableObject {
         windowShapeOverride ?? currentWindowShape
     }
 
+    /// 【v2.1.9】开窗交互：点击循环切换开窗样式（位置始终固定正中，只改形状）
+    func cycleWindowShape() {
+        let all = WindowShape.allCases
+        let base = effectiveWindowShape
+        let idx = all.firstIndex(of: base) ?? 0
+        windowShapeOverride = all[(idx + 1) % all.count]
+    }
+
+    /// 【v2.1.9】开窗交互：拖放调节开窗大小（0.6~1.4），位置保持不变
+    func adjustWindowScale(by delta: CGFloat) {
+        windowScale = min(1.4, max(0.6, windowScale + Double(delta)))
+    }
+
     /// 成套预设（移植自换肤预览台 PRESETS）：一键套用四层配色与形态
     enum Preset: String, CaseIterable, Identifiable {
         case cyber, classic, blossom, holo

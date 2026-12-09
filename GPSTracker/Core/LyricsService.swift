@@ -84,7 +84,7 @@ final class LyricsService: ObservableObject {
                 DispatchQueue.main.async { self?.lastKey = "" }
                 return
             }
-            let parsed = self.parseLRC(text)
+            let parsed = self.parseLRC(text, title: title)
             guard !parsed.isEmpty else {
                 DispatchQueue.main.async { self.lastKey = "" }
                 return
@@ -105,7 +105,7 @@ final class LyricsService: ObservableObject {
     /// 之前的实现用 `\[mm:ss.xx\](.+)` 逐条匹配，遇到一行带多个时间戳时
     /// （`[00:12.00][00:45.00]同一句`）会把 `[00:45.00]同一句` 当成歌词，
     /// 于是同一句被显示两遍。这里改成「先吃掉整串时间戳，再取剩下文本」。
-    private func parseLRC(_ lrc: String) -> [LyricLine] {
+    private func parseLRC(_ lrc: String, title: String) -> [LyricLine] {
         var result: [LyricLine] = []
         let tagPattern = "\\[(\\d{1,3}):(\\d{2})(?:[.：](\\d{1,3}))?\\]"
         guard let tagRegex = try? NSRegularExpression(pattern: tagPattern) else { return result }
@@ -139,6 +139,9 @@ final class LyricsService: ObservableObject {
             guard !text.isEmpty, !text.hasPrefix("[") else { continue }
             // 网易云 LRC 头部常带这些元信息，不展示
             if metaKeywords.contains(where: { text.localizedCaseInsensitiveContains($0) }) { continue }
+            // 【v2.1.9 歌词重复根治】LRC 首行往往是「歌名」或「歌名 - 歌手」，与曲名行重复。
+            // 归一化后（去空格/标点/大小写）与歌名一致的行直接丢弃。
+            if Self.isTitleLine(text, title: title) { continue }
 
             for t in times { result.append(LyricLine(time: t, text: text)) }
         }
@@ -155,6 +158,29 @@ final class LyricsService: ObservableObject {
         return dedup
     }
 
+    /// 判断某一行是否是「歌名」元信息行（网易云 LRC 首行常见），避免与曲名重复显示。
+    /// 归一化：去掉所有空白与标点、统一大小写；完全相等，或「歌名 - 歌手」形式的前段等于歌名。
+    private static func isTitleLine(_ text: String, title: String) -> Bool {
+        let a = normalize(text)
+        let b = normalize(title)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        if a == b { return true }
+        // 「歌名 - 歌手」形式：归一化后歌名是行首前缀，且歌名占大半行
+        // （分隔符已被 normalize 去掉，直接比对前缀即可，避免逐字符遍历 Unicode 标量）
+        if a.hasPrefix(b) && b.count >= a.count * 2 / 3 { return true }
+        return false
+    }
+
+    /// 歌词归一化：去空白、去常见标点、转小写，用于重复比对
+    private static func normalize(_ s: String) -> String {
+        var out = ""
+        for ch in s.lowercased() {
+            if ch.isWhitespace || ch.isPunctuation || ch.isSymbol { continue }
+            out.append(ch)
+        }
+        return out
+    }
+
     /// 按播放进度返回 上一行 / 当前行 / 下一行。
     /// 相邻行文字相同时继续往后找，避免屏幕上出现两句一模一样的歌词。
     func line(at t: TimeInterval) -> (prev: String, cur: String, next: String) {
@@ -163,12 +189,27 @@ final class LyricsService: ObservableObject {
         for (i, l) in lines.enumerated() {
             if l.time <= t + 0.12 { idx = i } else { break }
         }
-        let cur = lines[idx].text
+        var cur = lines[idx].text
+        let title = loadedTitle
+
+        // 【v2.1.9】当前行若仍是歌名元信息（旧缓存场景），往后找第一句真正的歌词
+        if Self.isTitleLine(cur, title: title) {
+            cur = ""
+            if idx + 1 < lines.count {
+                for i in (idx + 1)..<lines.count {
+                    let c = lines[i].text
+                    if c.isEmpty || Self.isTitleLine(c, title: title) { continue }
+                    cur = c
+                    break
+                }
+            }
+        }
 
         var prev = ""
         if idx > 0 {
             for i in stride(from: idx - 1, through: 0, by: -1) {
-                if lines[i].text != cur { prev = lines[i].text; break }
+                let c = lines[i].text
+                if c != cur && !c.isEmpty && !Self.isTitleLine(c, title: title) { prev = c; break }
             }
         }
 
@@ -177,6 +218,7 @@ final class LyricsService: ObservableObject {
             for i in (idx + 1)..<lines.count {
                 let candidate = lines[i].text
                 if candidate == cur || candidate.isEmpty || candidate.hasPrefix("[") { continue }
+                if Self.isTitleLine(candidate, title: title) { continue }
                 next = candidate
                 break
             }

@@ -53,7 +53,12 @@ struct SpeedometerView: View {
                                 accentColor: settings.effectivePalette.accent,
                                 windowSize: settings.mapWindowSize,
                                 immersiveTransparent: settings.immersiveTransparent,
-                                windowScale: settings.windowScale)
+                                windowScale: settings.windowScale,
+                                // 【v2.1.9】开窗交互：导航中禁用（让位高德地图手势），其余场景点击切形状/拖动调大小
+                                onWindowTap: navigationActive ? nil : { settings.cycleWindowShape() },
+                                onWindowScaleDrag: navigationActive ? nil : { delta in
+                                    settings.adjustWindowScale(by: delta)
+                                })
                     .frame(width: geo.size.width, height: geo.size.height)
 
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
@@ -144,6 +149,8 @@ struct SpeedometerView: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 18)
                     .onChanged { g in
+                        // 【v2.1.9】起手点落在开窗内时交给开窗交互（调大小），不移动表盘
+                        if isInWindow(g.startLocation, geo.size) { return }
                         if dragStartY == 0 && dragStartX == 0 {
                             dragStartY = g.startLocation.y
                             dragStartX = g.startLocation.x
@@ -173,6 +180,28 @@ struct SpeedometerView: View {
             )
             .onAppear { lastStoredScale = settings.dialScale }
         }
+    }
+
+    /// 【v2.1.9】判断落点是否落在中间开窗矩形内（与 AtmosphereLayer.windowRect 同一套几何），
+    /// 避免开窗拖放时被双盘拖动手势抢走。
+    private func isInWindow(_ p: CGPoint, _ s: CGSize) -> Bool {
+        let scale = CGFloat(settings.windowScale)
+        var ww = s.width * settings.mapWindowSize.widthRatio * scale
+        var wh = s.height * settings.mapWindowSize.heightRatio * scale
+        switch settings.effectiveWindowShape {
+        case .ellipse:
+            ww *= 1.12; wh *= 0.82
+        case .rectangle:
+            ww *= 0.78; wh *= 1.12
+        case .circle, .square:
+            let side = min(ww, wh)
+            ww = side; wh = side
+        default:
+            break
+        }
+        let wx = (s.width - ww) / 2
+        let wy = s.height * 0.245
+        return p.x >= wx && p.x <= wx + ww && p.y >= wy && p.y <= wy + wh
     }
 }
 

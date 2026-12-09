@@ -35,6 +35,10 @@ struct CustomSkin: Equatable {
     // 形状（v2.0.5：来自网址预设 shape/winShape，让圆盘/方盘 + 开窗形状真正生效）
     var shape: String = "circle"      // circle / squircle
     var winShape: String = "arc"      // arc / round / square
+    // 【v2.1.9 动态效果】来自 PRESETS 的 rhythm / needle / bezel，让导入皮肤自带律动与光效
+    var rhythm: String = ""           // off / soft / beat
+    var needleFx: String = ""         // off / pulse / laser / both
+    var bezelStyle: String = ""       // classic / glow / glass / mechaBezel ...
 
     var displayName: String { name.isEmpty ? "网址皮肤" : name }
 
@@ -146,7 +150,8 @@ final class CustomSkinManager: ObservableObject {
             "dialUnit": s.dialUnit, "needle": s.needle, "dialFace": s.dialFace,
             "wash": s.wash, "background": s.background, "wallpaper": s.wallpaper,
             "musicCard": s.musicCard, "musicTitle": s.musicTitle, "musicSub": s.musicSub,
-            "shape": s.shape, "winShape": s.winShape
+            "shape": s.shape, "winShape": s.winShape,
+            "rhythm": s.rhythm, "needleFx": s.needleFx, "bezelStyle": s.bezelStyle
         ]
     }
     private static func fromDict(_ d: [String: Any]) -> CustomSkin {
@@ -167,6 +172,9 @@ final class CustomSkinManager: ObservableObject {
         s.musicSub = d["musicSub"] as? String ?? ""
         s.shape = d["shape"] as? String ?? "circle"
         s.winShape = d["winShape"] as? String ?? "arc"
+        s.rhythm = d["rhythm"] as? String ?? ""
+        s.needleFx = d["needleFx"] as? String ?? ""
+        s.bezelStyle = d["bezelStyle"] as? String ?? ""
         return s
     }
 
@@ -182,6 +190,9 @@ final class CustomSkinManager: ObservableObject {
         guard let url = URL(string: trimmed) else {
             finish(false, "网址格式不正确", completion); return
         }
+        // 【v2.1.9】解析 ?skin=set_memphis 这类 query，直接指定 PRESETS 里的成套皮肤 key
+        let presetKey = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "skin" })?.value
         URLSession.shared.dataTask(with: url) { [weak self] data, _, error in
             guard let self = self else { return }
             guard let data = data, error == nil else {
@@ -195,14 +206,17 @@ final class CustomSkinManager: ObservableObject {
             guard !html.isEmpty else {
                 self.finish(false, "页面内容无法解码", completion); return
             }
-            if let skin = Self.parse(html) {
+            if let skin = Self.parse(html, presetKey: presetKey) {
                 DispatchQueue.main.async {
                     self.skin = skin
                     self.sourceURL = trimmed
                     self.lastError = ""
                     UserDefaults.standard.set(trimmed, forKey: self.urlKey)
                     UserDefaults.standard.set(self.toDict(skin), forKey: self.archiveKey)
-                    completion(true, "已应用「\(skin.displayName)」，重启应用后完全生效")
+                    // 动态效果（律动/指针光效/边框/开窗形状）即时同步到设置，免重启
+                    self.applyDynamicEffects(skin)
+                    let extra = skin.rhythm.isEmpty ? "" : " · \(self.rhythmLabel(skin.rhythm))"
+                    completion(true, "已应用「\(skin.displayName)」\(extra)，动态效果已生效")
                 }
             } else {
                 self.finish(false, "未在该页面找到皮肤定义（需是 RideSpeed 换肤台页面）", completion)
@@ -214,8 +228,32 @@ final class CustomSkinManager: ObservableObject {
         DispatchQueue.main.async { self.lastError = ok ? "" : msg; completion(ok, msg) }
     }
 
+    /// 【v2.1.9】把网址皮肤携带的动态效果即时写入设置（律动 / 指针光效 / 边框辉光 / 开窗形状）
+    private func applyDynamicEffects(_ s: CustomSkin) {
+        let st = AppSettings.shared
+        if !s.rhythm.isEmpty { st.rhythm = s.rhythm }
+        if !s.needleFx.isEmpty, let fx = NeedleFx(rawValue: s.needleFx) { st.needleFx = fx }
+        if !s.bezelStyle.isEmpty {
+            st.bezelGlowBoost = ["glow", "glass", "futureBezel", "hudBezel"].contains(s.bezelStyle)
+        }
+        // 开窗形状跟随皮肤（用户之前没手动覆盖时才自动跟随，避免覆盖手动选择）
+        if st.windowShapeOverride == nil {
+            st.windowShapeOverride = s.windowShape
+        }
+    }
+
+    private func rhythmLabel(_ r: String) -> String {
+        switch r {
+        case "soft": return "轻柔律动"
+        case "beat": return "动感节拍"
+        default: return "静态"
+        }
+    }
+
     // MARK: - 解析 HTML
-    static func parse(_ html: String) -> CustomSkin? {
+    /// presetKey：来自 `?skin=set_memphis` 的成套预设 key；有值时优先用它替代 state 的选择，
+    /// 这样即使静态页面 state 恒为默认，也能按 URL 参数精确导入指定皮肤（v2.1.9）。
+    static func parse(_ html: String, presetKey: String? = nil) -> CustomSkin? {
         let maskBody = SkinJSParser.objectBody(html, named: "MASK_SKINS")
         let dialBody = SkinJSParser.objectBody(html, named: "DIAL_SKINS")
         let musicBody = SkinJSParser.objectBody(html, named: "MUSIC_SKINS")
@@ -245,9 +283,18 @@ final class CustomSkinManager: ObservableObject {
             return ns.substring(with: m.range(at: 1))
         }
 
-        let maskKey = selectedKey("mask", default: "cyber")
-        let dialKey = selectedKey("dial", default: "cyber")
-        let musicKey = selectedKey("music", default: "cyber")
+        var maskKey = selectedKey("mask", default: "cyber")
+        var dialKey = selectedKey("dial", default: "cyber")
+        var musicKey = selectedKey("music", default: "cyber")
+
+        // 【v2.1.9】若 URL 带 ?skin=<presetKey>，直接从 PRESETS 取该套组合，覆盖 state 选择
+        var presetBody: String? = nil
+        if let pk = presetKey, let body = presetObject(forKey: pk, in: html) {
+            presetBody = body
+            if let v = SkinJSParser.string(body, key: "mask") { maskKey = v }
+            if let v = SkinJSParser.string(body, key: "dial") { dialKey = v }
+            if let v = SkinJSParser.string(body, key: "music") { musicKey = v }
+        }
 
         // 从各表里取选中 key 的字段（用带 key 边界的正则取一段）
         func fields(_ body: String?, key: String) -> String {
@@ -284,12 +331,63 @@ final class CustomSkinManager: ObservableObject {
         s.musicCard = SkinJSParser.array(mu, key: "card")
         s.musicTitle = SkinJSParser.string(mu, key: "title") ?? ""
         s.musicSub = SkinJSParser.string(mu, key: "sub") ?? ""
-        // 形状：从 PRESETS 中 state 选中的预设读取（v2.0.5）
-        if let pb = Self.presetBody(forMask: maskKey, in: html) {
+        // 形状：优先用 URL 指定的预设，否则从 PRESETS 中 state 选中的预设读取（v2.0.5/v2.1.9）
+        let shapeBody = presetBody ?? Self.presetBody(forMask: maskKey, in: html)
+        if let pb = shapeBody {
             s.shape = SkinJSParser.string(pb, key: "shape") ?? "circle"
             s.winShape = SkinJSParser.string(pb, key: "winShape") ?? "arc"
+            // 【v2.1.9 动态效果】律动 / 指针 / 边框成套带入
+            s.rhythm = SkinJSParser.string(pb, key: "rhythm") ?? ""
+            let needle = SkinJSParser.string(pb, key: "needle") ?? ""
+            s.needleFx = Self.fxFromNeedle(needle)
+            s.bezelStyle = SkinJSParser.string(pb, key: "bezel") ?? ""
         }
         return s
+    }
+
+    /// 由预设指针 key 推断光效：带 glow/laser/holo/future 字样的用更炫的特效
+    private static func fxFromNeedle(_ needle: String) -> String {
+        let n = needle.lowercased()
+        if n.contains("glow") || n.contains("laser") || n.contains("holo") || n.contains("future") {
+            return "both"
+        }
+        if n.contains("memphis") || n.contains("carbon") || n.contains("pirate") || n.contains("mecha") {
+            return "pulse"
+        }
+        return ""
+    }
+
+    /// 【v2.1.9】在 PRESETS 表里按外层 key（如 set_memphis）取该套对象体。
+    /// PRESETS 的 key 就是 `set_xxx: {...}`，与 presetBody(forMask:) 按内部 mask 字段查找互补。
+    private static func presetObject(forKey key: String, in html: String) -> String? {
+        guard let body = SkinJSParser.objectBody(html, named: "PRESETS") else { return nil }
+        let p = "(?:^|[\\s,])\(key)\\s*:\\s*\\{"
+        guard let re = try? NSRegularExpression(pattern: p, options: []) else { return nil }
+        let ns = body as NSString
+        guard let m = re.firstMatch(in: body, options: [], range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let from = Int(m.range.upperBound) - 1  // 指向 {
+        let brace = body.index(body.startIndex, offsetBy: from)
+        var i = brace
+        var depth = 0, inStr = false, esc = false
+        while i < body.endIndex {
+            let ch = body[i]
+            if inStr {
+                if esc { esc = false }
+                else if ch == "\\" { esc = true }
+                else if ch == "\"" { inStr = false }
+            } else {
+                if ch == "\"" { inStr = true }
+                else if ch == "{" { depth += 1 }
+                else if ch == "}" {
+                    depth -= 1
+                    if depth == 0 {
+                        return String(body[body.index(after: brace) ..< i]) // 不含外层花括号
+                    }
+                }
+            }
+            i = body.index(after: i)
+        }
+        return nil
     }
 
     /// 在 PRESETS 表里按 mask key 找到对应预设对象体（用于取 shape/winShape）
