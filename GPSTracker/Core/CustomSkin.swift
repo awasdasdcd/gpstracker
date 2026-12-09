@@ -46,6 +46,14 @@ struct CustomSkin: Equatable {
 
     var displayName: String { name.isEmpty ? "网址皮肤" : name }
 
+    /// 【v2.2.9】从链接解析出的一个可选套系（PRESETS 里的一项）
+    struct LinkedSkin: Identifiable, Equatable {
+        let key: String          // 套系 id（如 set_xusong），用于 ?skin= 与选中态
+        var name: String         // 显示名（PRESETS.name，如"许嵩·荧光星海"）
+        var skin: CustomSkin     // 解析出的完整皮肤
+        var id: String { key }
+    }
+
     /// 当前皮肤的表盘外形（含缺省保护）
     var skinShape: SkinShape { SkinShape(rawValue: shape) ?? .circle }
     /// 当前皮肤的开窗形状（含缺省保护）
@@ -136,6 +144,8 @@ final class CustomSkinManager: ObservableObject {
     @Published var skin: CustomSkin?
     @Published var sourceURL: String = ""
     @Published var lastError: String = ""
+    /// 【v2.2.9】从粘贴的链接解析出的全部套系选项（点选即套用，不再覆盖式导入单个）
+    @Published var linkedSkins: [CustomSkin.LinkedSkin] = []
 
     private init() {
         sourceURL = UserDefaults.standard.string(forKey: urlKey) ?? ""
@@ -415,6 +425,35 @@ final class CustomSkinManager: ObservableObject {
         return s
     }
 
+    /// 【v2.2.9】从换肤台 HTML 解析出 PRESETS 里的全部套系，生成可点选的皮肤选项列表。
+    /// 与 parse(html) 只取单个不同：这里遍历 PRESETS 的每个 key，逐个生成 CustomSkin，
+    /// 用户粘贴链接后即可看到所有套系并点选套用，不再"覆盖式导入单个还不生效"。
+    static func parsePresetList(from html: String) -> [CustomSkin.LinkedSkin] {
+        guard let body = SkinJSParser.objectBody(html, named: "PRESETS") else { return [] }
+        // 提取 PRESETS 的所有顶层 key（形如 `set_xusong: {`）
+        let keyPattern = "(?:^|[\\s,])(\\w+)\\s*:\\s*\\{"
+        guard let keyRe = try? NSRegularExpression(pattern: keyPattern, options: []) else { return [] }
+        let ns = body as NSString
+        var keys: [String] = []
+        for m in keyRe.matches(in: body, options: [], range: NSRange(location: 0, length: ns.length)) {
+            if m.numberOfRanges > 1 {
+                let k = ns.substring(with: m.range(at: 1))
+                if !keys.contains(k) { keys.append(k) }
+            }
+        }
+        var out: [CustomSkin.LinkedSkin] = []
+        for key in keys {
+            guard var skin = parse(html, presetKey: key) else { continue }
+            // 显示名优先用 PRESETS 的 name（如"许嵩·荧光星海"），更直观
+            if let pb = presetObject(forKey: key, in: html),
+               let pname = SkinJSParser.string(pb, key: "name") {
+                skin.name = pname
+            }
+            out.append(CustomSkin.LinkedSkin(key: key, name: skin.displayName, skin: skin))
+        }
+        return out
+    }
+
     /// 由预设指针 key 推断光效：带 glow/laser/holo/future 字样的用更炫的特效
     private static func fxFromNeedle(_ needle: String) -> String {
         let n = needle.lowercased()
@@ -507,6 +546,69 @@ final class CustomSkinManager: ObservableObject {
         UserDefaults.standard.set(self.toDict(s), forKey: archiveKey)
         // 【v2.1.9】内置套系的动态效果即时生效（律动/指针光效/开窗形状）
         applyDynamicEffects(s)
+    }
+
+    /// 【v2.2.9】套用从链接解析出的某个套系（点选选项时调用）。
+    /// 与"覆盖式导入"不同：这里明确套用用户点中的那一套，sourceURL 记录 `?skin=key` 便于复现。
+    func apply(linked: CustomSkin.LinkedSkin) {
+        let s = linked.skin
+        skin = s
+        sourceURL = "链接·\(linked.key)"
+        lastError = ""
+        UserDefaults.standard.set(sourceURL, forKey: urlKey)
+        UserDefaults.standard.set(self.toDict(s), forKey: archiveKey)
+        applyDynamicEffects(s)
+    }
+
+    /// 【v2.2.9】从网址/源码解析出全部套系选项，填充 linkedSkins（不覆盖当前皮肤）。
+    /// 用户粘贴链接 → 点"生成选项" → 看到所有套系网格 → 点选套用。
+    func generateOptions(from urlString: String, completion: @escaping (Bool, String) -> Void) {
+        var trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            finish(false, "请输入皮肤网址或粘贴源码", completion); return
+        }
+        // 情形②：直接粘贴源码
+        if trimmed.contains("PRESETS") || trimmed.contains("MASK_SKINS") || trimmed.contains("<script") {
+            let list = Self.parsePresetList(from: trimmed)
+            DispatchQueue.main.async {
+                self.linkedSkins = list
+                completion(!list.isEmpty, list.isEmpty ? "未找到套系定义" : "已生成 \(list.count) 个皮肤选项，点选即可套用")
+            }
+            return
+        }
+        // 情形③：本地文件
+        if trimmed.hasPrefix("file://"), let fileURL = URL(string: trimmed) {
+            do {
+                let data = try Data(contentsOf: fileURL)
+                let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+                let list = Self.parsePresetList(from: html)
+                DispatchQueue.main.async {
+                    self.linkedSkins = list
+                    completion(!list.isEmpty, list.isEmpty ? "未找到套系定义" : "已生成 \(list.count) 个皮肤选项")
+                }
+            } catch {
+                finish(false, "读取文件失败：\(error.localizedDescription)", completion)
+            }
+            return
+        }
+        // 情形①：网址
+        if !trimmed.hasPrefix("http://") && !trimmed.hasPrefix("https://") { trimmed = "https://" + trimmed }
+        guard let url = URL(string: trimmed) else { finish(false, "网址格式不正确", completion); return }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, error in
+            guard let self = self else { return }
+            guard let data = data, error == nil else {
+                self.finish(false, "下载失败：\(error?.localizedDescription ?? "无数据")", completion); return
+            }
+            let html = String(data: data, encoding: .utf8)
+                ?? String(data: data, encoding: .unicode)
+                ?? String(data: data, encoding: .isoLatin1) ?? ""
+            let list = Self.parsePresetList(from: html)
+            DispatchQueue.main.async {
+                self.linkedSkins = list
+                completion(!list.isEmpty,
+                           list.isEmpty ? "未找到套系定义（需是换肤台页面）" : "已生成 \(list.count) 个皮肤选项，点选即可套用")
+            }
+        }.resume()
     }
 
     func clear() {

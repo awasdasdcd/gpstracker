@@ -20,6 +20,8 @@ struct SettingsView: View {
     @State private var skinMessage: String = ""
     @State private var skinVersion: Int = 0  // 选皮肤后强制刷新选中态
     @State private var showSkinFileImporter = false  // v2.1.9：从文件导入换肤源码
+    // 【v2.2.9】链接生成皮肤选项
+    @State private var generatingOptions = false
     // v2.1.5：长按删除皮肤
     @State private var deleteTarget: SkinPreset? = nil
     @State private var showDeleteConfirm = false
@@ -89,6 +91,81 @@ struct SettingsView: View {
                 }
             }
         )
+    }
+
+    /// 【v2.2.9】链接皮肤选项单元格：壁纸缩略图 + 名称，点选即套用
+    @ViewBuilder
+    private func linkedSkinCell(_ opt: CustomSkin.LinkedSkin) -> some View {
+        let s = opt.skin
+        let selected = CustomSkinManager.shared.sourceURL == "链接·\(opt.key)"
+        VStack(spacing: 5) {
+            // 遵循 presetSwatch 的 Group 分支模式（iOS15 不用 AnyShape）
+            Group {
+                if s.skinShape == .squircle {
+                    linkedThumb(s)
+                        .frame(width: 50, height: 50)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                } else {
+                    linkedThumb(s)
+                        .frame(width: 50, height: 50)
+                        .clipShape(Circle())
+                }
+            }
+            .overlay(
+                Group {
+                    if selected {
+                        if s.skinShape == .squircle {
+                            RoundedRectangle(cornerRadius: 11).stroke(Color.white, lineWidth: 2.5)
+                        } else {
+                            Circle().stroke(Color.white, lineWidth: 2.5)
+                        }
+                    }
+                }
+                .frame(width: 54, height: 54)
+            )
+
+            Text(opt.name)
+                .font(.system(size: 9, weight: selected ? .bold : .medium))
+                .foregroundColor(selected ? .white : Theme.textDim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 10)
+            .fill(selected ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .stroke(selected ? Theme.cyan.opacity(0.6) : Color.clear, lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            CustomSkinManager.shared.apply(linked: opt)
+            skinVersion += 1
+            skinMessage = "已套用「\(opt.name)」，重启应用后完全生效"
+        }
+    }
+
+    /// 链接皮肤缩略图内容（壁纸或 wash 渐变 + 主题色描边）
+    @ViewBuilder
+    private func linkedThumb(_ s: CustomSkin) -> some View {
+        let wp = SkinWallpaper.image(named: s.wallpaper)
+        ZStack {
+            if let img = wp {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                LinearGradient(
+                    colors: [SafeColor.make(s.wash.first, fallback: .black),
+                             SafeColor.make(s.wash.last, fallback: Theme.cyan)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            Group {
+                if s.skinShape == .squircle {
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(SafeColor.make(s.accent, fallback: Theme.cyan), lineWidth: 2)
+                } else {
+                    Circle().stroke(SafeColor.make(s.accent, fallback: Theme.cyan), lineWidth: 2)
+                }
+            }
+        }
     }
 
     /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
@@ -461,7 +538,7 @@ struct SettingsView: View {
                             Image(systemName: "link.badge.plus")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Theme.cyan)
-                            Text("粘贴皮肤网址，或直接粘贴换肤台 HTML 源码")
+                            Text("粘贴换肤台网址 → 生成全部皮肤选项 → 点选套用（也可粘贴 HTML 源码）")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textDim)
                         }
@@ -476,19 +553,22 @@ struct SettingsView: View {
                             }
 
                         HStack(spacing: 10) {
+                            // 【v2.2.9】改为"生成皮肤选项"：解析链接里全部套系，点选套用，
+                            // 不再覆盖式导入单个还不生效。
                             Button {
-                                skinLoading = true
+                                generatingOptions = true
                                 skinMessage = ""
-                                CustomSkinManager.shared.load(from: skinURLText) { ok, msg in
-                                    skinLoading = false
+                                CustomSkinManager.shared.generateOptions(from: skinURLText) { ok, msg in
+                                    generatingOptions = false
                                     skinMessage = msg
+                                    skinVersion += 1
                                 }
                             } label: {
                                 HStack(spacing: 6) {
-                                    if skinLoading {
+                                    if generatingOptions {
                                         ProgressView().scaleEffect(0.8)
                                     }
-                                    Text(skinLoading ? "读取中…" : "应用皮肤")
+                                    Text(generatingOptions ? "解析中…" : "生成皮肤选项")
                                 }
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)
@@ -497,7 +577,7 @@ struct SettingsView: View {
                                 .background(Capsule().fill(Theme.blue))
                             }
                             .buttonStyle(.plain)
-                            .disabled(skinLoading || skinURLText.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .disabled(generatingOptions || skinURLText.trimmingCharacters(in: .whitespaces).isEmpty)
 
                             // 【v2.1.9】从文件导入源码（txt / html）
                             Button {
@@ -558,6 +638,27 @@ struct SettingsView: View {
                                 Text("当前：\(active.displayName)（重启后完全生效）")
                                     .font(.system(size: 11))
                                     .foregroundColor(Theme.textDim)
+                            }
+                        }
+
+                        // 【v2.2.9】链接生成的皮肤选项网格：点选即套用，不再覆盖式导入单个
+                        let options = CustomSkinManager.shared.linkedSkins
+                        if !options.isEmpty {
+                            Divider().background(Theme.stroke).padding(.top, 4)
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.grid.3x3.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(Theme.cyan)
+                                Text("链接皮肤 · \(options.count) 套（点选套用）")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(Theme.textDim)
+                            }
+                            let cols = [GridItem(.adaptive(minimum: 88), spacing: 10)]
+                            LazyVGrid(columns: cols, spacing: 10) {
+                                ForEach(options) { opt in
+                                    linkedSkinCell(opt)
+                                        .id("\(opt.key)-\(skinVersion)")
+                                }
                             }
                         }
                     }
