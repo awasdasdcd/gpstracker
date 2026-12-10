@@ -123,10 +123,10 @@ struct SkinDecorLayer: View {
         let H = 393.0 * K
         for i in 0..<38 {
             let x = CGFloat((Double(i) * 67.3).truncatingRemainder(dividingBy: 852)) * K
-            let len = (6 + Double(i % 4) * 2.2) * K
+            let len = CGFloat(6 + Double(i % 4) * 2.2) * K
             let dur = 1.1 + Double(i % 5) * 0.28
             let begin = Double(i) * 0.37
-            let travel = ((t + begin) / dur).truncatingRemainder(dividingBy: 1) * (H + 40 * K)
+            let travel = CGFloat(((t + begin) / dur).truncatingRemainder(dividingBy: 1)) * (H + 40 * K)
             let y = travel - 40 * K
             var p = Path()
             p.move(to: CGPoint(x: x, y: y))
@@ -150,7 +150,7 @@ struct SkinDecorLayer: View {
                  with: .color(C("#c0503a")))
         // 垂柳
         for i in 0..<4 {
-            let x = (14 + i * 9) * K
+            let x = (14 + CGFloat(i) * 9) * K
             var p = Path()
             p.move(to: CGPoint(x: x, y: 300 * K))
             p.addQuadCurve(to: CGPoint(x: x + 2 * K, y: 344 * K),
