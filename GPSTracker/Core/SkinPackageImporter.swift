@@ -1,0 +1,212 @@
+//
+//  SkinPackageImporter.swift
+//  zip 皮肤包注入器（v2.11.0）
+//
+//  皮肤包格式（普通 zip，任意压缩软件打包即可）：
+//    skin.zip
+//      ├─ skin.json     必需：CustomSkin 字段字典（name/accent/dialArc/.../decorJSON/wallpaper）
+//      └─ *.jpg/png     可选：壁纸图片；skin.json 的 wallpaper 字段指向其中一张
+//
+//  导入后：解压到沙盒 Documents/SkinPacks/，壁纸优先从沙盒读取（SkinWallpaper 已改为沙盒优先），
+//  皮肤字段写入 CustomSkinManager 存档。整个过程不依赖网络、不依赖 Bundle，无需重做 IPA。
+//
+//  ZIP 解析自包含： Foundation + Compression（系统自带），支持 stored(0) / deflate(8)。
+//
+
+import Foundation
+import UIKit
+import Compression
+
+enum SkinPackageImporter {
+
+    struct Installed {
+        var skin: CustomSkin
+        var packName: String
+        var hasWallpaper: Bool
+    }
+
+    private struct UnzippedFile {
+        let name: String
+        let data: Data
+    }
+
+    // MARK: - 入口
+
+    static func install(zipURL: URL) -> Result<Installed, String> {
+        let data: Data
+        do {
+            data = try Data(contentsOf: zipURL)
+        } catch {
+            return .failure("读取皮肤包失败：\(error.localizedDescription)")
+        }
+
+        switch unzip(data) {
+        case .failure(let msg):
+            return .failure(msg)
+        case .success(let files):
+            guard let jsonFile = files.first(where: {
+                ($0.name as NSString).lastPathComponent.lowercased() == "skin.json"
+            }) else {
+                return .failure("皮肤包里缺少 skin.json（请用压缩软件把 skin.json 打进包内）")
+            }
+            guard let obj = try? JSONSerialization.jsonObject(with: jsonFile.data, options: []),
+                  var dict = obj as? [String: Any] else {
+                return .failure("skin.json 不是合法的 JSON 对象")
+            }
+
+            // 允许 skin.json 把 decor 直接写成 JSON 对象/数组（网页导出的 decor），统一转成字符串
+            if dict["decorJSON"] as? String == nil, let decor = dict["decor"],
+               let ddata = try? JSONSerialization.data(withJSONObject: decor, options: []),
+               let dstr = String(data: ddata, encoding: .utf8) {
+                dict["decorJSON"] = dstr
+            }
+
+            var skin = CustomSkinManager.fromDict(dict)
+            if skin.name.isEmpty {
+                skin.name = zipURL.deletingPathExtension().lastPathComponent
+            }
+
+            // 图片写入沙盒 SkinPacks/，并让 wallpaper 指向包名下的文件名
+            let images = files.filter { isImage($0.name) }
+            if !images.isEmpty {
+                let dir = skinsDir()
+                for img in images {
+                    let fn = (img.name as NSString).lastPathComponent
+                    try? img.data.write(to: dir.appendingPathComponent(fn))
+                }
+                let wanted = skin.wallpaper
+                if !wanted.isEmpty, images.contains(where: { ($0.name as NSString).lastPathComponent == wanted }) {
+                    // 保持原样：skin.json 指定的壁纸名与包内文件一致
+                } else {
+                    skin.wallpaper = (images[0].name as NSString).lastPathComponent
+                }
+            } else {
+                // 包里没有图片：不误指向 Bundle 同名图，避免套错内置壁纸
+                skin.wallpaper = ""
+            }
+
+            return .success(Installed(skin: skin,
+                                      packName: skin.displayName,
+                                      hasWallpaper: !skin.wallpaper.isEmpty))
+        }
+    }
+
+    private static func isImage(_ name: String) -> Bool {
+        let ext = (name as NSString).pathExtension.lowercased()
+        return ["jpg", "jpeg", "png"].contains(ext)
+    }
+
+    /// 沙盒皮肤包目录（不存在则创建）
+    static func skinsDir() -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("SkinPacks", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    // MARK: - ZIP 解析（central directory 方式，稳定取到准确大小）
+
+    private static func u16(_ b: [UInt8], _ i: Int) -> UInt16 {
+        UInt16(b[i]) | (UInt16(b[i + 1]) << 8)
+    }
+
+    private static func u32(_ b: [UInt8], _ i: Int) -> UInt32 {
+        UInt32(b[i]) | (UInt32(b[i + 1]) << 8) | (UInt32(b[i + 2]) << 16) | (UInt32(b[i + 3]) << 24)
+    }
+
+    private static func unzip(_ data: Data) -> Result<[UnzippedFile], String> {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 22 else { return .failure("皮肤包文件过小或已损坏") }
+
+        // 从尾部回扫 EOCD（End of Central Directory）
+        var eocd: Int? = nil
+        let lower = max(0, bytes.count - (65535 + 22))
+        if bytes.count >= 4 {
+            for i in stride(from: bytes.count - 4, through: lower, by: -1) {
+                if u32(bytes, i) == 0x06054b50 { eocd = i; break }
+            }
+        }
+        guard let eo = eocd else { return .failure("不是有效的 zip 皮肤包（缺少中央目录）") }
+
+        let count = Int(u16(bytes, eo + 10))
+        let cdOffset = Int(u32(bytes, eo + 16))
+        guard cdOffset >= 0, cdOffset < bytes.count else { return .failure("皮肤包目录偏移异常") }
+
+        var files: [UnzippedFile] = []
+        var p = cdOffset
+        for _ in 0..<count {
+            guard p + 46 <= bytes.count, u32(bytes, p) == 0x02014b50 else { break }
+            let method = Int(u16(bytes, p + 10))
+            let compSize = Int(u32(bytes, p + 20))
+            let uncompSize = Int(u32(bytes, p + 24))
+            let nameLen = Int(u16(bytes, p + 28))
+            let extraLen = Int(u16(bytes, p + 30))
+            let commentLen = Int(u16(bytes, p + 32))
+            let localOffset = Int(u32(bytes, p + 42))
+            let advance = 46 + nameLen + extraLen + commentLen
+
+            guard p + 46 + nameLen <= bytes.count else { break }
+            let nameBytes = Array(bytes[(p + 46)..<(p + 46 + nameLen)])
+            let name = String(bytes: nameBytes, encoding: .utf8)
+                ?? String(bytes: nameBytes, encoding: .isoLatin1) ?? ""
+
+            if !name.hasSuffix("/") {
+                // 定位 local header 的数据区
+                if localOffset + 30 <= bytes.count,
+                   u32(bytes, localOffset) == 0x04034b50 {
+                    let lNameLen = Int(u16(bytes, localOffset + 26))
+                    let lExtraLen = Int(u16(bytes, localOffset + 28))
+                    let dataStart = localOffset + 30 + lNameLen + lExtraLen
+                    if dataStart + compSize <= bytes.count {
+                        let comp = Data(bytes[dataStart..<(dataStart + compSize)])
+                        let content: Data?
+                        if method == 0 {
+                            content = comp
+                        } else if method == 8 {
+                            content = inflate(comp, expected: uncompSize)
+                        } else {
+                            content = nil
+                        }
+                        if let c = content {
+                            files.append(UnzippedFile(name: name, data: c))
+                        }
+                    }
+                }
+            }
+            p += advance
+        }
+
+        if files.isEmpty {
+            return .failure("皮肤包内没有可读取的文件（或使用了不支持的压缩方式）")
+        }
+        return .success(files)
+    }
+
+    // MARK: - deflate 解压
+
+    private static func inflate(_ data: Data, expected: Int) -> Data? {
+        if let d = inflateOnce(data, expected: expected) { return d }
+        // 部分工具产出的是 raw deflate，补一个 zlib 头再试
+        var wrapped = Data([0x78, 0x01])
+        wrapped.append(data)
+        return inflateOnce(wrapped, expected: expected)
+    }
+
+    private static func inflateOnce(_ data: Data, expected: Int) -> Data? {
+        let size = max(expected, 1)
+        var output = [UInt8](repeating: 0, count: size)
+        var count = 0
+        output.withUnsafeMutableBytes { dst in
+            data.withUnsafeBytes { src in
+                count = compression_decode_buffer(
+                    dst.baseAddress!.assumingMemoryBound(to: UInt8.self), size,
+                    src.baseAddress!.assumingMemoryBound(to: UInt8.self), data.count,
+                    nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard count > 0 else { return nil }
+        return Data(output[0..<min(count, output.count)])
+    }
+}

@@ -18,9 +18,16 @@ enum SkinWallpaper {
         lock.unlock()
 
         var image: UIImage?
+        // 【v2.11.0】沙盒优先：zip 皮肤包注入的壁纸写在 Documents/SkinPacks/，
+        // 先读这里，命中就不用重做 IPA；找不到再回退 Bundle 内置壁纸。
+        let sandboxURL = SkinPackageImporter.skinsDir().appendingPathComponent(file)
+        if let img = UIImage(contentsOfFile: sandboxURL.path) {
+            image = img
+        }
+
         let name = (file as NSString).deletingPathExtension   // 去掉 .jpg
-        // XcodeGen 默认把 jpg 作为资源复制到 bundle 根目录，先按根目录找
-        if let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
+        // XcodeGen 默认把 jpg 作为资源复制到 bundle 根目录
+        if image == nil, let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
            let img = UIImage(contentsOfFile: url.path) {
             image = img
         }
@@ -39,5 +46,10 @@ enum SkinWallpaper {
             lock.lock(); cache[file] = img; lock.unlock()
         }
         return image
+    }
+
+    /// 导入新皮肤包后清缓存，避免同名壁纸仍读到旧图。
+    static func clearCache() {
+        lock.lock(); cache.removeAll(); lock.unlock()
     }
 }

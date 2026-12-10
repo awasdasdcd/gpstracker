@@ -228,7 +228,8 @@ final class CustomSkinManager: ObservableObject {
         if let dj = s.decorJSON { dict["decorJSON"] = dj }
         return dict
     }
-    private static func fromDict(_ d: [String: Any]) -> CustomSkin {
+    /// 【v2.11.0】供 zip 皮肤包导入器复用同一套字段解码规则（internal，模块内可见）。
+    static func fromDict(_ d: [String: Any]) -> CustomSkin {
         var s = CustomSkin()
         s.name = d["name"] as? String ?? ""
         s.accent = d["accent"] as? String ?? ""
@@ -833,11 +834,36 @@ final class CustomSkinManager: ObservableObject {
         }.resume()
     }
 
+    /// 【v2.11.0】从 zip 皮肤包注入：解压 → 壁纸落沙盒 → 皮肤落存档 → 即时生效。
+    /// 与网址导入互斥（都是设置同一份 skin/skinArchive），但完全离线、不依赖 Bundle。
+    func importSkinPackage(from fileURL: URL, completion: @escaping (Bool, String) -> Void) {
+        switch SkinPackageImporter.install(zipURL: fileURL) {
+        case .failure(let msg):
+            finish(false, msg, completion)
+        case .success(let result):
+            let s = result.skin
+            DispatchQueue.main.async {
+                self.skin = s
+                self.sourceURL = "皮肤包·\(result.packName)"
+                self.lastError = ""
+                UserDefaults.standard.set(self.sourceURL, forKey: self.urlKey)
+                UserDefaults.standard.set(self.toDict(s), forKey: self.archiveKey)
+                self.applyDynamicEffects(s)
+                self.linkedSkins = []
+                SkinWallpaper.clearCache()
+                let deco = s.decorDoc != nil ? " · 装饰已载入" : ""
+                let wp = result.hasWallpaper ? " · 壁纸已注入" : ""
+                completion(true, "已注入皮肤包「\(s.displayName)」\(wp)\(deco)")
+            }
+        }
+    }
+
     func clear() {
         skin = nil
         sourceURL = ""
         lastError = ""
         UserDefaults.standard.removeObject(forKey: urlKey)
         UserDefaults.standard.removeObject(forKey: archiveKey)
+        SkinWallpaper.clearCache()
     }
 }

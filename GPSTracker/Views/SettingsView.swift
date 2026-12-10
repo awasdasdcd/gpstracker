@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
 
@@ -633,7 +634,7 @@ struct SettingsView: View {
                             Image(systemName: "link.badge.plus")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Theme.cyan)
-                            Text("粘贴红蓝掌机链接（?skin=set_console）会直接套到原生表盘，真实地图+双盘+图标都在；也可只粘贴「红蓝掌机」。无参数链接则生成全部选项供点选")
+                            Text("粘贴红蓝掌机链接（?skin=set_console）会直接套到原生表盘；无参数链接生成全部选项供点选。也可点「选文件」导入 zip 皮肤包（含 skin.json + 壁纸），解压即注入，无需重做 App")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textDim)
                         }
@@ -674,7 +675,7 @@ struct SettingsView: View {
                             .buttonStyle(.plain)
                             .disabled(generatingOptions || skinURLText.trimmingCharacters(in: .whitespaces).isEmpty)
 
-                            // 【v2.1.9】从文件导入源码（txt / html）
+                            // 【v2.11.0】从文件导入：zip 皮肤包（解压+壁纸注入）/ txt / html 源码
                             Button {
                                 showSkinFileImporter = true
                             } label: {
@@ -705,16 +706,27 @@ struct SettingsView: View {
                             }
                         }
                         .fileImporter(isPresented: $showSkinFileImporter,
-                                      allowedContentTypes: [.plainText, .html]) { result in
+                                      allowedContentTypes: [.zip, .plainText, .html]) { result in
                             switch result {
                             case .success(let fileURL):
                                 let ok = fileURL.startAccessingSecurityScopedResource()
                                 skinLoading = true
                                 skinMessage = ""
-                                CustomSkinManager.shared.load(from: fileURL.absoluteString) { success, msg in
-                                    skinLoading = false
-                                    skinMessage = msg
-                                    if ok { fileURL.stopAccessingSecurityScopedResource() }
+                                // 【v2.11.0】zip 皮肤包走解压注入；txt/html 走原源码解析
+                                if fileURL.pathExtension.lowercased() == "zip" {
+                                    CustomSkinManager.shared.importSkinPackage(from: fileURL) { success, msg in
+                                        skinLoading = false
+                                        skinMessage = msg
+                                        if success { skinVersion += 1 }
+                                        if ok { fileURL.stopAccessingSecurityScopedResource() }
+                                    }
+                                } else {
+                                    CustomSkinManager.shared.load(from: fileURL.absoluteString) { success, msg in
+                                        skinLoading = false
+                                        skinMessage = msg
+                                        if success { skinVersion += 1 }
+                                        if ok { fileURL.stopAccessingSecurityScopedResource() }
+                                    }
                                 }
                             case .failure(let err):
                                 skinMessage = "选文件失败：\(err.localizedDescription)"
