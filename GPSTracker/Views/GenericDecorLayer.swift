@@ -298,67 +298,76 @@ struct GenericDecorLayer: View {
 
     // MARK: 单元素绘制（含动画变换）
 
-    private func drawElement(_ el: DecorElement, ctx: inout GraphicsContext, t: Double) {
+    // 坐标预变换：本机 Xcode 的 GraphicsContext 无 saveState/restoreState/withSaveScope，
+    // 故把动画变换烘焙进 CGAffineTransform，用 Path.applying / CGPoint.applying 变换坐标；
+    // opacity 手动设置、绘制后恢复 1。完全不依赖图形状态栈，兼容所有 iOS 15+。
+    private func drawElement(_ el: DecorElement, ctx: inout GraphicsContext, t: Double,
+                             parentTF: CGAffineTransform = .identity,
+                             parentOpacity: Double = 1) {
         let anchor = CGPoint(x: el.cx ?? el.x ?? 0, y: el.cy ?? el.y ?? 0)
         let st = animState(el.anim, t: t)
 
-        // GraphicsContext 没有 saveState/restoreState，用 withSaveScope 保存/恢复状态。
-        ctx.withSaveScope { ctx in
-            // 绕锚点做旋转/缩放，同时叠加位移
-            ctx.translateBy(x: anchor.x + st.translate.width, y: anchor.y + st.translate.height)
-            if st.rotation != 0 { ctx.rotate(by: Angle(radians: st.rotation * .pi / 180.0)) }
-            if st.scale != 1 { ctx.scaleBy(x: st.scale, y: st.scale) }
-            ctx.translateBy(x: -anchor.x, y: -anchor.y)
-            ctx.opacity = (el.op ?? 1) * st.opacity
+        // 绕锚点旋转/缩放 + 位移，烘焙成变换矩阵；叠加父级（group）变换
+        var tf = CGAffineTransform.identity
+        tf = tf.translatedBy(x: anchor.x + st.translate.width,
+                             y: anchor.y + st.translate.height)
+        if st.rotation != 0 { tf = tf.rotated(by: st.rotation * .pi / 180.0) }
+        if st.scale != 1 { tf = tf.scaledBy(x: st.scale, y: st.scale) }
+        tf = tf.translatedBy(x: -anchor.x, y: -anchor.y)
+        let finalTF = parentTF.concatenating(tf)
 
-            switch el.t {
-            case "circle":
-                let r = el.r ?? 0
-                let rect = CGRect(x: (el.cx ?? 0) - r, y: (el.cy ?? 0) - r, width: 2 * r, height: 2 * r)
-                self.paintShape(Path(ellipseIn: rect), el: el, ctx: &ctx)
+        let opacity = parentOpacity * (el.op ?? 1) * st.opacity
+        ctx.opacity = opacity
+        defer { ctx.opacity = 1 }
 
-            case "ellipse":
-                let rx = el.rx ?? 0, ry = el.ry ?? 0
-                let rect = CGRect(x: (el.cx ?? 0) - rx, y: (el.cy ?? 0) - ry, width: 2 * rx, height: 2 * ry)
-                self.paintShape(Path(ellipseIn: rect), el: el, ctx: &ctx)
+        switch el.t {
+        case "circle":
+            let r = el.r ?? 0
+            let rect = CGRect(x: (el.cx ?? 0) - r, y: (el.cy ?? 0) - r, width: 2 * r, height: 2 * r)
+            paintShape(Path(ellipseIn: rect).applying(finalTF), el: el, ctx: &ctx)
 
-            case "rect":
-                let rect = CGRect(x: el.x ?? 0, y: el.y ?? 0, width: el.w ?? 0, height: el.h ?? 0)
-                let p = Path(roundedRect: rect, cornerRadius: el.r ?? 0)
-                self.paintShape(p, el: el, ctx: &ctx)
+        case "ellipse":
+            let rx = el.rx ?? 0, ry = el.ry ?? 0
+            let rect = CGRect(x: (el.cx ?? 0) - rx, y: (el.cy ?? 0) - ry, width: 2 * rx, height: 2 * ry)
+            paintShape(Path(ellipseIn: rect).applying(finalTF), el: el, ctx: &ctx)
 
-            case "line":
-                var p = Path()
-                p.move(to: CGPoint(x: el.x1 ?? 0, y: el.y1 ?? 0))
-                p.addLine(to: CGPoint(x: el.x2 ?? 0, y: el.y2 ?? 0))
-                if let stroke = el.stroke {
-                    ctx.stroke(p, with: .color(Color(hex: stroke)), lineWidth: el.sw ?? 1)
-                }
+        case "rect":
+            let rect = CGRect(x: el.x ?? 0, y: el.y ?? 0, width: el.w ?? 0, height: el.h ?? 0)
+            paintShape(Path(roundedRect: rect, cornerRadius: el.r ?? 0).applying(finalTF), el: el, ctx: &ctx)
 
-            case "path":
-                if let d = el.d {
-                    self.paintShape(SVGPathParser.parse(d), el: el, ctx: &ctx)
-                }
-
-            case "text":
-                self.drawText(el, ctx: &ctx)
-
-            case "image":
-                if let src = el.src, let img = UIImage(named: src) {
-                    let rect = CGRect(x: el.x ?? 0, y: el.y ?? 0,
-                                       width: el.w ?? self.designSize.width,
-                                       height: el.h ?? self.designSize.height)
-                    ctx.draw(Image(uiImage: img), in: rect)
-                }
-
-            case "group":
-                if let children = el.children {
-                    for child in children { self.drawElement(child, ctx: &ctx, t: t) }
-                }
-
-            default:
-                break
+        case "line":
+            var p = Path()
+            p.move(to: CGPoint(x: el.x1 ?? 0, y: el.y1 ?? 0))
+            p.addLine(to: CGPoint(x: el.x2 ?? 0, y: el.y2 ?? 0))
+            if let stroke = el.stroke {
+                ctx.stroke(p.applying(finalTF), with: .color(Color(hex: stroke)), lineWidth: el.sw ?? 1)
             }
+
+        case "path":
+            if let d = el.d {
+                paintShape(SVGPathParser.parse(d).applying(finalTF), el: el, ctx: &ctx)
+            }
+
+        case "text":
+            drawText(el, ctx: &ctx, tf: finalTF)
+
+        case "image":
+            if let src = el.src, let img = UIImage(named: src) {
+                let rect = CGRect(x: el.x ?? 0, y: el.y ?? 0,
+                                   width: el.w ?? designSize.width,
+                                   height: el.h ?? designSize.height)
+                ctx.draw(Image(uiImage: img), in: rect.applying(finalTF))
+            }
+
+        case "group":
+            if let children = el.children {
+                for child in children {
+                    drawElement(child, ctx: &ctx, t: t, parentTF: finalTF, parentOpacity: opacity)
+                }
+            }
+
+        default:
+            break
         }
     }
 
@@ -374,7 +383,7 @@ struct GenericDecorLayer: View {
     }
 
     // 文字（支持竖排逐字 + 描边 + 印章）
-    private func drawText(_ el: DecorElement, ctx: inout GraphicsContext) {
+    private func drawText(_ el: DecorElement, ctx: inout GraphicsContext, tf: CGAffineTransform) {
         guard let str = el.text else { return }
         let size = el.size ?? 13.5
         let weight = fontWeight(el.weight)
@@ -389,14 +398,14 @@ struct GenericDecorLayer: View {
             let cx = el.x ?? 0
             let y0 = el.y ?? 0
             for (i, ch) in chars.enumerated() {
-                let p = CGPoint(x: cx, y: y0 + Double(i) * sp)
+                let p = CGPoint(x: cx, y: y0 + Double(i) * sp).applying(tf)
                 drawGlyph(String(ch), at: p, font: font, fill: col,
                           stroke: strokeCol, strokeW: strokeW, anchor: .center, ctx: &ctx)
             }
-            if let seal = el.seal { drawSeal(seal, ctx: &ctx) }
+            if let seal = el.seal { drawSeal(seal, ctx: &ctx, tf: tf) }
         } else {
             let anchor: UnitPoint = (el.anchor == "start") ? .leading : .center
-            let p = CGPoint(x: el.x ?? 0, y: el.y ?? 0)
+            let p = CGPoint(x: el.x ?? 0, y: el.y ?? 0).applying(tf)
             drawGlyph(str, at: p, font: font, fill: col,
                       stroke: strokeCol, strokeW: strokeW, anchor: anchor, ctx: &ctx)
         }
@@ -421,14 +430,14 @@ struct GenericDecorLayer: View {
         ctx.draw(Text(s).font(font).foregroundColor(fill), at: p, anchor: anchor)
     }
 
-    private func drawSeal(_ s: DecorSeal, ctx: inout GraphicsContext) {
-        let rect = CGRect(x: s.x - 6.5, y: s.y, width: 13, height: 13)
+    private func drawSeal(_ s: DecorSeal, ctx: inout GraphicsContext, tf: CGAffineTransform) {
+        let rect = CGRect(x: s.x - 6.5, y: s.y, width: 13, height: 13).applying(tf)
         let p = Path(roundedRect: rect, cornerRadius: 2)
         ctx.fill(p, with: .color(Color(hex: "#b23a2e")))
         ctx.stroke(p, with: .color(Color(hex: "#e8c874")), lineWidth: 0.7)
         let f = Font.custom(fontName, size: s.size ?? 9.5).weight(.bold)
         ctx.draw(Text(s.text).font(f).foregroundColor(Color(hex: "#f6e6d8")),
-                 at: CGPoint(x: s.x, y: s.y + 6.5), anchor: .center)
+                 at: CGPoint(x: s.x, y: s.y + 6.5).applying(tf), anchor: .center)
     }
 
     private func fontWeight(_ w: Int?) -> Font.Weight {
