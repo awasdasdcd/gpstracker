@@ -49,7 +49,24 @@ struct CustomSkin: Equatable {
     var decorJSON: String? = nil
 
     /// 解码后的装饰文档（供渲染层直接消费）。
-    var decorDoc: DecorDoc? { DecorDoc.decode(from: decorJSON) }
+    /// 【v2.12.2】运行时兜底：旧存档/已导入皮肤可能没存 decorJSON（网页动态字靠 HTML 覆盖层读不到），
+    /// 这里按皮肤名或壁纸名关键词命中内置装饰（烟雨/醒狮/雨林），这样老用户无需重新导入即可显示装饰字。
+    var decorDoc: DecorDoc? {
+        if let doc = DecorDoc.decode(from: decorJSON) { return doc }
+        let probe = (name + " " + wallpaper).lowercased()
+        var fallbackKey: String? = nil
+        if probe.contains("yulin") || probe.contains("雨林") || probe.contains("夜林") || probe.contains("出雨林记") {
+            fallbackKey = "set_yulin"
+        } else if probe.contains("xingshi") || probe.contains("醒狮") || probe.contains("锦鲤") {
+            fallbackKey = "set_xingshi"
+        } else if probe.contains("yanyu") || probe.contains("烟雨") || probe.contains("ip_xusong") {
+            fallbackKey = "set_yanyu"
+        }
+        if let k = fallbackKey, let json = BuiltInDecor.json(forKey: k) {
+            return DecorDoc.decode(from: json)
+        }
+        return nil
+    }
 
     var displayName: String { name.isEmpty ? "网址皮肤" : name }
 
