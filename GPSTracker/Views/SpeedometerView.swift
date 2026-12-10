@@ -44,8 +44,13 @@ struct SpeedometerView: View {
 
     /// 【v2.9.0】数据驱动装饰层是否显示：皮肤 motion 为已知装饰标识时。
     /// 与 console 游戏层互斥（console 有自己的 HUD 层）。
+    /// 【v2.10.0】若皮肤带 decorJSON（通用渲染器数据），优先走 GenericDecorLayer，
+    /// 不再走 switch 写死的 SkinDecorLayer，避免重复渲染。
+    private var showsGenericDecorLayer: Bool {
+        !showsConsoleGameLayer && settings.currentDecorDoc != nil
+    }
     private var showsSkinDecorLayer: Bool {
-        !showsConsoleGameLayer && SkinDecorLayer.supports(settings.currentSkinMotion)
+        !showsConsoleGameLayer && !showsGenericDecorLayer && SkinDecorLayer.supports(settings.currentSkinMotion)
     }
 
     private var nativeBody: some View {
@@ -108,8 +113,15 @@ struct SpeedometerView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 
-                // 【v2.9.0】数据驱动装饰层：按皮肤 motion 分发（江南烟雨/白地青花等）。
-                // 新皮肤只要在内置库/网页定义里带 motion 即自动出装饰，无需改渲染代码。
+                // 【v2.10.0 B方案】通用数据驱动装饰层：读皮肤 decorJSON，由 GenericDecorLayer
+                // 解释执行任意 SVG 元素 + 动画。以后新皮肤只要在网页带 decor 数据，链接导入即出装饰，
+                // 无需改 Swift、无需发版（真正的"热推送"）。spriteMode 0 时仍显示静态画面。
+                if showsGenericDecorLayer, let doc = settings.currentDecorDoc {
+                    GenericDecorLayer(doc: doc)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+
+                // 【v2.9.0】按 motion 分发的装饰层（江南烟雨/白地青花），仅当无 decorJSON 时兜底。
                 // spriteMode 0=关动效；1/2=开（雨丝/雾/水波持续动画）。
                 if showsSkinDecorLayer {
                     SkinDecorLayer(motion: settings.currentSkinMotion,

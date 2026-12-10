@@ -1,0 +1,454 @@
+//
+//  GenericDecorLayer.swift
+//  数据驱动通用装饰层（B 方案核心）
+//
+//  作用：把网页皮肤里的“装饰/动效”从写死的 Swift 分支，变成一份声明式 JSON 数据，
+//       由本文件的通用渲染器解释执行。新皮肤只要在网页 MASK_SKINS 里带 decor 数据，
+//       经 SkinJSParser 解析进 CustomSkin 后，链接导入即可渲染，无需再发版。
+//
+//  设计画布与网页根 SVG 一致：viewBox = "0 0 852 393"。
+//  渲染：SwiftUI Canvas（iOS 15+）+ TimelineView 驱动数据驱动动画。
+//
+//  接入：
+//   1) 本文件加入工程（Target 勾选）。
+//   2) CustomSkin 增加 decorJSON: String? 字段（见实现指南）。
+//   3) SkinJSParser 从 MASK_SKINS[key] 提取 decor:[...] 原始文本存入 decorJSON。
+//   4) 在 AtmosphereLayer / SpeedometerView 的背景遮罩容器内挂载：
+//        if let doc = skin.decorDoc { GenericDecorLayer(doc: doc) }
+//      外层沿用现有左右遮罩 clip（对应网页 clip-path:url(#maskWin)）。
+//
+//  说明：本文件自包含（不依赖工程内 SafeColor / 其他类型），颜色用自带 Color(hex:)。
+//       若工程已有 SafeColor.make，可把 Color(hex:) 内部替换为 SafeColor.make。
+//
+
+import SwiftUI
+import UIKit
+
+// MARK: - 数据模型（与网页 decor 数组一一对应，纯 Codable，解析器可直接 JSON 解码）
+
+struct DecorDoc: Codable {
+    let canvas: DecorCanvas?
+    let elements: [DecorElement]
+}
+
+struct DecorCanvas: Codable {
+    let w: Double?
+    let h: Double?
+}
+
+struct DecorElement: Codable, Identifiable {
+    var id: String {
+        "\(t)_\(x ?? 0)_\(y ?? 0)_\(cx ?? 0)_\(cy ?? 0)_\(d?.hashValue ?? 0)_\(text?.hashValue ?? 0)"
+    }
+    let t: String                 // circle | ellipse | rect | line | path | text | image | group
+
+    // 位置 / 尺寸
+    let cx: Double?; let cy: Double?
+    let rx: Double?; let ry: Double?
+    let x: Double?; let y: Double?; let w: Double?; let h: Double?
+    let x1: Double?; let y1: Double?; let x2: Double?; let y2: Double?
+    let r: Double?
+
+    // 形状 / 文本
+    let d: String?                // SVG path 数据（M/L/H/V/C/Q/T/Z，支持相对命令）
+    let text: String?
+    let vertical: Bool?            // true = 竖排（逐字下行 spacing）
+    let size: Double?
+    let spacing: Double?            // 竖排字距（网页 16.5）
+    let weight: Int?               // 400/500/600/700
+    let anchor: String?            // middle（默认）| start
+    let color: String?             // 文字颜色
+    let fill: String?
+    let stroke: String?
+    let sw: Double?               // 描边宽度
+    let op: Double?               // 元素整体不透明度 0~1
+    let cap: String?              // round | butt
+    let join: String?             // round | miter
+
+    // 印章（竖排诗末尾的朱砂印）
+    let seal: DecorSeal?
+
+    // 位图（可选；国风纯矢量用不到。src 为 Bundle 内图片名；远程 URL 需另接下载缓存）
+    let src: String?
+    let slice: Bool?
+
+    // 动画
+    let anim: DecorAnim?
+
+    // group 子元素
+    let children: [DecorElement]?
+}
+
+struct DecorSeal: Codable {
+    let text: String
+    let x: Double
+    let y: Double
+    let size: Double?
+}
+
+struct DecorAnim: Codable {
+    // drift/translate：水平往返；float：垂直往返；swing：绕锚点旋转；
+    // orbit：绕锚点椭圆运动；pulse/ripple：呼吸（透明度+缩放）；opacity：透明度呼吸
+    let type: String
+    let dur: Double?               // 周期秒（网页 SMIL dur，如 68）
+    let amp: Double?               // 幅度（位移点 / 旋转度 / 轨道半径）
+    let phase: Double?             // 相位（弧度）
+    let values: [Double]?          // pulse/opacity 的 [min,max]
+}
+
+// MARK: - 颜色（支持 #RGB / #RRGGBB / #RRGGBBAA）
+
+extension Color {
+    init(hex: String, alpha fallbackAlpha: Double = 1) {
+        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        var r: Double = 0, g: Double = 0, b: Double = 0, a: Double = fallbackAlpha
+        if let v = UInt64(s, radix: 16) {
+            switch s.count {
+            case 3:
+                r = Double((v >> 8) & 0xF) / 15.0
+                g = Double((v >> 4) & 0xF) / 15.0
+                b = Double(v & 0xF) / 15.0
+            case 6:
+                r = Double((v >> 16) & 0xFF) / 255.0
+                g = Double((v >> 8) & 0xFF) / 255.0
+                b = Double(v & 0xFF) / 255.0
+            case 8:
+                a = Double((v >> 24) & 0xFF) / 255.0
+                r = Double((v >> 16) & 0xFF) / 255.0
+                g = Double((v >> 8) & 0xFF) / 255.0
+                b = Double(v & 0xFF) / 255.0
+            default: break
+            }
+        }
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: a)
+    }
+}
+
+// MARK: - 轻量 SVG path 解析器（覆盖国风装饰用到的命令）
+
+enum SVGPathParser {
+    static func parse(_ d: String) -> Path {
+        var path = Path()
+        let chars = Array(d)
+        var i = 0
+        var cur = CGPoint.zero
+        var start = CGPoint.zero
+        var lastControl: CGPoint? = nil
+        var lastCmd: Character? = nil
+
+        func skipSep() {
+            while i < chars.count, chars[i].isWhitespace || chars[i] == "," { i += 1 }
+        }
+        func readNum() -> Double? {
+            skipSep()
+            let startIdx = i
+            while i < chars.count {
+                let c = chars[i]
+                if c.isNumber || c == "." || c == "-" || c == "+" || c == "e" || c == "E" {
+                    i += 1
+                } else { break }
+            }
+            if i == startIdx { return nil }
+            return Double(String(chars[startIdx..<i]))
+        }
+
+        while i < chars.count {
+            skipSep()
+            if i >= chars.count { break }
+            let c = chars[i]
+            if c.isLetter {
+                let cmd = c
+                i += 1
+                switch cmd {
+                case "M", "m":
+                    guard let x = readNum(), let y = readNum() else { break }
+                    let p = cmd == "M" ? CGPoint(x: x, y: y) : CGPoint(x: cur.x + x, y: cur.y + y)
+                    path.move(to: p); cur = p; start = p; lastControl = nil
+                    while let x2 = readNum(), let y2 = readNum() {
+                        let p2 = cmd == "M" ? CGPoint(x: x2, y: y2) : CGPoint(x: cur.x + x2, y: cur.y + y2)
+                        path.addLine(to: p2); cur = p2
+                    }
+                case "L", "l":
+                    while let x = readNum(), let y = readNum() {
+                        let p = cmd == "L" ? CGPoint(x: x, y: y) : CGPoint(x: cur.x + x, y: cur.y + y)
+                        path.addLine(to: p); cur = p; lastControl = nil
+                    }
+                case "H", "h":
+                    while let x = readNum() {
+                        let p = cmd == "H" ? CGPoint(x: x, y: cur.y) : CGPoint(x: cur.x + x, y: cur.y)
+                        path.addLine(to: p); cur = p; lastControl = nil
+                    }
+                case "V", "v":
+                    while let y = readNum() {
+                        let p = cmd == "V" ? CGPoint(x: cur.x, y: y) : CGPoint(x: cur.x, y: cur.y + y)
+                        path.addLine(to: p); cur = p; lastControl = nil
+                    }
+                case "C", "c":
+                    while let x1 = readNum(), let y1 = readNum(),
+                          let x2 = readNum(), let y2 = readNum(),
+                          let x = readNum(), let y = readNum() {
+                        let p1 = cmd == "C" ? CGPoint(x: x1, y: y1) : CGPoint(x: cur.x + x1, y: cur.y + y1)
+                        let p2 = cmd == "C" ? CGPoint(x: x2, y: y2) : CGPoint(x: cur.x + x2, y: cur.y + y2)
+                        let p  = cmd == "C" ? CGPoint(x: x, y: y)   : CGPoint(x: cur.x + x, y: cur.y + y)
+                        path.addCurve(to: p, control1: p1, control2: p2)
+                        cur = p; lastControl = p2
+                    }
+                case "Q", "q":
+                    while let x1 = readNum(), let y1 = readNum(),
+                          let x = readNum(), let y = readNum() {
+                        let p1 = cmd == "Q" ? CGPoint(x: x1, y: y1) : CGPoint(x: cur.x + x1, y: cur.y + y1)
+                        let p  = cmd == "Q" ? CGPoint(x: x, y: y)   : CGPoint(x: cur.x + x, y: cur.y + y)
+                        path.addQuadCurve(to: p, control: p1)
+                        cur = p; lastControl = p1
+                    }
+                case "T", "t":
+                    while let x = readNum(), let y = readNum() {
+                        let p = cmd == "T" ? CGPoint(x: x, y: y) : CGPoint(x: cur.x + x, y: cur.y + y)
+                        let ctrl: CGPoint
+                        if let lc = lastControl,
+                           lastCmd == "Q" || lastCmd == "q" || lastCmd == "T" || lastCmd == "t" {
+                            ctrl = CGPoint(x: 2 * cur.x - lc.x, y: 2 * cur.y - lc.y)
+                        } else {
+                            ctrl = cur
+                        }
+                        path.addQuadCurve(to: p, control: ctrl)
+                        cur = p; lastControl = ctrl
+                    }
+                case "Z", "z":
+                    path.closeSubpath(); cur = start; lastControl = nil
+                default:
+                    // 未知命令：跳过其参数直到下一个字母
+                    while i < chars.count, !chars[i].isLetter { i += 1 }
+                }
+                lastCmd = cmd
+            } else {
+                i += 1 // 隐式重复命令时跳过杂散字符
+            }
+        }
+        return path
+    }
+}
+
+// MARK: - 动画计算（时间 t 秒 → 位移/旋转/缩放/透明度）
+
+private struct AnimState {
+    var translate: CGSize = .zero
+    var rotation: Double = 0
+    var scale: Double = 1
+    var opacity: Double = 1
+}
+
+private func animState(_ a: DecorAnim?, t: Double) -> AnimState {
+    guard let a = a, let dur = a.dur, dur > 0 else { return AnimState() }
+    let phase = a.phase ?? 0
+    let k = 2 * Double.pi * (t / dur) + phase
+    let amp = a.amp ?? 1
+    var s = AnimState()
+    switch a.type {
+    case "drift", "translate":
+        s.translate.width = sin(k) * amp
+    case "float":
+        s.translate.height = sin(k) * amp
+    case "swing":
+        s.rotation = sin(k) * amp
+    case "orbit":
+        s.translate.width = cos(k) * amp
+        s.translate.height = sin(k) * amp * 0.4
+    case "pulse", "ripple":
+        let v = (sin(k) + 1) / 2
+        let lo = a.values?.first ?? 0.4
+        let hi = a.values?.last ?? 1.0
+        s.opacity = lo + v * (hi - lo)
+        s.scale = 1 + v * 0.06
+    case "opacity":
+        s.opacity = 0.5 + 0.5 * sin(k)
+    default:
+        break
+    }
+    return s
+}
+
+// MARK: - 通用装饰层视图
+
+struct GenericDecorLayer: View {
+    let doc: DecorDoc
+    var designSize: CGSize = CGSize(width: 852, height: 393)
+    var fontName: String = "Noto Serif SC"   // 若未打包该字体，自动回退系统宋体
+
+    var body: some View {
+        GeometryReader { geo in
+            let scale = min(geo.size.width / designSize.width,
+                            geo.size.height / designSize.height)
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+                Canvas { ctx, size in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    // 等比缩放并居中（对应网页 preserveAspectRatio="xMidYMid meet"）
+                    ctx.translateBy(x: (size.width - designSize.width * scale) / 2,
+                                     y: (size.height - designSize.height * scale) / 2)
+                    ctx.scaleBy(x: scale, y: scale)
+                    for el in doc.elements {
+                        drawElement(el, ctx: &ctx, t: t)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    // MARK: 单元素绘制（含动画变换）
+
+    private func drawElement(_ el: DecorElement, ctx: inout GraphicsContext, t: Double) {
+        let anchor = CGPoint(x: el.cx ?? el.x ?? 0, y: el.cy ?? el.y ?? 0)
+        let st = animState(el.anim, t: t)
+
+        ctx.saveState()
+        // 绕锚点做旋转/缩放，同时叠加位移
+        ctx.translateBy(x: anchor.x + st.translate.width, y: anchor.y + st.translate.height)
+        if st.rotation != 0 { ctx.rotate(Angle(radians: st.rotation * .pi / 180.0)) }
+        if st.scale != 1 { ctx.scaleBy(x: st.scale, y: st.scale) }
+        ctx.translateBy(x: -anchor.x, y: -anchor.y)
+        ctx.opacity = (el.op ?? 1) * st.opacity
+
+        switch el.t {
+        case "circle":
+            let r = el.r ?? 0
+            let rect = CGRect(x: (el.cx ?? 0) - r, y: (el.cy ?? 0) - r, width: 2 * r, height: 2 * r)
+            paintShape(Path(ellipseIn: rect), el: el, ctx: &ctx)
+
+        case "ellipse":
+            let rx = el.rx ?? 0, ry = el.ry ?? 0
+            let rect = CGRect(x: (el.cx ?? 0) - rx, y: (el.cy ?? 0) - ry, width: 2 * rx, height: 2 * ry)
+            paintShape(Path(ellipseIn: rect), el: el, ctx: &ctx)
+
+        case "rect":
+            let rect = CGRect(x: el.x ?? 0, y: el.y ?? 0, width: el.w ?? 0, height: el.h ?? 0)
+            let p = Path(roundedRect: rect, cornerRadius: el.r ?? 0)
+            paintShape(p, el: el, ctx: &ctx)
+
+        case "line":
+            var p = Path()
+            p.move(to: CGPoint(x: el.x1 ?? 0, y: el.y1 ?? 0))
+            p.addLine(to: CGPoint(x: el.x2 ?? 0, y: el.y2 ?? 0))
+            if let stroke = el.stroke {
+                ctx.stroke(p, with: .color(Color(hex: stroke)),
+                           lineWidth: el.sw ?? 1,
+                           lineCap: (el.cap == "round") ? .round : .butt)
+            }
+
+        case "path":
+            if let d = el.d {
+                paintShape(SVGPathParser.parse(d), el: el, ctx: &ctx)
+            }
+
+        case "text":
+            drawText(el, ctx: &ctx)
+
+        case "image":
+            if let src = el.src, let img = UIImage(named: src) {
+                let rect = CGRect(x: el.x ?? 0, y: el.y ?? 0,
+                                   width: el.w ?? designSize.width,
+                                   height: el.h ?? designSize.height)
+                ctx.draw(Image(uiImage: img), in: rect)
+            }
+
+        case "group":
+            if let children = el.children {
+                for child in children { drawElement(child, ctx: &ctx, t: t) }
+            }
+
+        default:
+            break
+        }
+        ctx.restoreState()
+    }
+
+    // 统一处理 fill + stroke
+    private func paintShape(_ p: Path, el: DecorElement, ctx: inout GraphicsContext) {
+        if let fill = el.fill, fill != "none" {
+            ctx.fill(p, with: .color(Color(hex: fill)))
+        }
+        if let stroke = el.stroke, stroke != "none" {
+            ctx.stroke(p, with: .color(Color(hex: stroke)),
+                       lineWidth: el.sw ?? 1,
+                       lineCap: (el.cap == "round") ? .round : .butt,
+                       lineJoin: (el.join == "round") ? .round : .miter)
+        }
+    }
+
+    // 文字（支持竖排逐字 + 描边 + 印章）
+    private func drawText(_ el: DecorElement, ctx: inout GraphicsContext) {
+        guard let str = el.text else { return }
+        let size = el.size ?? 13.5
+        let weight = fontWeight(el.weight)
+        let col = Color(hex: el.color ?? "#ffffff")
+        let font = Font.custom(fontName, size: size).weight(weight)
+        let strokeW = el.sw ?? 0
+        let strokeCol = el.stroke
+
+        if el.vertical == true {
+            let chars = Array(str)
+            let sp = el.spacing ?? 16.5
+            let cx = el.x ?? 0
+            let y0 = el.y ?? 0
+            for (i, ch) in chars.enumerated() {
+                let p = CGPoint(x: cx, y: y0 + Double(i) * sp)
+                drawGlyph(String(ch), at: p, font: font, fill: col,
+                          stroke: strokeCol, strokeW: strokeW, anchor: .center, ctx: &ctx)
+            }
+            if let seal = el.seal { drawSeal(seal, ctx: &ctx) }
+        } else {
+            let anchor: UnitPoint = (el.anchor == "start") ? .leading : .center
+            let p = CGPoint(x: el.x ?? 0, y: el.y ?? 0)
+            drawGlyph(str, at: p, font: font, fill: col,
+                      stroke: strokeCol, strokeW: strokeW, anchor: anchor, ctx: &ctx)
+        }
+    }
+
+    // 模拟 SVG paint-order:stroke：先沿 8 方向画描边色副本，再画主色文字
+    private func drawGlyph(_ s: String, at p: CGPoint, font: Font, fill: Color,
+                           stroke: String?, strokeW: Double, anchor: UnitPoint,
+                           ctx: inout GraphicsContext) {
+        if let stroke = stroke, strokeW > 0 {
+            let sc = Color(hex: stroke)
+            let off = strokeW * 0.45
+            let dirs: [(Double, Double)] = [
+                (1, 0), (-1, 0), (0, 1), (0, -1),
+                (0.707, 0.707), (-0.707, 0.707), (0.707, -0.707), (-0.707, -0.707)
+            ]
+            for (dx, dy) in dirs {
+                ctx.draw(Text(s).font(font).foregroundColor(sc),
+                         at: CGPoint(x: p.x + dx * off, y: p.y + dy * off), anchor: anchor)
+            }
+        }
+        ctx.draw(Text(s).font(font).foregroundColor(fill), at: p, anchor: anchor)
+    }
+
+    private func drawSeal(_ s: DecorSeal, ctx: inout GraphicsContext) {
+        let rect = CGRect(x: s.x - 6.5, y: s.y, width: 13, height: 13)
+        let p = Path(roundedRect: rect, cornerRadius: 2)
+        ctx.fill(p, with: .color(Color(hex: "#b23a2e")))
+        ctx.stroke(p, with: .color(Color(hex: "#e8c874")), lineWidth: 0.7)
+        let f = Font.custom(fontName, size: s.size ?? 9.5).weight(.bold)
+        ctx.draw(Text(s.text).font(f).foregroundColor(Color(hex: "#f6e6d8")),
+                 at: CGPoint(x: s.x, y: s.y + 6.5), anchor: .center)
+    }
+
+    private func fontWeight(_ w: Int?) -> Font.Weight {
+        switch w ?? 400 {
+        case 700...: return .bold
+        case 600..<700: return .semibold
+        case 500..<600: return .medium
+        default: return .regular
+        }
+    }
+}
+
+// MARK: - 便捷解码（CustomSkin.decorJSON 字符串 → DecorDoc）
+
+extension DecorDoc {
+    static func decode(from json: String?) -> DecorDoc? {
+        guard let json = json, let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(DecorDoc.self, from: data)
+    }
+}

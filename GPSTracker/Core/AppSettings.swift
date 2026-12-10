@@ -420,9 +420,16 @@ final class AppSettings: ObservableObject {
         CustomSkinManager.shared.skin?.motion ?? ""
     }
 
-    /// 【v2.9.0】浅底皮肤（白地青花等）：盘面需转浅底深字，避免深色字画在黑盘上看不清。
+    /// 【v2.9.0/v2.10.0】浅底皮肤（白地青花 white / 宣纸水墨 paper）：
+    /// 盘面需转浅底深字，避免深色字画在黑盘上看不清。
     var isLightSkin: Bool {
-        currentSkinMotion == "white"
+        currentSkinMotion == "white" || currentSkinMotion == "paper"
+    }
+
+    /// 【v2.10.0 B方案】当前皮肤的声明式装饰文档（来自网页 decor 数据）。
+    /// 非空时 SpeedometerView 挂载 GenericDecorLayer 通用渲染器。
+    var currentDecorDoc: DecorDoc? {
+        CustomSkinManager.shared.skin?.decorDoc
     }
 
     /// 【v2.2.1】背景交互：点击开窗外的氛围区，循环切换下一套内置成套皮肤。

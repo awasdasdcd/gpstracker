@@ -43,6 +43,13 @@ struct CustomSkin: Equatable {
     // 通用字段：任何新皮肤导入即带上，渲染层按 fx 自动套对应特效，不硬编码皮肤名。
     var fx: String = ""               // 来自 DIAL_SKINS.fx
     var motion: String = ""           // 来自 MASK_SKINS.motion
+    /// 【v2.10.0 B方案】网页 MASK_SKINS[key].decor 的原始 JSON 字面量（{canvas,elements}）。
+    /// 由 SkinJSParser 括号配对提取，交给 GenericDecorLayer 通用渲染器解释执行。
+    /// 为空表示该皮肤无声明式装饰（走传统 wash / motion 分支）。
+    var decorJSON: String? = nil
+
+    /// 解码后的装饰文档（供渲染层直接消费）。
+    var decorDoc: DecorDoc? { DecorDoc.decode(from: decorJSON) }
 
     var displayName: String { name.isEmpty ? "网址皮肤" : name }
 
@@ -114,6 +121,47 @@ enum SkinJSParser {
         return ns.substring(with: m.range(at: 1))
     }
 
+    /// 【v2.10.0 B方案】从皮肤对象体里提取 `decor:{...}`（或 `decor:[...]`）的原文。
+    /// 大括号/中括号配对扫描，忽略字符串内的括号与转义，返回含外层括号的合法 JSON 字面量。
+    /// 网页实际写法是对象 `decor:{"canvas":{...},"elements":[...]}`，故同时支持 `{` 与 `[` 起始。
+    static func decorLiteral(_ body: String, key: String = "decor") -> String? {
+        guard let range = body.range(of: key) else { return nil }
+        var i = range.upperBound
+        // 找到 decor 后面第一个 { 或 [（跳过空白、冒号）
+        var open: Character? = nil
+        while i < body.endIndex {
+            let c = body[i]
+            if c == "{" || c == "[" { open = c; break }
+            if c == "," || c == "}" { return nil }   // 越界到下一字段，说明没有 decor
+            i = body.index(after: i)
+        }
+        guard let openChar = open else { return nil }
+        let closeChar: Character = (openChar == "{") ? "}" : "]"
+        let start = i
+        var depth = 0
+        var inStr = false
+        var esc = false
+        while i < body.endIndex {
+            let c = body[i]
+            if inStr {
+                if esc { esc = false }
+                else if c == "\\" { esc = true }
+                else if c == "\"" { inStr = false }
+            } else {
+                if c == "\"" { inStr = true }
+                else if c == openChar { depth += 1 }
+                else if c == closeChar {
+                    depth -= 1
+                    if depth == 0 {
+                        return String(body[start...i])   // 含外层括号 → 合法 JSON
+                    }
+                }
+            }
+            i = body.index(after: i)
+        }
+        return nil
+    }
+
     /// 提取数组字段： key:["#aaa","#bbb"]
     static func array(_ body: String, key: String) -> [String] {
         let p = "(?:^|[\\s,])\(key)\\s*:\\s*\\[([^\\]]*)\\]"
@@ -167,7 +215,7 @@ final class CustomSkinManager: ObservableObject {
 
     // MARK: - 存档（纯字典，Codable 友好）
     private func toDict(_ s: CustomSkin) -> [String: Any] {
-        return [
+        var dict: [String: Any] = [
             "name": s.name, "accent": s.accent,
             "dialArc": s.dialArc, "dialTick": s.dialTick, "dialBig": s.dialBig,
             "dialUnit": s.dialUnit, "needle": s.needle, "dialFace": s.dialFace,
@@ -177,6 +225,8 @@ final class CustomSkinManager: ObservableObject {
             "rhythm": s.rhythm, "needleFx": s.needleFx, "bezelStyle": s.bezelStyle,
             "fx": s.fx, "motion": s.motion
         ]
+        if let dj = s.decorJSON { dict["decorJSON"] = dj }
+        return dict
     }
     private static func fromDict(_ d: [String: Any]) -> CustomSkin {
         var s = CustomSkin()
@@ -201,6 +251,7 @@ final class CustomSkinManager: ObservableObject {
         s.bezelStyle = d["bezelStyle"] as? String ?? ""
         s.fx = d["fx"] as? String ?? ""
         s.motion = d["motion"] as? String ?? ""
+        s.decorJSON = d["decorJSON"] as? String
         return s
     }
 
@@ -379,6 +430,37 @@ final class CustomSkinManager: ObservableObject {
             return tail
         }
 
+        /// 【v2.10.0 B方案】取 maskBody 里某个 key 的完整对象体（含外层 {}，括号配平），
+        /// 用于从中提取超长的 decor 字面量（fields 只取 600 字符会截断）。
+        func fullObject(_ body: String?, key: String) -> String {
+            guard let body = body else { return "" }
+            let p = "(?:^|[\\s,])\(key)\\s*:\\s*\\{"
+            guard let re = try? NSRegularExpression(pattern: p, options: []) else { return "" }
+            let ns = body as NSString
+            guard let m = re.firstMatch(in: body, options: [], range: NSRange(location: 0, length: ns.length)) else { return "" }
+            let from = Int(m.range.upperBound) - 1  // 指向 {
+            let brace = body.index(body.startIndex, offsetBy: from)
+            var i = brace
+            var depth = 0, inStr = false, esc = false
+            while i < body.endIndex {
+                let ch = body[i]
+                if inStr {
+                    if esc { esc = false }
+                    else if ch == "\\" { esc = true }
+                    else if ch == "\"" { inStr = false }
+                } else {
+                    if ch == "\"" { inStr = true }
+                    else if ch == "{" { depth += 1 }
+                    else if ch == "}" {
+                        depth -= 1
+                        if depth == 0 { return String(body[brace...i]) }
+                    }
+                }
+                i = body.index(after: i)
+            }
+            return ""
+        }
+
         let m = fields(maskBody, key: maskKey)
         let d = fields(dialBody, key: dialKey)
         let mu = fields(musicBody, key: musicKey)
@@ -396,6 +478,12 @@ final class CustomSkinManager: ObservableObject {
         // 【v2.2.6】盘内特效 fx / 背景动态 motion：通用字段，新皮肤自动带全元素特效
         s.fx = SkinJSParser.string(d, key: "fx") ?? ""
         s.motion = SkinJSParser.string(m, key: "motion") ?? ""
+        // 【v2.10.0 B方案】从 mask 皮肤的完整对象体里抠 decor:{...} 原文字面量。
+        // 网页实际把 decor 挂在 MASK_SKINS[maskKey]（如 paper），用完整对象体避免 600 字符截断。
+        let maskFull = fullObject(maskBody, key: maskKey)
+        if let lit = SkinJSParser.decorLiteral(maskFull) {
+            s.decorJSON = lit
+        }
         s.wash = SkinJSParser.array(m, key: "wash")
         s.background = s.wash.first ?? ""
         // 背景壁纸（v2.2.2）：
@@ -705,6 +793,37 @@ final class CustomSkinManager: ObservableObject {
             let html = String(data: data, encoding: .utf8)
                 ?? String(data: data, encoding: .unicode)
                 ?? String(data: data, encoding: .isoLatin1) ?? ""
+
+            // 【v2.10.0 B方案热推送】URL 带 ?skin=<key> 且网页 PRESETS 有该 key（即使不在内置库，
+            // 如 set_shuimo_paper）→ 直接按该 key 解析套用，decor 数据随链接落地，一键生效。
+            if let rawKey = Self.extractSkinKey(trimmed) {
+                var candidates = [rawKey]
+                if !rawKey.hasPrefix("set_") { candidates.append("set_" + rawKey) }
+                else { candidates.append(String(rawKey.dropFirst(4))) }
+                var hitKey: String? = nil
+                for k in candidates where Self.presetObject(forKey: k, in: html) != nil {
+                    hitKey = k; break
+                }
+                if let k = hitKey, var skin = Self.parse(html, presetKey: k) {
+                    if let pname = Self.presetObject(forKey: k, in: html)
+                        .flatMap({ SkinJSParser.string($0, key: "name") }) {
+                        skin.name = pname
+                    }
+                    DispatchQueue.main.async {
+                        self.skin = skin
+                        self.sourceURL = "链接·\(k)"
+                        self.lastError = ""
+                        UserDefaults.standard.set(self.sourceURL, forKey: self.urlKey)
+                        UserDefaults.standard.set(self.toDict(skin), forKey: self.archiveKey)
+                        self.applyDynamicEffects(skin)
+                        self.linkedSkins = []
+                        let deco = skin.decorDoc != nil ? " · 装饰已载入" : ""
+                        completion(true, "已套用「\(skin.displayName)」\(deco)")
+                    }
+                    return
+                }
+            }
+
             let list = Self.parsePresetList(from: html)
             DispatchQueue.main.async {
                 self.linkedSkins = list
