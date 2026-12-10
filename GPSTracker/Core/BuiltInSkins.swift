@@ -439,10 +439,11 @@ enum SkinLibrary {
                   bezel: "#1c1030", bezelGlow: "#b46bff", rim: "#b46bff", tick: "#ece4ff",
                   bigNum: "#f6f1ff", unit: "#c9a6ff", needle: "#e6dcff", battery: "#ff5cc8",
                   cardBg: "#241240", accent: "#b46bff", fx: "xusong"),
-        // 【v2.5.0】红蓝掌机·Joy-Con（来自 app_17kned0tj1h?skin=set_console 换肤台真实定义）
-        // 左盘青蓝 #38d6f5 / 右盘音乐红 #ff3c28 / 深灰蓝背景、无壁纸 → 中间开窗露真实高德地图+POI。
-        // 这就是用户截图里"地图铺满+蓝色双盘"的完整原生效果（不走 WebView，保住地图与图标）。
-        SkinPreset(key: "set_console", name: "红蓝掌机·Joy-Con", shape: .circle, winShape: .arc,
+        // 【v2.7.1 黑背景修复】红蓝掌机·Joy-Con（来自 app_17kned0tj1h?skin=set_console 换肤台真实定义）
+        // 左盘青蓝 #38d6f5 / 右盘音乐红 #ff3c28 / 深灰蓝背景、无壁纸。
+        // 【根因】原 winShape=.arc 只开中间小窗，窗外是深色 wash(#11141d/#07080d) → 整屏看着是黑背景！
+        // 【修复】改为 .fitDisc：整屏开窗、双盘咬腰，真实高德地图铺满全屏，才是参考图"地图铺满+双盘"效果。
+        SkinPreset(key: "set_console", name: "红蓝掌机·Joy-Con", shape: .circle, winShape: .fitDisc,
                   wallpaper: "", washTop: "#11141d", washBottom: "#07080d",
                   bezel: "#0e2c3a", bezelGlow: "#38d6f5", rim: "#19c3e8", tick: "#e2f8ff",
                   bigNum: "#ffffff", unit: "#9fe8f5", needle: "#bfefff", battery: "#38d6f5",

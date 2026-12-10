@@ -546,6 +546,10 @@ final class CustomSkinManager: ObservableObject {
         UserDefaults.standard.set(self.toDict(s), forKey: archiveKey)
         // 【v2.1.9】内置套系的动态效果即时生效（律动/指针光效/开窗形状）
         applyDynamicEffects(s)
+        // 【v2.7.1 黑背景修复】内置预设的开窗形状是设计的一部分（红蓝掌机=fitDisc 地图铺满），
+        // 必须强制覆盖旧的手动开窗覆盖，否则残留的 .arc 会让整屏变黑背景。
+        // 网址皮肤仍走 applyDynamicEffects 里的 nil 保护，不影响用户手动选择的开窗形状。
+        AppSettings.shared.windowShapeOverride = s.windowShape
     }
 
     /// 【v2.2.9】套用从链接解析出的某个套系（点选选项时调用）。
