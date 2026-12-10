@@ -838,8 +838,8 @@ final class CustomSkinManager: ObservableObject {
     /// 与网址导入互斥（都是设置同一份 skin/skinArchive），但完全离线、不依赖 Bundle。
     func importSkinPackage(from fileURL: URL, completion: @escaping (Bool, String) -> Void) {
         switch SkinPackageImporter.install(zipURL: fileURL) {
-        case .failure(let msg):
-            finish(false, msg, completion)
+        case .failure(let err):
+            finish(false, err.localizedDescription, completion)
         case .success(let result):
             let s = result.skin
             DispatchQueue.main.async {

@@ -19,6 +19,13 @@ import Compression
 
 enum SkinPackageImporter {
 
+    /// Result 的 Failure 必须是 Error；用轻量结构体包装错误信息。
+    struct PackageError: Error, LocalizedError {
+        let msg: String
+        var errorDescription: String? { msg }
+        init(_ m: String) { msg = m }
+    }
+
     struct Installed {
         var skin: CustomSkin
         var packName: String
@@ -32,12 +39,12 @@ enum SkinPackageImporter {
 
     // MARK: - 入口
 
-    static func install(zipURL: URL) -> Result<Installed, String> {
+    static func install(zipURL: URL) -> Result<Installed, PackageError> {
         let data: Data
         do {
             data = try Data(contentsOf: zipURL)
         } catch {
-            return .failure("读取皮肤包失败：\(error.localizedDescription)")
+            return .failure(PackageError("读取皮肤包失败：\(error.localizedDescription)"))
         }
 
         switch unzip(data) {
@@ -47,11 +54,11 @@ enum SkinPackageImporter {
             guard let jsonFile = files.first(where: {
                 ($0.name as NSString).lastPathComponent.lowercased() == "skin.json"
             }) else {
-                return .failure("皮肤包里缺少 skin.json（请用压缩软件把 skin.json 打进包内）")
+                return .failure(PackageError("皮肤包里缺少 skin.json（请用压缩软件把 skin.json 打进包内）"))
             }
             guard let obj = try? JSONSerialization.jsonObject(with: jsonFile.data, options: []),
                   var dict = obj as? [String: Any] else {
-                return .failure("skin.json 不是合法的 JSON 对象")
+                return .failure(PackageError("skin.json 不是合法的 JSON 对象"))
             }
 
             // 允许 skin.json 把 decor 直接写成 JSON 对象/数组（网页导出的 decor），统一转成字符串
@@ -116,9 +123,9 @@ enum SkinPackageImporter {
         UInt32(b[i]) | (UInt32(b[i + 1]) << 8) | (UInt32(b[i + 2]) << 16) | (UInt32(b[i + 3]) << 24)
     }
 
-    private static func unzip(_ data: Data) -> Result<[UnzippedFile], String> {
+    private static func unzip(_ data: Data) -> Result<[UnzippedFile], PackageError> {
         let bytes = [UInt8](data)
-        guard bytes.count >= 22 else { return .failure("皮肤包文件过小或已损坏") }
+        guard bytes.count >= 22 else { return .failure(PackageError("皮肤包文件过小或已损坏")) }
 
         // 从尾部回扫 EOCD（End of Central Directory）
         var eocd: Int? = nil
@@ -128,11 +135,11 @@ enum SkinPackageImporter {
                 if u32(bytes, i) == 0x06054b50 { eocd = i; break }
             }
         }
-        guard let eo = eocd else { return .failure("不是有效的 zip 皮肤包（缺少中央目录）") }
+        guard let eo = eocd else { return .failure(PackageError("不是有效的 zip 皮肤包（缺少中央目录）")) }
 
         let count = Int(u16(bytes, eo + 10))
         let cdOffset = Int(u32(bytes, eo + 16))
-        guard cdOffset >= 0, cdOffset < bytes.count else { return .failure("皮肤包目录偏移异常") }
+        guard cdOffset >= 0, cdOffset < bytes.count else { return .failure(PackageError("皮肤包目录偏移异常")) }
 
         var files: [UnzippedFile] = []
         var p = cdOffset
@@ -179,7 +186,7 @@ enum SkinPackageImporter {
         }
 
         if files.isEmpty {
-            return .failure("皮肤包内没有可读取的文件（或使用了不支持的压缩方式）")
+            return .failure(PackageError("皮肤包内没有可读取的文件（或使用了不支持的压缩方式）"))
         }
         return .success(files)
     }
