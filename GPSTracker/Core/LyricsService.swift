@@ -29,10 +29,27 @@ final class LyricsService: ObservableObject {
     private var cache: [String: [LyricLine]] = [:]
     private var lastKey: String = ""
     private var task: URLSessionDataTask?
+
+    /// 【v2.13.1 歌词防闪】稳定身份锁：某些音乐 App（网易云「有声歌词」）会把
+    /// *当前歌词行* 当成 NowPlaying 的 title 上报，导致 title 每句都变（截图中
+    /// 「他淡淡的」「多数时候生活剧情能有多平」其实都是歌词，不是歌名）。
+    /// 一旦用某首歌成功加载歌词，就锁住 artist+durationBucket；此后同歌手同长度的
+    /// title 抖动一律视为同一首歌，直接复用已加载歌词，不再重新联网搜索。
+    private var lockedIdentity: String = ""
+    /// 上次请求的歌手（稳定锚点，与抖动的 title 无关）
+    private var lastArtist: String = ""
+    /// 防抖任务：title 快速抖动时只处理最后一次
+    private var debounceWork: DispatchWorkItem?
     /// 请求代际：切歌后旧回调一律丢弃，避免两次搜索结果互相覆盖造成歌词错乱
     private var generation: Int = 0
     /// 失败冷却：同一首歌 30s 内不重复请求（避免反复失败拖慢主线程）
     private var failedAt: [String: Date] = [:]
+    /// 【v2.13.1】按稳定身份（歌手+时长）的失败冷却，防止换个歌词行 title 反复搜
+    private var failedIdentityAt: [String: Date] = [:]
+    /// 【v2.13.1】上一次请求的稳定身份，用于识别"歌词行当 title"的抖动
+    private var lastArtistIdentity: String = ""
+    /// 【v2.13.1】正在请求的稳定身份，加载成功后提升为 lockedIdentity
+    private var pendingIdentity: String = ""
 
     // 取行结果缓存（同一时刻被多处调用时只算一次）
     private var cacheT: TimeInterval = -9999
@@ -67,23 +84,59 @@ final class LyricsService: ObservableObject {
         // 同一版本时长抖动（236.1/236.4）不会反复重搜。
         let durBucket = duration > 30 ? Int((duration / 5).rounded()) : 0
         let key = "\(Self.normalize(cleanTitle))|\(Self.normalize(cleanArtist))|\(durBucket)"
+        // 【v2.13.1】稳定身份只看歌手+时长，不含抖动的 title
+        let identity = "\(Self.normalize(cleanArtist))|\(durBucket)"
+
+        // ① 已成功加载过同一首歌（同歌手同长度），title 抖动 → 直接复用，绝不重搜
+        if !lockedIdentity.isEmpty, identity == lockedIdentity, !lines.isEmpty {
+            lastKey = key
+            return
+        }
+        // ② 新 title 命中已加载歌词里的某一行（网易云把歌词行当 title 上报）→ 抖动，忽略
+        if !lines.isEmpty, identity == lastArtistIdentity,
+           lines.contains(where: { Self.isSameLine($0.text, cleanTitle) || $0.text.contains(cleanTitle) }) {
+            lastKey = key
+            return
+        }
+        // ③ 冷启动/时长未知(0)时歌手可能还没上来，先记住；等歌手稳定再判抖动
+        lastArtistIdentity = identity
 
         if key == lastKey { return }
         // 冷却中：不重复打网络（不写 lastKey，30s 后同一首还能自动重试）
         if let t = failedAt[key], Date().timeIntervalSince(t) < 30 {
             return
         }
-
-        if let cached = cache[key], !cached.isEmpty {
-            lastKey = key
-            publish(cached, title: cleanTitle)
+        if let t = failedIdentityAt[identity], Date().timeIntervalSince(t) < 30 {
             return
         }
 
+        // 【v2.13.1 防抖】title 连续抖动（整首歌词逐句上报）时，0.7s 内只响应最后一次，
+        // 避免每句歌词都触发一次「加载中→搜不到→暂无歌词」的闪烁。
+        debounceWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.lastKey != key else { return }
+            self.performRequest(key: key, identity: identity, title: cleanTitle,
+                                artist: cleanArtist, duration: duration)
+        }
+        debounceWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
+    }
+
+    /// 真正执行请求（从 request 拆出，便于防抖调用）
+    private func performRequest(key: String, identity: String, title: String,
+                                artist: String, duration: TimeInterval) {
+        if key == lastKey { return }
+        if let cached = cache[key], !cached.isEmpty {
+            lastKey = key
+            lockedIdentity = identity
+            publish(cached, title: title)
+            return
+        }
         // 命中磁盘缓存：立刻显示，零网络（磁盘读取放到 io 队列，主线程不做 IO）
         lastKey = key
+        pendingIdentity = identity
         let snapKey = key
-        let snapTitle = cleanTitle
+        let snapTitle = title
         io.async { [weak self] in
             guard let self else { return }
             let disk = Self.loadDisk(key: snapKey)
@@ -91,9 +144,10 @@ final class LyricsService: ObservableObject {
                 guard self.lastKey == snapKey else { return }
                 if let disk, !disk.isEmpty {
                     self.cache[snapKey] = disk
+                    self.lockedIdentity = identity
                     self.publish(disk, title: snapTitle)
                 } else {
-                    self.startNetwork(key: snapKey, title: snapTitle, artist: cleanArtist, duration: duration)
+                    self.startNetwork(key: snapKey, title: snapTitle, artist: artist, duration: duration)
                 }
             }
         }
@@ -103,11 +157,44 @@ final class LyricsService: ObservableObject {
     private func startNetwork(key: String, title: String, artist: String, duration: TimeInterval) {
         generation += 1
         loading = true
-        let kw = artist.isEmpty ? title : "\(artist) \(title)"
+        // 【v2.13.1】搜索词优先用「稳定歌手信息」而非抖动的 title：
+        // 网易云「有声歌词」会把当前歌词行当成 title 上报（截图里「他淡淡的」等），
+        // 拿它去搜必然搜不到 → 一直闪「加载中/暂无歌词」。
+        // artist 常含「歌手--歌名」，把 -- 转空格即得标准「歌手 歌名」搜索词。
+        let kw = Self.searchKeyword(title: title, artist: artist)
         // 第一轮：歌手 + 歌名（命中率最高）；没找到同版本再退到「只搜歌名」。
         // 这是解决「搜到别人翻唱 → 歌词整首错位」的关键：多一轮候选池 + 时长硬校验。
         search(keyword: kw, key: key, title: title, artist: artist,
                duration: duration, gen: generation, allowFallback: true)
+    }
+
+    /// 构造稳健搜索词：artist 若含「歌手--歌名/专辑」，转成「歌手 歌名」；
+    /// 仅当 artist 是纯歌手名时才拼上 title。
+    static func searchKeyword(title: String, artist: String) -> String {
+        let a = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !a.isEmpty else { return title }
+        // 含 -- / — / 破折号：说明已带歌名/专辑，直接把它当搜索词（分隔符转空格）
+        var normalized = a
+        for sep in ["--", "——", "—", "-"] {
+            normalized = normalized.replacingOccurrences(of: sep, with: " ")
+        }
+        normalized = normalized.replacingOccurrences(of: "  ", with: " ")
+        normalized = normalized.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 若归一化后 artist 已明显比 title 长（含附加信息），直接用它，避免歌词行污染
+        if normalized.count > title.count { return normalized }
+        return "\(a) \(title)"
+    }
+
+    /// 从「歌手--歌名」里提取歌名部分（用于 title 是歌词行时兜底匹配）。
+    static func songName(fromArtist artist: String) -> String {
+        var a = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        for sep in ["--", "——", "—"] {
+            if let r = a.range(of: sep) {
+                a = String(a[r.upperBound...])
+                break
+            }
+        }
+        return a.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func search(keyword: String, key: String, title: String, artist: String,
@@ -133,7 +220,16 @@ final class LyricsService: ObservableObject {
                 return list
             }()
 
-            if let picked = Self.pickSong(songs, duration: duration, artist: artist, title: title) {
+            // 【v2.13.1】title 可能是被当成歌名上报的歌词行，与真实歌名无关。
+            // 若按 title 匹配不到，再用 artist 里提取的歌名（如「许嵩--忽略不计」→「忽略不计」）重试。
+            let picked: Int?
+            if let p = Self.pickSong(songs, duration: duration, artist: artist, title: title) {
+                picked = p
+            } else {
+                picked = Self.pickSong(songs, duration: duration, artist: artist,
+                                       title: Self.songName(fromArtist: artist))
+            }
+            if let picked {
                 self.fetchLyric(songId: picked, key: key, title: title, gen: gen)
             } else if allowFallback && !songs.isEmpty {
                 // 回主线程再发第二轮，保证 task/generation 都只在主线程被改写
@@ -240,9 +336,10 @@ final class LyricsService: ObservableObject {
 
     private func fail(key: String) {
         failedAt[key] = Date()
+        if !pendingIdentity.isEmpty { failedIdentityAt[pendingIdentity] = Date() }
         DispatchQueue.main.async {
             self.loading = false
-            // 允许之后重试（但由 failedAt 冷却兜住）
+            // 允许之后重试（但由 failedAt / failedIdentityAt 冷却兜住）
             self.lastKey = ""
             if self.loadedTitle.isEmpty { self.lines = [] }
         }
@@ -253,6 +350,8 @@ final class LyricsService: ObservableObject {
             self.lines = parsed
             self.loadedTitle = title
             self.loading = false
+            // 【v2.13.1】加载成功 → 锁定稳定身份，此后同歌手同长度的 title 抖动不再重搜
+            if !self.pendingIdentity.isEmpty { self.lockedIdentity = self.pendingIdentity }
             self.cacheT = -9999           // 换歌后取行缓存作废
         }
     }
