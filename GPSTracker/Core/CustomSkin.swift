@@ -198,6 +198,8 @@ final class CustomSkinManager: ObservableObject {
     @Published var externalImportNotice: String = ""
 
     private init() {
+        // 【v2.11.4】确保"皮肤包"收件文件夹存在（用户在文件 App 把 zip 丢进这里，App 自动识别）
+        Self.ensureDropFolder()
         sourceURL = UserDefaults.standard.string(forKey: urlKey) ?? ""
         if let d = UserDefaults.standard.dictionary(forKey: archiveKey) {
             skin = Self.fromDict(d)
@@ -882,26 +884,40 @@ final class CustomSkinManager: ObservableObject {
         }
     }
 
-    // MARK: - 【v2.11.3】文档目录扫描导入（微信/文件App/数据线把 zip 丢进 App 目录 → 回前台自动注入）
-    /// 绕开 iOS「点 zip 会展开、分享面板 security-scope 读不到」两个死穴：
-    /// 用户只需把皮肤包 zip 放进本 App 的「文件共享」目录（Documents），App 每次回前台扫描一次。
-    /// 扫描范围：Documents 根目录 + Documents/Inbox（微信/其他 App 分享文件落这里）。
-    /// 找到的 zip / 含 skin.json 的文件夹 → 导入 → 成功后把包移入「已导入」子目录，避免重复套用。
-    private let importedDirName = "SkinPacks/Imported"
-    private let scanDoneKey = "gpstracker.lastImportedPack"
+    // MARK: - 【v2.11.4】"皮肤包"文件夹自动识别（把 zip 丢进这个文件夹 → App 回前台自动注入）
+    /// 用户在文件 App →「我的 iPhone」→「车速表」→「皮肤包」文件夹，把 zip 放进去；
+    /// App 每次回前台 / 点「扫描包」时扫描这个文件夹，找到 zip 或含 skin.json 的文件夹即注入。
+    /// 成功后把包移进同目录的「已导入」子文件夹（靠文件消失防重复，同一包改内容再放也能重新导入）。
+    /// 兼容：仍扫 Documents 根目录和 Inbox（微信分享落点），方便不想建文件夹的用户。
+    private let importedSubfolder = "已导入"
+
+    /// 收件文件夹 URL，不存在则创建（文件名用中文，文件 App 里一眼能认出）。
+    static func dropFolderURL() -> URL? {
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
+        let dir = docs.appendingPathComponent("皮肤包", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    private static func ensureDropFolder() { _ = dropFolderURL() }
 
     func scanInboxForSkinPacks() {
         let fm = FileManager.default
         guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let drop = Self.dropFolderURL() ?? docs
         let inbox = docs.appendingPathComponent("Inbox", isDirectory: true)
+        let imported = drop.appendingPathComponent(importedSubfolder, isDirectory: true)
 
         var candidates: [URL] = []
-        // 只取 Documents 根目录 + Inbox 顶层，不递归（避免把已导入的、壁纸目录都算进来）
-        for dir in [docs, inbox] {
+        // 认准"皮肤包"文件夹优先，兼容 Documents 根目录 + Inbox；不递归、跳过"已导入"子文件夹
+        for dir in [drop, docs, inbox] {
             guard let items = try? fm.contentsOfDirectory(at: dir,
                     includingPropertiesForKeys: [.contentModificationDateKey],
                     options: [.skipsHiddenFiles]) else { continue }
             for item in items {
+                if item.path == imported.path { continue }  // 跳过已导入归档
                 let ext = item.pathExtension.lowercased()
                 if ext == "zip" {
                     candidates.append(item)
@@ -924,19 +940,16 @@ final class CustomSkinManager: ObservableObject {
         } ?? candidates[0]
 
         let name = newest.lastPathComponent
-        guard name != UserDefaults.standard.string(forKey: scanDoneKey) else { return }  // 已导入过，跳过
-
         Diagnostics.shared.write("skinpack: found \(name)")
-        importSkinPackage(from: newest) { [weak self] ok, msg in
-            guard let self = self else { return }
+        importSkinPackage(from: newest) { ok, msg in
             DispatchQueue.main.async {
                 self.externalImportNotice = msg
                 if ok {
-                    UserDefaults.standard.set(name, forKey: self.scanDoneKey)
-                    // 把包移进已导入目录，防止下次回前台又套一次（失败则保留，便于重试）
-                    let archived = docs.appendingPathComponent(self.importedDirName, isDirectory: true)
-                    try? fm.createDirectory(at: archived, withIntermediateDirectories: true)
-                    try? fm.moveItem(at: newest, to: archived.appendingPathComponent(name))
+                    // 移进"已导入"子文件夹：包从收件夹消失，下次不会重复套用；同名新包再放入仍会导入
+                    try? fm.createDirectory(at: imported, withIntermediateDirectories: true)
+                    let dest = imported.appendingPathComponent(name)
+                    if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
+                    try? fm.moveItem(at: newest, to: dest)
                 }
             }
         }

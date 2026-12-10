@@ -645,7 +645,7 @@ struct SettingsView: View {
                             Image(systemName: "link.badge.plus")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Theme.cyan)
-                            Text("三种来源：①粘贴 ?skin= 链接换配色/动效；②「相册壁纸」选背景图；③zip 皮肤包——把 zip 放进本 App 的「文件」目录（微信存储到文件/文件 App/电脑隔空投送均可），回到 App 自动注入，或点「扫描包」立即导入")
+                            Text("三种来源：①粘贴 ?skin= 链接换配色/动效；②「相册壁纸」选背景图；③zip 皮肤包——在「文件」App→我的 iPhone→车速表→「皮肤包」文件夹，把 zip 放进去，回到 App 自动注入，或点「扫描包」立即导入")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textDim)
                         }
