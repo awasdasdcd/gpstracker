@@ -158,19 +158,20 @@ struct ConsoleGameLayer: View {
             energyBar(x: w - 146 * scale, y: gy, width: 140 * scale,
                       color: C("#ff3c28"), deep: C("#2c0d0a"), t: t, animated: animated, phase: 1.4)
 
-            // 漂浮金币（左下2 + 右下2）：上下浮动 + 翻转
-            coinView(r: 7 * scale, phase: t, spin: animated,
-                     float: animated ? CGFloat(sin(t * 2.2)) * 3 * scale : 0)
-                .position(x: 36 * scale, y: gy - 14 * scale)
-            coinView(r: 7.5 * scale, phase: t + 0.8, spin: animated,
-                     float: animated ? CGFloat(sin(t * 2.2 + 0.8)) * 3 * scale : 0)
-                .position(x: 110 * scale, y: gy - 20 * scale)
-            coinView(r: 7.5 * scale, phase: t + 1.6, spin: animated,
-                     float: animated ? CGFloat(sin(t * 2.2 + 1.6)) * 3 * scale : 0)
-                .position(x: w - 110 * scale, y: gy - 20 * scale)
-            coinView(r: 7 * scale, phase: t + 2.4, spin: animated,
-                     float: animated ? CGFloat(sin(t * 2.2 + 2.4)) * 3 * scale : 0)
-                .position(x: w - 36 * scale, y: gy - 14 * scale)
+            // 漂浮金币（左下2 + 右下2）：翻转 + 上下浮动。
+            // 浮动直接并入 position 的 y（offset 若在 position 之后会被锚定吞掉），确保动画可见。
+            coinView(r: 7 * scale, phase: t, spin: animated)
+                .position(x: 36 * scale,
+                          y: gy - 14 * scale + (animated ? CGFloat(sin(t * 2.2)) * 3 * scale : 0))
+            coinView(r: 7.5 * scale, phase: t + 0.8, spin: animated)
+                .position(x: 110 * scale,
+                          y: gy - 20 * scale + (animated ? CGFloat(sin(t * 2.2 + 0.8)) * 3 * scale : 0))
+            coinView(r: 7.5 * scale, phase: t + 1.6, spin: animated)
+                .position(x: w - 110 * scale,
+                          y: gy - 20 * scale + (animated ? CGFloat(sin(t * 2.2 + 1.6)) * 3 * scale : 0))
+            coinView(r: 7 * scale, phase: t + 2.4, spin: animated)
+                .position(x: w - 36 * scale,
+                          y: gy - 14 * scale + (animated ? CGFloat(sin(t * 2.2 + 2.4)) * 3 * scale : 0))
 
             // 跑动小人：左右青/红主将 + 黄小兵（来回跑 + 上下跳 + 双腿交替）
             runner(x: 78 * scale, y: gy, color: C("#19c3e8"), deep: C("#0a5a72"),
