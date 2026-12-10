@@ -100,6 +100,8 @@ struct DialBackdrop: View {
     var size: CGFloat          // 盘面直径
     var palette: SkinPalette = DialSkin.classic.palette
     var face: Color = .black
+    /// 【v2.9.0】浅底皮肤（白地青花）覆盖盘面底色为浅色，避免深字画在黑盘上看不清；nil=用 face
+    var faceOverride: Color? = nil
     /// AI 绘制的盘面纹理资源名；非空且资源存在时替代纯色盘面
     var faceImage: String? = nil
     /// 盘面外形：nil=自动跟随当前皮肤（v2.0.5 形状加载）。显式传入可覆盖。
@@ -108,6 +110,8 @@ struct DialBackdrop: View {
     var glowBoost: Bool = false
 
     private var r: CGFloat { size / 2 }
+    /// 浅底皮肤时用覆盖色，否则用传入的 face
+    private var effectiveFace: Color { faceOverride ?? face }
     private var bezelGlowRadius: CGFloat { glowBoost ? r * 0.40 : r * 0.18 }
     private var bezelGlowOpacity: Double { glowBoost ? 1.0 : 0.9 }
     /// 当前生效形状：优先显式指定，否则读当前皮肤（内置/网址）
@@ -163,7 +167,7 @@ struct DialBackdrop: View {
                                         center: .center, startRadius: 0, endRadius: size * 0.40)
                     .clipShape(Circle()))
         } else {
-            Circle().fill(face).frame(width: size, height: size)
+            Circle().fill(effectiveFace).frame(width: size, height: size)
         }
     }
 
@@ -179,7 +183,7 @@ struct DialBackdrop: View {
                                         center: .center, startRadius: 0, endRadius: size * 0.40)
                     .clipShape(sq))
         } else {
-            sq.fill(face).frame(width: size, height: size)
+            sq.fill(effectiveFace).frame(width: size, height: size)
         }
     }
 }
@@ -195,6 +199,8 @@ struct SpeedDialView: View {
     var hasFix: Bool
     var size: CGFloat            // 盘面直径
     var palette: SkinPalette
+    /// 【v2.9.0】浅底皮肤（白地青花）时把盘面转浅底深字
+    var lightFace: Bool = false
     var skin: DialSkin = .classic
     var style: DialStyle = .classic
     /// v2.1.2：指针样式 / 特效 / 边框辉光（来自换肤台 NEEDLE_STYLES / NEEDLE_FX / BEZEL_STYLES）
@@ -291,6 +297,7 @@ struct SpeedDialView: View {
     private var classicDial: some View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor,
+                         faceOverride: lightFace ? palette.bezel : nil,
                          faceImage: skin.faceImage, glowBoost: bezelGlowBoost)
 
             // 皮肤主题弧：随速度填充，让每套皮肤在速度盘上一眼可辨
@@ -486,6 +493,8 @@ struct MusicDialView: View {
     var batteryLevel: Int
     var charging: Bool
     var palette: SkinPalette
+    /// 【v2.9.0】浅底皮肤（白地青花）时盘面转浅底
+    var lightFace: Bool = false
     var skin: DialSkin = .classic
     var lyricsEnabled: Bool = true
     var face: MusicFace = .cover
@@ -506,7 +515,8 @@ struct MusicDialView: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor,
+                         faceOverride: lightFace ? palette.bezel : nil, faceImage: skin.faceImage)
 
             // 外圈小点
             ForEach(0..<DialG.dotN, id: \.self) { i in

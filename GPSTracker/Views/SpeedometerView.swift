@@ -42,6 +42,12 @@ struct SpeedometerView: View {
         settings.darkGameMode && settings.currentSkinFx == "console"
     }
 
+    /// 【v2.9.0】数据驱动装饰层是否显示：皮肤 motion 为已知装饰标识时。
+    /// 与 console 游戏层互斥（console 有自己的 HUD 层）。
+    private var showsSkinDecorLayer: Bool {
+        !showsConsoleGameLayer && SkinDecorLayer.supports(settings.currentSkinMotion)
+    }
+
     private var nativeBody: some View {
         GeometryReader { geo in
             // 基准半径 × 用户捏合缩放（v2.0.5）
@@ -102,6 +108,16 @@ struct SpeedometerView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 
+                // 【v2.9.0】数据驱动装饰层：按皮肤 motion 分发（江南烟雨/白地青花等）。
+                // 新皮肤只要在内置库/网页定义里带 motion 即自动出装饰，无需改渲染代码。
+                // spriteMode 0=关动效；1/2=开（雨丝/雾/水波持续动画）。
+                if showsSkinDecorLayer {
+                    SkinDecorLayer(motion: settings.currentSkinMotion,
+                                   size: geo.size,
+                                   animated: settings.consoleSpriteMode != 0)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
                               maxScale: settings.unit == .kmh ? 180 : 120,
                               unit: settings.unit.short,
@@ -109,6 +125,7 @@ struct SpeedometerView: View {
                               hasFix: loc.hasFix,
                               size: faceR * 2,
                               palette: settings.effectivePalette,
+                              lightFace: settings.isLightSkin,
                               skin: settings.skin,
                               style: settings.dialStyle,
                               needleStyle: settings.needleStyle,
@@ -139,6 +156,7 @@ struct SpeedometerView: View {
                               charging: battery.charging,
                               // 【v2.7.2】红蓝掌机：右盘走 Joy-Con 红主题，左盘仍青 → 左青右红。
                               palette: musicPalette,
+                              lightFace: settings.isLightSkin,
                               skin: settings.skin,
                               lyricsEnabled: settings.lyricsEnabled,
                               face: settings.musicFace,

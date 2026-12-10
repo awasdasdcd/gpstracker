@@ -126,6 +126,10 @@ struct SkinPreset: Identifiable, Hashable {
     let accent: String
     /// 【v2.2.6】盘内特效标识（来自换肤台 fx），空=无专属特效。有默认值，旧构造点无需改。
     var fx: String = ""
+    /// 【v2.9.0】背景装饰动效标识（来自换肤台 MASK_SKINS.motion）。
+    /// SkinDecorLayer 按此值分发装饰（yanyu/white/...），实现数据驱动热换肤。
+    /// 有默认值，旧构造点无需改；空时 customSkin 回退用 fx。
+    var motion: String = ""
     var id: String { key }
     /// 是否存在背景壁纸
     var hasWallpaper: Bool { !wallpaper.isEmpty }
@@ -448,6 +452,22 @@ enum SkinLibrary {
                   bezel: "#0e2c3a", bezelGlow: "#38d6f5", rim: "#19c3e8", tick: "#e2f8ff",
                   bigNum: "#ffffff", unit: "#9fe8f5", needle: "#bfefff", battery: "#38d6f5",
                   cardBg: "#3a0e0a", accent: "#38d6f5", fx: "console"),
+        // 【v2.9.0】江南烟雨·古诗词（来自换肤台 app_17kned0tj1h?skin=set_yanyu，三层真实定义）
+        // 烟青灰绿水乡：远山/雾/春燕/斜雨丝/白墙黛瓦/红灯笼/石拱桥/乌篷船油纸伞/竖排诗。
+        // wash 浅色偏灰绿（#24383c→#101c1f），imgSrc 为空——装饰全靠 SkinDecorLayer 的 motion="yanyu" 绘制。
+        SkinPreset(key: "set_yanyu", name: "江南烟雨·古诗词", shape: .circle, winShape: .arc,
+                  wallpaper: "", washTop: "#24383c", washBottom: "#101c1f",
+                  bezel: "#1d3436", bezelGlow: "#a8d0c6", rim: "#6fae9e", tick: "#e8f2ef",
+                  bigNum: "#f4faf8", unit: "#e3c074", needle: "#f0d28a", battery: "#d9573a",
+                  cardBg: "#1d3436", accent: "#a8d0c6", motion: "yanyu"),
+        // 【v2.9.0】白地青花·瓷韵（来自换肤台 ?skin=set_qinghua_white，三层真实定义）
+        // 浅底深字：白瓷青白底 + 钴蓝青花（水波/莲花/竖排诗）。lightStyle 让盘面转浅底深字。
+        SkinPreset(key: "set_qinghua_white", name: "白地青花·瓷韵", shape: .circle, winShape: .arc,
+                  wallpaper: "", washTop: "#f4f9fd", washBottom: "#d8e7f3",
+                  bezel: "#fbfdff", bezelGlow: "#1f5fa8", rim: "#2f6fb8", tick: "#1f5fa8",
+                  bigNum: "#123a66", unit: "#1f5fa8", needle: "#123a66", battery: "#d9573a",
+                  // 音乐卡用中蓝而非网页浅白：App 音乐盘文字为白色，蓝底保证可读
+                  cardBg: "#2f6fb8", accent: "#1f5fa8", motion: "white"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -506,7 +526,8 @@ enum SkinLibrary {
         s.needleFx = needleFx(forKey: p.key)
         s.bezelStyle = p.bezelGlow.lowercased() == "#38e1d6" ? "glow" : ""
         s.fx = p.fx
-        s.motion = p.fx   // 内置皮肤 motion 复用 fx（换肤台两者常一致）
+        // 【v2.9.0】优先用独立 motion；未设则回退 fx（换肤台两者常一致，保持旧皮肤行为）
+        s.motion = p.motion.isEmpty ? p.fx : p.motion
         return s
     }
 }

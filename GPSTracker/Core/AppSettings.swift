@@ -413,6 +413,18 @@ final class AppSettings: ObservableObject {
         CustomSkinManager.shared.skin?.fx ?? ""
     }
 
+    /// 【v2.9.0】当前皮肤的背景装饰标识（来自换肤台 MASK_SKINS.motion）。
+    /// SkinDecorLayer 按此分发装饰（yanyu/white/...），实现数据驱动热换肤——
+    /// 新皮肤只要在网页定义里带 motion，导入后即自动出对应装饰，无需改渲染代码。
+    var currentSkinMotion: String {
+        CustomSkinManager.shared.skin?.motion ?? ""
+    }
+
+    /// 【v2.9.0】浅底皮肤（白地青花等）：盘面需转浅底深字，避免深色字画在黑盘上看不清。
+    var isLightSkin: Bool {
+        currentSkinMotion == "white"
+    }
+
     /// 【v2.2.1】背景交互：点击开窗外的氛围区，循环切换下一套内置成套皮肤。
     /// 跳过用户已删除的皮肤；网址皮肤(非内置)则从第一套开始。即时生效，无需重启。
     func cycleBackgroundSkin() {
