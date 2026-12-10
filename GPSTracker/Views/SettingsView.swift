@@ -12,6 +12,8 @@ struct SettingsView: View {
     @ObservedObject private var music = NowPlayingService.shared
     @ObservedObject private var road = RoadService.shared
     @ObservedObject private var wallpaper = WallpaperManager.shared
+    // 【v2.11.8】订阅皮肤管理器，导入/删除皮肤后"已导入"分区即时刷新
+    @ObservedObject private var skinMgr = CustomSkinManager.shared
     @State private var logText: String = ""
     @State private var showWallpaperPicker = false
     @State private var pickedWallpaper: UIImage? = nil
@@ -26,6 +28,9 @@ struct SettingsView: View {
     // v2.1.5：长按删除皮肤
     @State private var deleteTarget: SkinPreset? = nil
     @State private var showDeleteConfirm = false
+    // 【v2.11.8】长按删除"已导入"皮肤
+    @State private var deleteImportedTarget: CustomSkinManager.ImportedSkin? = nil
+    @State private var showDeleteImportedConfirm = false
 
     var body: some View {
         ScrollView {
@@ -56,6 +61,18 @@ struct SettingsView: View {
             Button("取消", role: .cancel) { deleteTarget = nil }
         } message: {
             Text("删除后将从皮肤库隐藏，可随时恢复。")
+        }
+        // 【v2.11.8】删除"已导入"皮肤确认弹窗（仅从库移除，重新把 zip 放进文件夹仍可再导入）
+        .alert("移除已导入皮肤「\(deleteImportedTarget?.name ?? "")」？", isPresented: $showDeleteImportedConfirm) {
+            Button("移除", role: .destructive) {
+                if let e = deleteImportedTarget {
+                    CustomSkinManager.shared.deleteImported(e)
+                }
+                deleteImportedTarget = nil
+            }
+            Button("取消", role: .cancel) { deleteImportedTarget = nil }
+        } message: {
+            Text("只从皮肤库移除，不影响当前正在使用的皮肤；把 zip 重新放进「皮肤包」文件夹可再次导入。")
         }
         // 【v2.11.2】相册选壁纸：选完立即落盘 + 关掉遮挡壁纸的深色游戏层 + 清缓存，即时生效
         .sheet(isPresented: $showWallpaperPicker) {
@@ -326,6 +343,64 @@ struct SettingsView: View {
                             showDeleteConfirm = true
                         }
                         .id("\(preset.key)-\(skinVersion)")
+                    }
+                }
+
+                // 【v2.11.8】已导入皮肤分区（zip 丢进"皮肤包"文件夹后自动注册到这里）
+                let imported = CustomSkinManager.shared.importedSkins
+                if !imported.isEmpty {
+                    Divider().background(Theme.stroke)
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.down.on.square.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Theme.cyan)
+                        Text("已导入皮肤 · \(imported.count) 套 · 点选切换，长按移除")
+                            .font(.system(size: 11))
+                            .foregroundColor(Theme.textDim)
+                    }
+                    LazyVGrid(columns: cols, spacing: 10) {
+                        ForEach(imported) { entry in
+                            let selected = CustomSkinManager.shared.sourceURL == entry.source
+                            let importedSkin = entry.skin
+                            VStack(spacing: 5) {
+                                ZStack {
+                                    Circle()
+                                        .fill(LinearGradient(
+                                            colors: [CustomSkin.color(importedSkin.accent, fallback: Theme.cyan),
+                                                     CustomSkin.color(importedSkin.wash.first, fallback: .black)],
+                                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .frame(width: 54, height: 54)
+                                    if selected {
+                                        Circle().stroke(Color.white, lineWidth: 2.5).frame(width: 58, height: 58)
+                                    }
+                                }
+                                Text(entry.name)
+                                    .font(.system(size: 9.5, weight: selected ? .bold : .medium))
+                                    .foregroundColor(selected ? .white : Theme.textDim)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                Text("已导入")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(Theme.textFaint)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 10)
+                                .fill(selected ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.04)))
+                            .overlay(RoundedRectangle(cornerRadius: 10)
+                                .stroke(selected ? Theme.cyan.opacity(0.6) : Color.clear, lineWidth: 1))
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                CustomSkinManager.shared.applyImported(entry)
+                                skinVersion += 1
+                                skinMessage = "已套用「\(entry.name)」"
+                            }
+                            .onLongPressGesture(minimumDuration: 0.5) {
+                                deleteImportedTarget = entry
+                                showDeleteImportedConfirm = true
+                            }
+                            .id("\(entry.key)-\(skinVersion)")
+                        }
                     }
                 }
 

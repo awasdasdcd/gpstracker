@@ -38,7 +38,10 @@ struct AtmosphereLayer: View {
     /// 拖动/缩放盘时腰线随盘实时移动，自动覆盖对应贴盘区域。
     var discBiteRatio: CGFloat = 0.985
     var phoneCornerRatio: CGFloat = 0.12   // 手机边框圆角，占屏幕短边比例（文档 44~47pt）
-    var waistSmoothness: CGFloat = 2.0     // 收腰丝滑度 p：sin^p，越大收得越急（文档默认 2.0）
+    /// 【v2.11.8 开度优化】收腰丝滑度 p：sin^p。p 越大中段腰线越外放、开窗越饱满、
+    /// 地图露出越多，橄榄形两端的尖角拉伸区随之缩小。2.7 比旧默认 2.0 明显更开。
+    /// 盘心处 sin=1 恒为 1 → 贴盘咬合点不受影响，无缝保持。
+    var waistSmoothness: CGFloat = 2.7
 
     /// 【v2.1.9】开窗交互回调：点击=切换形状样式；拖动=调大小（位置永远固定正中）
     var onWindowTap: (() -> Void)? = nil
@@ -51,7 +54,14 @@ struct AtmosphereLayer: View {
 
     private var p: AtmospherePalette { skin.palette }
     /// 沉浸透明时遮罩整体透明度降到很低（只剩极淡暗角与开窗描边）
-    private var veilOpacity: CGFloat { immersiveTransparent ? 0.12 : 1.0 }
+    /// 【v2.11.8 四角半透】fitDisc 贴盘时窗外区几乎只剩屏幕四角，把这层适度半透
+    /// 能让四角拉伸出的暗区透出地图/壁纸，视觉更协调；其他开窗形状保持全不透，
+    /// 避免盘周围大字/刻度失去暗底对比。
+    private var veilOpacity: CGFloat {
+        if immersiveTransparent { return 0.12 }
+        if (windowShape ?? .arc) == .fitDisc { return 0.62 }
+        return 1.0
+    }
     /// 皮肤自带壁纸（从 Bundle 加载）
     private var builtInWallpaper: UIImage? {
         guard !wallpaperName.isEmpty else { return nil }

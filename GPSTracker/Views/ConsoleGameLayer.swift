@@ -42,8 +42,8 @@ struct ConsoleGameLayer: View {
             spot(x: 0.14, color: C("#00b8e6"), op: 0.22 * intensity * ambient)
             spot(x: 0.86, color: C("#ff3c28"), op: 0.20 * intensity * ambient)
 
-            // 4) 四边暗角
-            vignette.opacity(0.65 * intensity * ambient)
+            // 4) 四边暗角 【v2.11.8】减弱，让贴盘开窗四角拉伸区透出更多地图、更协调
+            vignette.opacity(0.46 * intensity * ambient)
 
             // ===== 动态 HUD + 角色层（金币翻转 / 小人跑动 / 能量条流光）=====
             TimelineView(.animation) { timeline in

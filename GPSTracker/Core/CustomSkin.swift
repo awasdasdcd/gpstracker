@@ -197,10 +197,26 @@ final class CustomSkinManager: ObservableObject {
     /// 【v2.11.1】外部打开 zip（长按 zip→用本 App 打开）导入结果，供首页横幅提示。
     @Published var externalImportNotice: String = ""
 
+    // MARK: - 【v2.11.8】已导入皮肤注册表
+    /// zip 皮肤包导入后注册到这里，持久化为字典数组，供皮肤库"已导入"分区展示/点选/删除。
+    /// 每条存：key（唯一 id）、name（显示名）、source（sourceURL，用于选中态）、dict（CustomSkin 字段字典）。
+    private let importedRegistryKey = "gpstracker.importedSkinRegistry"
+    struct ImportedSkin: Identifiable, Equatable {
+        let key: String
+        var name: String
+        var source: String
+        var dict: [String: Any]
+        var id: String { key }
+        var skin: CustomSkin { CustomSkinManager.fromDict(dict) }
+        static func == (a: ImportedSkin, b: ImportedSkin) -> Bool { a.key == b.key && a.source == b.source && a.name == b.name }
+    }
+    @Published var importedSkins: [ImportedSkin] = []
+
     private init() {
         // 【v2.11.4】确保"皮肤包"收件文件夹存在（用户在文件 App 把 zip 丢进这里，App 自动识别）
         Self.ensureDropFolder()
         sourceURL = UserDefaults.standard.string(forKey: urlKey) ?? ""
+        loadImportedRegistry()
         if let d = UserDefaults.standard.dictionary(forKey: archiveKey) {
             skin = Self.fromDict(d)
         } else if let console = SkinLibrary.preset(forKey: "set_console") {
@@ -258,6 +274,65 @@ final class CustomSkinManager: ObservableObject {
         s.motion = d["motion"] as? String ?? ""
         s.decorJSON = d["decorJSON"] as? String
         return s
+    }
+
+    // MARK: - 【v2.11.8】已导入皮肤注册表（皮肤库"已导入"分区数据源）
+    private func loadImportedRegistry() {
+        guard let arr = UserDefaults.standard.array(forKey: importedRegistryKey) as? [[String: Any]] else {
+            importedSkins = []
+            return
+        }
+        importedSkins = arr.compactMap { d in
+            guard let key = d["key"] as? String,
+                  let name = d["name"] as? String,
+                  let source = d["source"] as? String,
+                  let dict = d["dict"] as? [String: Any] else { return nil }
+            return ImportedSkin(key: key, name: name, source: source, dict: dict)
+        }
+    }
+
+    private func saveImportedRegistry() {
+        let arr: [[String: Any]] = importedSkins.map { [
+            "key": $0.key, "name": $0.name, "source": $0.source, "dict": $0.dict
+        ] }
+        UserDefaults.standard.set(arr, forKey: importedRegistryKey)
+    }
+
+    /// 导入成功时把皮肤注册进皮肤库（同名包重复导入会更新覆盖，不重复堆叠）。
+    private func registerImported(skin s: CustomSkin, source: String) {
+        let key = "imported." + source
+        let entry = ImportedSkin(key: key, name: s.displayName, source: source, dict: toDict(s))
+        if let i = importedSkins.firstIndex(where: { $0.key == key }) {
+            importedSkins[i] = entry
+        } else {
+            importedSkins.insert(entry, at: 0)
+        }
+        saveImportedRegistry()
+    }
+
+    /// 皮肤库点选已导入皮肤：从存档 dict 还原并套用（含开窗形状/动效）。
+    func applyImported(_ entry: ImportedSkin) {
+        var s = entry.skin
+        // 与内置套系一致：导出包常缺少 decor，按 key 补内置数据驱动装饰。
+        if s.decorJSON == nil, let decor = BuiltInDecor.json(forKey: entry.key) {
+            s.decorJSON = decor
+            s.motion = ""
+        }
+        skin = s
+        sourceURL = entry.source
+        lastError = ""
+        UserDefaults.standard.set(sourceURL, forKey: urlKey)
+        UserDefaults.standard.set(toDict(s), forKey: archiveKey)
+        applyDynamicEffects(s)
+        // 已导入皮肤自带开窗形状，强制覆盖旧手动值，避免黑背景/错位。
+        AppSettings.shared.windowShapeOverride = s.windowShape
+        SkinWallpaper.clearCache()
+    }
+
+    /// 皮肤库长按删除已导入皮肤（仅从库移除，不影响当前正在用的皮肤）。
+    func deleteImported(_ entry: ImportedSkin) {
+        importedSkins.removeAll { $0.key == entry.key }
+        saveImportedRegistry()
     }
 
     // MARK: - 从网址 / 源码文本 / 本地文件加载
@@ -890,9 +965,11 @@ final class CustomSkinManager: ObservableObject {
                 SkinWallpaper.clearCache()
                 // 【v2.11.5】包内自带壁纸时清掉相册壁纸，否则相册图优先级更高会盖住包内壁纸
                 if result.hasWallpaper { WallpaperManager.shared.clear() }
+                // 【v2.11.8】注册进皮肤库"已导入"分区，之后可随时点选切换
+                self.registerImported(skin: s, source: self.sourceURL)
                 let deco = s.decorDoc != nil ? " · 装饰已载入" : ""
                 let wp = result.hasWallpaper ? " · 壁纸已注入" : ""
-                completion(true, "已注入皮肤包「\(s.displayName)」\(wp)\(deco)")
+                completion(true, "已注入皮肤包「\(s.displayName)」\(wp)\(deco)·已加入皮肤库")
             }
         }
     }
