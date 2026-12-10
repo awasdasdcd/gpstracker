@@ -796,7 +796,7 @@ final class CustomSkinManager: ObservableObject {
 
             // 【v2.10.0 B方案热推送】URL 带 ?skin=<key> 且网页 PRESETS 有该 key（即使不在内置库，
             // 如 set_shuimo_paper）→ 直接按该 key 解析套用，decor 数据随链接落地，一键生效。
-            if let rawKey = Self.extractSkinKey(trimmed) {
+            if let rawKey = Self.extractSkinKey(from: trimmed) {
                 var candidates = [rawKey]
                 if !rawKey.hasPrefix("set_") { candidates.append("set_" + rawKey) }
                 else { candidates.append(String(rawKey.dropFirst(4))) }
