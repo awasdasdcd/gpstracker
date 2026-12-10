@@ -194,6 +194,15 @@ final class AppSettings: ObservableObject {
     @Published var immersiveTransparent: Bool {
         didSet { UserDefaults.standard.set(immersiveTransparent, forKey: "gpstracker.immersiveTransparent") }
     }
+    /// 【v2.11.10】双盘盘面透明模块：车速盘/音乐盘底色三档透明（原样/半透/全透/磨砂）。
+    /// didSet 自增 skinVersion 触发表盘重绘（复用皮肤重绘令牌，无需新增订阅）。
+    @Published var dialTransparency: DialTransparency {
+        didSet {
+            UserDefaults.standard.set(dialTransparency.rawValue, forKey: "gpstracker.dialTransparency")
+            skinVersion += 1
+        }
+    }
+
     /// 【v2.8.0】深色游戏氛围：红蓝掌机专属，铺满整屏的深色 wash+HUD+能量条+金币（地图透出变暗）。
     /// 关闭后回到纯真实地图 + 夜间的观感。默认开启。
     @Published var darkGameMode: Bool {
@@ -349,6 +358,10 @@ final class AppSettings: ObservableObject {
         if let csm = UserDefaults.standard.object(forKey: "gpstracker.consoleSpriteMode") as? Int {
             consoleSpriteMode = csm
         } else { consoleSpriteMode = 2 }
+
+        // 【v2.11.10】盘面透明：默认 solid 原样，升级不影响现有观感
+        let transRaw = UserDefaults.standard.string(forKey: "gpstracker.dialTransparency") ?? ""
+        dialTransparency = DialTransparency(rawValue: transRaw) ?? .solid
 
         let needleRaw = UserDefaults.standard.string(forKey: "gpstracker.needleStyle") ?? ""
         needleStyle = NeedleStyle(rawValue: needleRaw) ?? .standard

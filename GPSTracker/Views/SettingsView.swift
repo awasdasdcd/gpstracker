@@ -554,6 +554,17 @@ struct SettingsView: View {
                     .frame(width: 230)
                 }
 
+                // 【v2.11.10】盘面透明模块：车速盘/音乐盘底色三档透明（另含原样）
+                tuneRow(icon: "circle.lefthalf.filled", title: "盘面透明") {
+                    Picker("", selection: $settings.dialTransparency) {
+                        ForEach(DialTransparency.allCases, id: \.self) { t in
+                            Text(t.label).tag(t)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 230)
+                }
+
                 // v2.1.2：边框辉光增强（来自换肤台 BEZEL_STYLES.glow）
                 tuneRow(icon: "sparkles", title: "边框辉光") {
                     Toggle("", isOn: $settings.bezelGlowBoost)

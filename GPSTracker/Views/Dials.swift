@@ -108,6 +108,8 @@ struct DialBackdrop: View {
     var shape: SkinShape? = nil
     /// v2.1.2：边框辉光增强（来自换肤台 BEZEL_STYLES.glow/glass）
     var glowBoost: Bool = false
+    /// 【v2.11.10】盘面透明档位：原样/半透/全透/磨砂透
+    var transparency: DialTransparency = .solid
 
     private var r: CGFloat { size / 2 }
     /// 浅底皮肤时用覆盖色，否则用传入的 face
@@ -166,8 +168,12 @@ struct DialBackdrop: View {
                 .overlay(RadialGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(0.10)],
                                         center: .center, startRadius: 0, endRadius: size * 0.40)
                     .clipShape(Circle()))
+                // 【v2.11.10】纹理盘面透明：半/全透降整体不透明度，磨砂档叠毛玻璃
+                .opacity(transparency == .clear ? 0 : (transparency == .semi ? 0.5 : 1))
+                .overlay { frostedOverlay(Circle()) }
         } else {
-            Circle().fill(effectiveFace).frame(width: size, height: size)
+            // 【v2.11.10】盘面底色按档位渲染：原样/半透/全透/磨砂
+            faceFill(Circle())
         }
     }
 
@@ -182,8 +188,41 @@ struct DialBackdrop: View {
                 .overlay(RadialGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(0.10)],
                                         center: .center, startRadius: 0, endRadius: size * 0.40)
                     .clipShape(sq))
+                .opacity(transparency == .clear ? 0 : (transparency == .semi ? 0.5 : 1))
+                .overlay { frostedOverlay(sq) }
         } else {
-            sq.fill(effectiveFace).frame(width: size, height: size)
+            faceFill(sq)
+        }
+    }
+
+    /// 【v2.11.10】盘面底色按透明档位填充。
+    /// 全透只留极淡描边底（0），半透 0.5，磨砂保留 0.12 底色再叠毛玻璃。
+    @ViewBuilder
+    private func faceFill<S: Shape>(_ shape: S) -> some View {
+        switch transparency {
+        case .frosted:
+            ZStack {
+                shape.fill(effectiveFace.opacity(0.12))
+                shape.fill(.ultraThinMaterial)
+                shape.fill(effectiveFace.opacity(0.12))
+            }
+            .frame(width: size, height: size)
+        case .clear:
+            shape.fill(Color.clear).frame(width: size, height: size)
+        case .semi:
+            shape.fill(effectiveFace.opacity(0.5)).frame(width: size, height: size)
+        case .solid:
+            shape.fill(effectiveFace).frame(width: size, height: size)
+        }
+    }
+
+    /// 磨砂覆盖层：仅 frosted 档显示，叠在纹理盘面上产生毛玻璃效果
+    @ViewBuilder
+    private func frostedOverlay<S: Shape>(_ shape: S) -> some View {
+        if transparency == .frosted {
+            shape.fill(.ultraThinMaterial)
+                .overlay(shape.fill(effectiveFace.opacity(0.10)))
+                .frame(width: size, height: size)
         }
     }
 }
@@ -220,6 +259,8 @@ struct SpeedDialView: View {
     var naviRemainText: String = ""
     /// 表盘随手机方向旋转的角度（度）；0 表示不旋转
     var headingRotation: Double = 0
+    /// 【v2.11.10】盘面透明档位
+    var transparency: DialTransparency = .solid
 
     private var r: CGFloat { size / 2 }
 
@@ -298,7 +339,8 @@ struct SpeedDialView: View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor,
                          faceOverride: lightFace ? palette.bezel : nil,
-                         faceImage: skin.faceImage, glowBoost: bezelGlowBoost)
+                         faceImage: skin.faceImage, glowBoost: bezelGlowBoost,
+                         transparency: transparency)
 
             // 皮肤主题弧：随速度填充，让每套皮肤在速度盘上一眼可辨
             if fraction > 0.001 {
@@ -506,6 +548,8 @@ struct MusicDialView: View {
     var lyricDelayStep: Int = 0
     /// 【v2.2.6】盘外缘环绕光环特效（xusong/dunhuang）
     var haloStyle: String = ""
+    /// 【v2.11.10】盘面透明档位
+    var transparency: DialTransparency = .solid
 
     @ObservedObject private var music = NowPlayingService.shared
     @ObservedObject private var lyrics = LyricsService.shared
@@ -516,7 +560,8 @@ struct MusicDialView: View {
     var body: some View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor,
-                         faceOverride: lightFace ? palette.bezel : nil, faceImage: skin.faceImage)
+                         faceOverride: lightFace ? palette.bezel : nil, faceImage: skin.faceImage,
+                         transparency: transparency)
 
             // 外圈小点
             ForEach(0..<DialG.dotN, id: \.self) { i in
@@ -602,10 +647,34 @@ struct MusicDialView: View {
         cover
     }
 
+    /// 【v2.11.10】音乐封面图不透明度（按盘面透明档位）
+    private var coverArtOpacity: Double {
+        switch transparency {
+        case .solid: return 1.0
+        case .semi: return 0.62
+        case .clear: return 0.12
+        case .frosted: return 0.38
+        }
+    }
+    /// 压暗渐变强度系数：透明档位下减弱，避免底部一片黑挡住透出的地图
+    private var coverShadeFactor: Double {
+        switch transparency {
+        case .solid: return 1.0
+        case .semi: return 0.7
+        case .clear: return 0.18
+        case .frosted: return 0.5
+        }
+    }
+
     private var cover: some View {
         ZStack {
-            Circle()
-                .fill(palette.cardBg)
+            // 【v2.11.10】底色按透明档位：原样/半透/全透；磨砂档叠毛玻璃
+            if transparency == .frosted {
+                Circle().fill(palette.cardBg.opacity(0.12))
+                Circle().fill(.ultraThinMaterial)
+            } else {
+                Circle().fill(palette.cardBg.opacity(transparency == .clear ? 0 : (transparency == .semi ? 0.5 : 1)))
+            }
 
             if let art = music.artwork {
                 Image(uiImage: art)
@@ -613,17 +682,20 @@ struct MusicDialView: View {
                     .scaledToFill()
                     .frame(width: cardD, height: cardD)
                     .clipped()
+                    .opacity(coverArtOpacity)
             } else {
                 // 无真实封面时，按音乐盘风格渲染装饰（移植自换肤预览台第③层）
                 coverDecoration
+                    .opacity(coverArtOpacity)
             }
 
-            // 压暗渐变：上轻下重，保证圆内文字与歌词可读
+            // 压暗渐变：上轻下重，保证圆内文字与歌词可读（透明档位同步减弱）
             LinearGradient(stops: [.init(color: .black.opacity(0.08), location: 0),
                                    .init(color: .black.opacity(0.18), location: 0.38),
                                    .init(color: .black.opacity(0.55), location: 0.68),
                                    .init(color: .black.opacity(0.88), location: 1)],
                            startPoint: .top, endPoint: .bottom)
+                .opacity(coverShadeFactor)
 
             if music.available {
                 infoOverlay

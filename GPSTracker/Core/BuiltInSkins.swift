@@ -87,6 +87,34 @@ enum NeedleStyle: String, CaseIterable {
     }
 }
 
+/// 【v2.11.10】双盘盘面透明模块：车速盘/音乐盘的盘面底色可切三档透明。
+/// solid=原样默认(升级不影响现有观感)，semi=半透，clear=全透，frosted=磨砂透。
+enum DialTransparency: String, CaseIterable, Identifiable, Equatable {
+    case solid      // 原样（默认）
+    case semi       // 半透：底色降透明度，地图隐约透出
+    case clear      // 全透：底色完全透明，只留刻度/数字/指针
+    case frosted    // 磨砂透：毛玻璃，地图模糊透出
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .solid: return "原样"
+        case .semi: return "半透"
+        case .clear: return "全透"
+        case .frosted: return "磨砂"
+        }
+    }
+    /// 盘面底色透明度（半透 0.5，磨砂保留极淡底色 0.12，全透 0）
+    var faceOpacity: Double {
+        switch self {
+        case .solid: return 1.0
+        case .semi: return 0.5
+        case .clear: return 0.0
+        case .frosted: return 0.12
+        }
+    }
+}
+
 /// 指针特效：来自换肤台 NEEDLE_FX
 enum NeedleFx: String, CaseIterable {
     case off

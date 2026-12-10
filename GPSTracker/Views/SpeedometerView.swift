@@ -150,6 +150,7 @@ struct SpeedometerView: View {
                               needleStyle: settings.needleStyle,
                               needleFx: settings.needleFx,
                               bezelGlowBoost: settings.bezelGlowBoost,
+                              transparency: settings.dialTransparency,
                               rhythm: settings.rhythm,
                               haloStyle: settings.currentSkinFx,
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad,
@@ -183,7 +184,8 @@ struct SpeedometerView: View {
                               lyricRainbow: settings.lyricRainbow,
                               lyricMarquee: settings.lyricMarquee,
                               lyricDelayStep: settings.lyricDelayStep,
-                              haloStyle: settings.currentSkinFx)
+                              haloStyle: settings.currentSkinFx,
+                              transparency: settings.dialTransparency)
                     // 【v2.2.9】音乐盘边框：0=无 1=经典描边 2=音律跳动
                     .overlay {
                         if settings.musicFrameStyle == 2 {
