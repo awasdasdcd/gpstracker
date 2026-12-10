@@ -645,7 +645,7 @@ struct SettingsView: View {
                             Image(systemName: "link.badge.plus")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Theme.cyan)
-                            Text("皮肤配色/动态：粘贴 ?skin= 链接导入套系；背景壁纸：点「相册壁纸」从相册直接选图，选中即生效（无需重做 App）。zip 分享/选文件在 iOS 上不可靠，已改用相册选图")
+                            Text("三种来源：①粘贴 ?skin= 链接换配色/动效；②「相册壁纸」选背景图；③zip 皮肤包——把 zip 放进本 App 的「文件」目录（微信存储到文件/文件 App/电脑隔空投送均可），回到 App 自动注入，或点「扫描包」立即导入")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textDim)
                         }
@@ -696,8 +696,24 @@ struct SettingsView: View {
                                 }
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)
-                                .frame(width: 84, height: 32)
+                                .frame(width: 76, height: 32)
                                 .background(Capsule().fill(Theme.cyan.opacity(0.85)))
+                            }
+                            .buttonStyle(.plain)
+
+                            // 【v2.11.3】扫描包：把 zip 丢进 App 文档目录后，点它立即注入
+                            Button {
+                                skinMessage = "已扫描文档目录（若放入了 zip 皮肤包会自动注入，结果见顶部提示）"
+                                CustomSkinManager.shared.scanInboxForSkinPacks()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.down.doc.fill")
+                                    Text("扫描包")
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 72, height: 32)
+                                .background(Capsule().fill(Theme.blue.opacity(0.85)))
                             }
                             .buttonStyle(.plain)
 

@@ -882,6 +882,66 @@ final class CustomSkinManager: ObservableObject {
         }
     }
 
+    // MARK: - 【v2.11.3】文档目录扫描导入（微信/文件App/数据线把 zip 丢进 App 目录 → 回前台自动注入）
+    /// 绕开 iOS「点 zip 会展开、分享面板 security-scope 读不到」两个死穴：
+    /// 用户只需把皮肤包 zip 放进本 App 的「文件共享」目录（Documents），App 每次回前台扫描一次。
+    /// 扫描范围：Documents 根目录 + Documents/Inbox（微信/其他 App 分享文件落这里）。
+    /// 找到的 zip / 含 skin.json 的文件夹 → 导入 → 成功后把包移入「已导入」子目录，避免重复套用。
+    private let importedDirName = "SkinPacks/Imported"
+    private let scanDoneKey = "gpstracker.lastImportedPack"
+
+    func scanInboxForSkinPacks() {
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let inbox = docs.appendingPathComponent("Inbox", isDirectory: true)
+
+        var candidates: [URL] = []
+        // 只取 Documents 根目录 + Inbox 顶层，不递归（避免把已导入的、壁纸目录都算进来）
+        for dir in [docs, inbox] {
+            guard let items = try? fm.contentsOfDirectory(at: dir,
+                    includingPropertiesForKeys: [.contentModificationDateKey],
+                    options: [.skipsHiddenFiles]) else { continue }
+            for item in items {
+                let ext = item.pathExtension.lowercased()
+                if ext == "zip" {
+                    candidates.append(item)
+                } else {
+                    var isDir: ObjCBool = false
+                    if fm.fileExists(atPath: item.path, isDirectory: &isDir), isDir.boolValue,
+                       fm.fileExists(atPath: item.appendingPathComponent("skin.json").path) {
+                        candidates.append(item)
+                    }
+                }
+            }
+        }
+        guard !candidates.isEmpty else { return }
+
+        // 取最新修改的一个包
+        let newest = candidates.max { a, b in
+            let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return da < db
+        } ?? candidates[0]
+
+        let name = newest.lastPathComponent
+        guard name != UserDefaults.standard.string(forKey: scanDoneKey) else { return }  // 已导入过，跳过
+
+        Diagnostics.shared.write("skinpack: found \(name)")
+        importSkinPackage(from: newest) { [weak self] ok, msg in
+            guard let self = self else { return }
+            DispatchQueue.main.async {
+                self.externalImportNotice = msg
+                if ok {
+                    UserDefaults.standard.set(name, forKey: self.scanDoneKey)
+                    // 把包移进已导入目录，防止下次回前台又套一次（失败则保留，便于重试）
+                    let archived = docs.appendingPathComponent(self.importedDirName, isDirectory: true)
+                    try? fm.createDirectory(at: archived, withIntermediateDirectories: true)
+                    try? fm.moveItem(at: newest, to: archived.appendingPathComponent(name))
+                }
+            }
+        }
+    }
+
     func clear() {
         skin = nil
         sourceURL = ""

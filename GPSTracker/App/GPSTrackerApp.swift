@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct GPSTrackerApp: App {
 
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var settings = AppSettings.shared
     @StateObject private var location = LocationService.shared
     @StateObject private var stats = MotionStats.shared
@@ -27,6 +28,12 @@ struct GPSTrackerApp: App {
                 // 【v2.11.1】文件 App 长按 zip → 共享 → 用本 App 打开，直接注入皮肤包
                 .onOpenURL { url in
                     CustomSkinManager.shared.importExternalFile(url)
+                }
+                // 【v2.11.3】每次回到前台扫描文档目录，自动注入丢进来的 zip 皮肤包
+                .onChange(of: scenePhase) { phase in
+                    if phase == .active {
+                        CustomSkinManager.shared.scanInboxForSkinPacks()
+                    }
                 }
         }
     }
