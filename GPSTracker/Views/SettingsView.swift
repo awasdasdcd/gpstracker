@@ -706,14 +706,16 @@ struct SettingsView: View {
                             }
                         }
                         .fileImporter(isPresented: $showSkinFileImporter,
-                                      allowedContentTypes: [.zip, .plainText, .html]) { result in
+                                      allowedContentTypes: [.zip, .folder, .plainText, .html]) { result in
                             switch result {
                             case .success(let fileURL):
                                 let ok = fileURL.startAccessingSecurityScopedResource()
                                 skinLoading = true
                                 skinMessage = ""
-                                // 【v2.11.0】zip 皮肤包走解压注入；txt/html 走原源码解析
-                                if fileURL.pathExtension.lowercased() == "zip" {
+                                // 【v2.11.1】zip / 已解压文件夹走解压注入；txt/html 走原源码解析
+                                var isDir: ObjCBool = false
+                                let isFolder = FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir) && isDir.boolValue
+                                if fileURL.pathExtension.lowercased() == "zip" || isFolder {
                                     CustomSkinManager.shared.importSkinPackage(from: fileURL) { success, msg in
                                         skinLoading = false
                                         skinMessage = msg

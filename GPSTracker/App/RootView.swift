@@ -30,6 +30,7 @@ struct RootView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var weather: WeatherService
     @ObservedObject private var navi = NavigationService.shared
+    @ObservedObject private var skinMgr = CustomSkinManager.shared
     @State private var tab: MainTab = .speedometer
     @State private var showNaviSearch = false
     @State private var showSplash = AppSettings.shared.splashEnabled
@@ -86,6 +87,26 @@ struct RootView: View {
                 }
 
                 if location.denied { permissionBanner }
+
+                // 【v2.11.1】外部文件导入结果横幅（zip → 用本 App 打开）
+                if !skinMgr.externalImportNotice.isEmpty {
+                    VStack {
+                        HStack(spacing: 8) {
+                            Image(systemName: skinMgr.externalImportNotice.contains("失败") || skinMgr.externalImportNotice.contains("不支持") ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            Text(skinMgr.externalImportNotice)
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(3)
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(skinMgr.externalImportNotice.contains("失败") || skinMgr.externalImportNotice.contains("不支持") ? Theme.red.opacity(0.92) : Theme.cyan.opacity(0.92)))
+                        .padding(.top, 12)
+                        .onTapGesture { skinMgr.externalImportNotice = "" }
+                        Spacer()
+                    }
+                    .transition(.opacity)
+                }
             }
             .background(Color.black.ignoresSafeArea())
             // 【v2.1.6】诗词开屏画面：3 秒自动进入或点击跳过，可朗读

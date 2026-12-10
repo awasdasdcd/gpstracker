@@ -39,18 +39,57 @@ enum SkinPackageImporter {
 
     // MARK: - 入口
 
-    static func install(zipURL: URL) -> Result<Installed, PackageError> {
-        let data: Data
-        do {
-            data = try Data(contentsOf: zipURL)
-        } catch {
-            return .failure(PackageError("读取皮肤包失败：\(error.localizedDescription)"))
+    /// 统一入口：既接受 zip 文件，也接受已解压的文件夹（iOS 文件 App 点 zip 只会展开，
+    /// 所以“选文件夹”是最可靠的兜底方式）。
+    static func install(from url: URL) -> Result<Installed, PackageError> {
+        var isDir: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+
+        let files: [UnzippedFile]
+        if exists && isDir.boolValue {
+            files = filesInDirectory(url)
+        } else {
+            let data: Data
+            do {
+                data = try Data(contentsOf: url)
+            } catch {
+                return .failure(PackageError("读取皮肤包失败：\(error.localizedDescription)"))
+            }
+            switch unzip(data) {
+            case .failure(let msg):
+                return .failure(msg)
+            case .success(let f):
+                files = f
+            }
         }
 
-        switch unzip(data) {
-        case .failure(let msg):
-            return .failure(msg)
-        case .success(let files):
+        guard !files.isEmpty else {
+            return .failure(PackageError("皮肤包里没有可读取的文件"))
+        }
+        return build(files: files, fallbackName: url.deletingPathExtension().lastPathComponent)
+    }
+
+    /// 兼容旧调用（zipURL:）
+    static func install(zipURL: URL) -> Result<Installed, PackageError> {
+        install(from: zipURL)
+    }
+
+    /// 读取文件夹里的 skin.json 与图片（含一层子目录，兼容 zip 展开后带一层文件夹的情况）。
+    private static func filesInDirectory(_ dir: URL) -> [UnzippedFile] {
+        let fm = FileManager.default
+        var out: [UnzippedFile] = []
+        let enumOpts: FileManager.DirectoryEnumerationOptions = [.skipsHiddenFiles]
+        guard let enumerator = fm.enumerator(at: dir, includingPropertiesForKeys: nil, options: enumOpts) else {
+            return out
+        }
+        for case let fileURL as URL in enumerator {
+            guard let data = try? Data(contentsOf: fileURL) else { continue }
+            out.append(UnzippedFile(name: fileURL.lastPathComponent, data: data))
+        }
+        return out
+    }
+
+    private static func build(files: [UnzippedFile], fallbackName: String) -> Result<Installed, PackageError> {
             guard let jsonFile = files.first(where: {
                 ($0.name as NSString).lastPathComponent.lowercased() == "skin.json"
             }) else {
@@ -70,7 +109,7 @@ enum SkinPackageImporter {
 
             var skin = CustomSkinManager.fromDict(dict)
             if skin.name.isEmpty {
-                skin.name = zipURL.deletingPathExtension().lastPathComponent
+                skin.name = fallbackName
             }
 
             // 图片写入沙盒 SkinPacks/，并让 wallpaper 指向包名下的文件名
@@ -92,10 +131,9 @@ enum SkinPackageImporter {
                 skin.wallpaper = ""
             }
 
-            return .success(Installed(skin: skin,
-                                      packName: skin.displayName,
-                                      hasWallpaper: !skin.wallpaper.isEmpty))
-        }
+        return .success(Installed(skin: skin,
+                                  packName: skin.displayName,
+                                  hasWallpaper: !skin.wallpaper.isEmpty))
     }
 
     private static func isImage(_ name: String) -> Bool {

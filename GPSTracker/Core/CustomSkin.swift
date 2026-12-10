@@ -194,6 +194,8 @@ final class CustomSkinManager: ObservableObject {
     @Published var lastError: String = ""
     /// 【v2.2.9】从粘贴的链接解析出的全部套系选项（点选即套用，不再覆盖式导入单个）
     @Published var linkedSkins: [CustomSkin.LinkedSkin] = []
+    /// 【v2.11.1】外部打开 zip（长按 zip→用本 App 打开）导入结果，供首页横幅提示。
+    @Published var externalImportNotice: String = ""
 
     private init() {
         sourceURL = UserDefaults.standard.string(forKey: urlKey) ?? ""
@@ -834,10 +836,32 @@ final class CustomSkinManager: ObservableObject {
         }.resume()
     }
 
+    /// 【v2.11.1】从外部打开的文件 URL 导入：zip 皮肤包 / 已解压文件夹 / txt / html 源码。
+    /// 供 App 入口 .onOpenURL 调用（文件 App 长按 zip → 共享 → 用本 App 打开）。
+    func importExternalFile(_ url: URL) {
+        let ext = url.pathExtension.lowercased()
+        var isDir: ObjCBool = false
+        let isFolder = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+
+        if ext == "zip" || isFolder {
+            importSkinPackage(from: url) { ok, msg in
+                DispatchQueue.main.async { self.externalImportNotice = msg }
+            }
+        } else if ext == "txt" || ext == "html" || ext == "htm" {
+            load(from: url.absoluteString) { ok, msg in
+                DispatchQueue.main.async { self.externalImportNotice = msg }
+            }
+        } else {
+            externalImportNotice = "不支持的文件类型：\(ext.isEmpty ? "未知" : ext)（请用 zip 皮肤包或 txt/html 源码）"
+        }
+    }
+
     /// 【v2.11.0】从 zip 皮肤包注入：解压 → 壁纸落沙盒 → 皮肤落存档 → 即时生效。
     /// 与网址导入互斥（都是设置同一份 skin/skinArchive），但完全离线、不依赖 Bundle。
     func importSkinPackage(from fileURL: URL, completion: @escaping (Bool, String) -> Void) {
-        switch SkinPackageImporter.install(zipURL: fileURL) {
+        let accessed = fileURL.startAccessingSecurityScopedResource()
+        defer { if accessed { fileURL.stopAccessingSecurityScopedResource() } }
+        switch SkinPackageImporter.install(from: fileURL) {
         case .failure(let err):
             finish(false, err.localizedDescription, completion)
         case .success(let result):

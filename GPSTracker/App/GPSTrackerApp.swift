@@ -24,6 +24,10 @@ struct GPSTrackerApp: App {
                 .environmentObject(weather)
                 .preferredColorScheme(.dark)
                 .statusBarHidden(true)
+                // 【v2.11.1】文件 App 长按 zip → 共享 → 用本 App 打开，直接注入皮肤包
+                .onOpenURL { url in
+                    CustomSkinManager.shared.importExternalFile(url)
+                }
         }
     }
 }
