@@ -57,6 +57,17 @@ struct SettingsView: View {
         } message: {
             Text("删除后将从皮肤库隐藏，可随时恢复。")
         }
+        // 【v2.11.2】相册选壁纸：选完立即落盘 + 关掉遮挡壁纸的深色游戏层 + 清缓存，即时生效
+        .sheet(isPresented: $showWallpaperPicker) {
+            WallpaperPicker(pickedImage: $pickedWallpaper) { img in
+                wallpaper.save(img)
+                // 红蓝掌机的深色游戏层会盖住相册壁纸，自动关掉让壁纸露出来
+                if settings.darkGameMode { settings.darkGameMode = false }
+                SkinWallpaper.clearCache()
+                skinMessage = "相册壁纸已设置，立即生效（已关闭遮挡壁纸的深色游戏层）"
+                skinVersion += 1
+            }
+        }
     }
 
     @ViewBuilder
@@ -634,7 +645,7 @@ struct SettingsView: View {
                             Image(systemName: "link.badge.plus")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Theme.cyan)
-                            Text("粘贴红蓝掌机链接（?skin=set_console）会直接套到原生表盘；无参数链接生成全部选项供点选。也可点「选文件」导入 zip 皮肤包（含 skin.json + 壁纸），解压即注入，无需重做 App")
+                            Text("皮肤配色/动态：粘贴 ?skin= 链接导入套系；背景壁纸：点「相册壁纸」从相册直接选图，选中即生效（无需重做 App）。zip 分享/选文件在 iOS 上不可靠，已改用相册选图")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textDim)
                         }
@@ -675,17 +686,17 @@ struct SettingsView: View {
                             .buttonStyle(.plain)
                             .disabled(generatingOptions || skinURLText.trimmingCharacters(in: .whitespaces).isEmpty)
 
-                            // 【v2.11.0】从文件导入：zip 皮肤包（解压+壁纸注入）/ txt / html 源码
+                            // 【v2.11.2】相册壁纸：直接从相册选图，最可靠（不依赖 zip/分享/文件选择器）
                             Button {
-                                showSkinFileImporter = true
+                                showWallpaperPicker = true
                             } label: {
                                 HStack(spacing: 4) {
-                                    Image(systemName: "folder.badge.plus")
-                                    Text("选文件")
+                                    Image(systemName: "photo.on.rectangle.angled")
+                                    Text("相册壁纸")
                                 }
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)
-                                .frame(width: 72, height: 32)
+                                .frame(width: 84, height: 32)
                                 .background(Capsule().fill(Theme.cyan.opacity(0.85)))
                             }
                             .buttonStyle(.plain)

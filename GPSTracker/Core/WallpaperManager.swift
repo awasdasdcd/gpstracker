@@ -45,6 +45,8 @@ final class WallpaperManager: ObservableObject {
 /// PHPicker 图片选择器（iOS 14+，无需相册权限）
 struct WallpaperPicker: UIViewControllerRepresentable {
     @Binding var pickedImage: UIImage?
+    /// 【v2.11.2】选完图的回调：立即落盘 + 生效，不依赖 onChange（UIImage 不 Equatable）。
+    var onPick: ((UIImage) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var cfg = PHPickerConfiguration()
@@ -69,7 +71,10 @@ struct WallpaperPicker: UIViewControllerRepresentable {
                   provider.canLoadObject(ofClass: UIImage.self) else { return }
             provider.loadObject(ofClass: UIImage.self) { object, _ in
                 guard let img = object as? UIImage else { return }
-                DispatchQueue.main.async { self.parent.pickedImage = img }
+                DispatchQueue.main.async {
+                    self.parent.pickedImage = img
+                    self.parent.onPick?(img)
+                }
             }
         }
     }
