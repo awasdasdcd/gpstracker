@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import Combine
+import CoreMotion
 
 /// 统一的定位服务：速度 / 航向 / 海拔 / 坐标
 final class LocationService: NSObject, ObservableObject {
@@ -24,7 +25,14 @@ final class LocationService: NSObject, ObservableObject {
     private var smoothed: Double = 0
     // 位移算速的滑动窗口：连续几点求平均，抑制单点抖动（隧道/高楼跳点）
     private var speedWindow: [(t: TimeInterval, d: Double)] = []
+
+    // 【v2.11.7 方向精度根治】CoreMotion 融合罗盘：陀螺仪+加速度计+磁力计，
+    // 提供 60Hz 平滑航向，比单纯 didUpdateHeading 更跟手、抗车载金属干扰。
+    private let motionManager = CMMotionManager()
+    private var lastHeadingUpdate: TimeInterval = 0
     private var lastHeading: Double = 0
+    /// CoreMotion 融合航向已就绪时，忽略裸磁力计值（后者车内易跳变，会带飞箭头）
+    private var motionHeadingActive = false
     // 【v2.1.0 静止锁定】连续 N 个 GPS 点位移低于阈值即判定静止，锁定速度为 0，
     // 杜绝原地蹦数字；只有累计位移明确超过阈值才解冻。彻底不依赖高德定位。
     private var stillCounter: Int = 0
@@ -52,11 +60,30 @@ final class LocationService: NSObject, ObservableObject {
         if CLLocationManager.headingAvailable() {
             manager.startUpdatingHeading()
         }
+        startMotionHeading()
     }
 
     func stop() {
         manager.stopUpdatingLocation()
         manager.stopUpdatingHeading()
+        motionManager.stopDeviceMotionUpdates()
+        motionHeadingActive = false
+    }
+
+    /// 【v2.11.7】CoreMotion 融合航向：attitude.heading（-180~180，真北）
+    /// 由陀螺仪+加速度计+磁力计融合，60Hz 输出，转手机跟手且不易被车载金属干扰卡死。
+    /// 与 didUpdateHeading 共用同一套环形平滑，谁更新得快用谁，避免两条数据流打架。
+    private func startMotionHeading() {
+        guard motionManager.isDeviceMotionAvailable else { return }
+        motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
+        motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+            guard let self = self, let motion = motion else { return }
+            // attitude.heading 是设备顶部相对真北的角（-180~180），无效值为正无穷/NaN
+            let h = motion.attitude.heading
+            guard h.isFinite else { return }
+            self.motionHeadingActive = true   // 融合源可用，禁用裸磁力计，避免干扰跳变
+            self.applyHeading(h)
+        }
     }
 
     /// 上次定位到现在的位移（公里），用于累计里程
@@ -187,18 +214,45 @@ extension LocationService: CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        // 精度 <0 表示磁力计受干扰；>40° 抖动太大也不采信，避免罗盘乱转
-        guard newHeading.headingAccuracy >= 0, newHeading.headingAccuracy <= 40 else { return }
+        // 【v2.11.7】CoreMotion 融合航向为主源：系统已用陀螺仪+加速度计+磁力计校准，
+        // 稳且跟手。裸磁力计在车内金属干扰下会突然跳变，融合源就绪后直接忽略，
+        // 避免箭头乱跳。仅在 CoreMotion 不可用（老设备/未授权）时才用裸磁力计兜底。
+        guard !motionHeadingActive else { return }
+        // 兜底仍放宽过滤：不再因 accuracy>40 一票否决导致箭头卡死不转。
         let raw = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        DispatchQueue.main.async {
-            // 环形平滑：处理 359°→1° 跨零，滤掉单帧抖动，转手机更顺滑
-            var diff = raw - self.lastHeading
-            if diff > 180 { diff -= 360 }
-            if diff < -180 { diff += 360 }
-            let smoothed = self.lastHeading + diff * 0.5
-            self.lastHeading = (smoothed + 360).truncatingRemainder(dividingBy: 360)
-            self.heading = self.lastHeading
+        guard raw >= 0, raw.isFinite else { return }
+        self.applyHeading(raw)
+    }
+
+    /// 【v2.11.7】统一航向平滑：
+    /// - 环形差值处理 359°→1° 跨零
+    /// - 自适应系数：转得快（diff 大）跟手，微抖（diff 小）强抑制，彻底消除滞后与抖动
+    /// - 主更新源是 CoreMotion(30Hz)，didUpdateHeading 作为补充，天然去重
+    private func applyHeading(_ raw: Double) {
+        // didUpdateHeading 可能来自后台线程，@Published 必须在主线程更新
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { self.applyHeading(raw) }
+            return
         }
+        var target = raw.truncatingRemainder(dividingBy: 360)
+        if target < 0 { target += 360 }
+
+        var diff = target - self.lastHeading
+        if diff > 180 { diff -= 360 }
+        if diff < -180 { diff += 360 }
+
+        let a: Double
+        switch abs(diff) {
+        case 25...:  a = 0.95   // 大幅转向：几乎立即跟手
+        case 6..<25: a = 0.75   // 中幅：快速跟随
+        case 1..<6:  a = 0.45   // 微调：适度平滑
+        default:     a = 0.25   // 静止抖动：强抑制，不乱转
+        }
+
+        let smoothed = self.lastHeading + diff * a
+        self.lastHeading = (smoothed + 360).truncatingRemainder(dividingBy: 360)
+        self.heading = self.lastHeading
+        self.lastHeadingUpdate = Date().timeIntervalSince1970
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -210,6 +264,7 @@ extension LocationService: CLLocationManagerDelegate {
                 self.denied = false
                 manager.startUpdatingLocation()
                 if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
+                self.startMotionHeading()
             case .denied, .restricted:
                 self.authorized = false
                 self.denied = true

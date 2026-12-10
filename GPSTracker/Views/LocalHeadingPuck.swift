@@ -35,8 +35,10 @@ struct LocalHeadingPuck: View {
                         .stroke(Color.white, lineWidth: 1.6)
                 )
                 .frame(width: size * 0.72, height: size * 0.82)
+                // 【v2.11.7】移除视图层 0.12s 动画：航向已在 LocationService 以 30Hz
+                // 环形平滑（自适应系数）处理，视图再叠动画会二次滞后、转手机发飘。
+                // 这里直接跟随融合航向，保证箭头跟手、停稳不抖。
                 .rotationEffect(.degrees(angle))
-                .animation(.easeOut(duration: 0.12), value: angle)
         }
         .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
         .accessibilityLabel("本机车标方向 \(Int(angle)) 度")
