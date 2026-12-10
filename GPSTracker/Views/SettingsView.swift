@@ -707,6 +707,16 @@ struct SettingsView: View {
                     Text("导航时在车速盘上方显示转向箭头与距离")
                         .font(.system(size: 10)).foregroundColor(Theme.textFaint)
 
+                    // 【v2.11.11】导航全屏专注：地图铺满 + 双盘缩小到两下角悬浮
+                    HStack {
+                        label("map.fill", "导航全屏专注")
+                        Spacer()
+                        Toggle("", isOn: $settings.naviFullscreenFocus)
+                            .labelsHidden().tint(Theme.cyan)
+                    }
+                    Text("开启后导航时地图铺满全屏，车速盘/音乐盘缩到左下/右下角；结束自动恢复")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
                     // v2.1.7：车速表随手机方向旋转
                     HStack {
                         label("rotate.3d", "车速表随方向转")

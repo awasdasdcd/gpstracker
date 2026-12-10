@@ -65,8 +65,11 @@ struct SpeedometerView: View {
             // 基准半径 × 用户捏合缩放（v2.0.5）
             let baseR = geo.size.width * 0.134
             let effectiveScale = lastStoredScale * gestureScale
-            // 【v2.1.3】导航中双盘自动缩小，把视野让给导航路线；退出导航自动恢复
-            let navFactor: CGFloat = navigationActive ? 0.78 : 1.0
+            // 【v2.11.11】导航全屏专注模式：导航时地图铺满、双盘缩小移到两下角。
+            let naviFullscreen = navigationActive && settings.naviFullscreenFocus
+            // 【v2.1.3】导航中双盘自动缩小，把视野让给导航路线；退出导航自动恢复。
+            // 全屏专注模式下进一步缩小到 0.52，作为半透明悬浮小盘。
+            let navFactor: CGFloat = naviFullscreen ? 0.52 : (navigationActive ? 0.78 : 1.0)
             // 【v2.1.7】贴盘精细调节：外圈/盘面倍率（来自换肤台 SLIDER_GROUPS）
             let fineFactor = (CGFloat(settings.dialOuterScale) + CGFloat(settings.dialFaceScale)) / 2
             // 【v2.2.3 修正】开窗与双盘各自独立缩放：盘半径只由 dialScale 决定，
@@ -79,35 +82,50 @@ struct SpeedometerView: View {
             let dxR = geo.size.width * CGFloat(settings.dialRightOffsetX)
             let centerYL = geo.size.height * 0.422 + dyL
             let centerYR = geo.size.height * 0.422 + dyR
+            // 【v2.11.11】导航全屏专注：双盘缩到左下/右下角悬浮，避开顶部导航条与右下结束按钮。
+            // 结束按钮在右下角底部，音乐盘中心抬到 0.80h，车速盘对称放 0.80h。
+            let speedX = naviFullscreen ? geo.size.width * 0.13 : geo.size.width * 0.209 + dxL
+            let speedY = naviFullscreen ? geo.size.height * 0.76 : centerYL
+            let musicX = naviFullscreen ? geo.size.width * 0.87 : geo.size.width * 0.792 + dxR
+            // 音乐盘略高于车速盘，避开右下角"结束导航"按钮
+            let musicY = naviFullscreen ? geo.size.height * 0.72 : centerYR - geo.size.height * 0.002
+            /// 悬浮小盘半透明；巡航时完全不透明
+            let dialOpacity: Double = naviFullscreen ? 0.82 : 1.0
+            /// 位置/缩放切换加平滑动画（导航开始/结束过渡自然）
+            let dialAnim = Animation.easeInOut(duration: 0.35)
 
             ZStack {
                 // 氛围遮罩层：地图之上、双盘之下，中间开窗露地图（含自定义壁纸）
-                AtmosphereLayer(skin: settings.atmosphere, size: geo.size,
-                                wallpaper: wallpaper.image,
-                                wallpaperName: settings.currentWallpaperName,
-                                washHex: settings.currentWash,
-                                windowShape: settings.effectiveWindowShape,
-                                accentColor: settings.effectivePalette.accent,
-                                windowSize: settings.mapWindowSize,
-                                immersiveTransparent: settings.immersiveTransparent,
-                                windowScale: settings.windowScale,
-                                // 【v2.2.7 无缝】传入左右盘真实中心 x/y(占屏)、半径(占屏宽)；
-                                // 开窗腰线咬合半径锁定盘面内侧、左右盘心各自独立 → 拖动任一盘对应腰线同步，无缝。
-                                leftDiscCenterX: 0.209 + settings.dialOffsetX,
-                                rightDiscCenterX: 0.792 + settings.dialRightOffsetX,
-                                discCenterY: 0.422 + settings.dialOffsetY,
-                                // 【v2.2.7】右盘独立 Y：开窗右腰线跟随右盘真实位置（含其 -0.002h 视觉偏移），
-                                // 左右盘各自拖动时对应腰线同步移动，杜绝盘窗错位缝。
-                                rightDiscCenterY: 0.422 + settings.dialRightOffsetY - 0.002,
-                                discRadius: 0.134 * CGFloat(effectiveScale) * navFactor * fineFactor,
-                                // 【v2.1.9】开窗交互：导航中禁用（让位高德地图手势），其余场景点击切形状/拖动调大小
-                                onWindowTap: navigationActive ? nil : { settings.cycleWindowShape() },
-                                onWindowScaleDrag: navigationActive ? nil : { delta in
-                                    settings.adjustWindowScale(by: delta)
-                                },
-                                // 【v2.2.1】点开窗外的背景切换下一套内置皮肤（导航中禁用）
-                                onBackgroundTap: navigationActive ? nil : { settings.cycleBackgroundSkin() })
-                    .frame(width: geo.size.width, height: geo.size.height)
+                // 【v2.11.11】导航全屏专注模式下不渲染：让高德导航地图铺满全屏，
+                // 双盘缩为半透明悬浮小窗（见下方 position），彻底解决开窗边缘遮挡路线/车道的问题。
+                if !naviFullscreen {
+                    AtmosphereLayer(skin: settings.atmosphere, size: geo.size,
+                                    wallpaper: wallpaper.image,
+                                    wallpaperName: settings.currentWallpaperName,
+                                    washHex: settings.currentWash,
+                                    windowShape: settings.effectiveWindowShape,
+                                    accentColor: settings.effectivePalette.accent,
+                                    windowSize: settings.mapWindowSize,
+                                    immersiveTransparent: settings.immersiveTransparent,
+                                    windowScale: settings.windowScale,
+                                    // 【v2.2.7 无缝】传入左右盘真实中心 x/y(占屏)、半径(占屏宽)；
+                                    // 开窗腰线咬合半径锁定盘面内侧、左右盘心各自独立 → 拖动任一盘对应腰线同步，无缝。
+                                    leftDiscCenterX: 0.209 + settings.dialOffsetX,
+                                    rightDiscCenterX: 0.792 + settings.dialRightOffsetX,
+                                    discCenterY: 0.422 + settings.dialOffsetY,
+                                    // 【v2.2.7】右盘独立 Y：开窗右腰线跟随右盘真实位置（含其 -0.002h 视觉偏移），
+                                    // 左右盘各自拖动时对应腰线同步移动，杜绝盘窗错位缝。
+                                    rightDiscCenterY: 0.422 + settings.dialRightOffsetY - 0.002,
+                                    discRadius: 0.134 * CGFloat(effectiveScale) * navFactor * fineFactor,
+                                    // 【v2.1.9】开窗交互：导航中禁用（让位高德地图手势），其余场景点击切形状/拖动调大小
+                                    onWindowTap: navigationActive ? nil : { settings.cycleWindowShape() },
+                                    onWindowScaleDrag: navigationActive ? nil : { delta in
+                                        settings.adjustWindowScale(by: delta)
+                                    },
+                                    // 【v2.2.1】点开窗外的背景切换下一套内置皮肤（导航中禁用）
+                                    onBackgroundTap: navigationActive ? nil : { settings.cycleBackgroundSkin() })
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
 
                 // 【v2.8.1】红蓝掌机深色游戏氛围层：铺满整屏盖住地图（地图透出变暗），
                 // 含 HUD/能量条/金币/跑动小人。置于氛围层之上、双盘之下，触摸穿透不挡地图。
@@ -159,9 +177,11 @@ struct SpeedometerView: View {
                               naviRemainText: navi.naviRemainText,
                               headingRotation: settings.dialRotateWithHeading ? loc.heading : 0,
                               transparency: settings.dialTransparency)
-                    .overlay(alignment: .top) {
+                    // 【v2.11.11】天气角标从盘顶移到盘内道路名下方（位置文字下面）。
+                    // 盘内道路名在盘心下 0.445r，此处贴底放到约 0.37r 处，紧随其后且不压住中心大数字。
+                    .overlay(alignment: .bottom) {
                         WeatherBadge(radius: faceR)
-                            .padding(.top, faceR * 0.30)
+                            .padding(.bottom, faceR * 0.37)
                     }
                     // 【v2.1.4】表盘外装饰框（参考图那圈彩色描边+控制点）
                     .overlay {
@@ -169,7 +189,9 @@ struct SpeedometerView: View {
                                        accent: settings.effectivePalette.accent,
                                        enabled: settings.dialFrameEnabled)
                     }
-                    .position(x: geo.size.width * 0.209 + dxL, y: centerYL)
+                    .position(x: speedX, y: speedY)
+                    .opacity(dialOpacity)
+                    .animation(dialAnim, value: naviFullscreen)
 
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
@@ -198,7 +220,9 @@ struct SpeedometerView: View {
                                            enabled: true)
                         }
                     }
-                    .position(x: geo.size.width * 0.792 + dxR, y: centerYR - geo.size.height * 0.002)
+                    .position(x: musicX, y: musicY)
+                    .opacity(dialOpacity)
+                    .animation(dialAnim, value: naviFullscreen)
 
                 // 【v2.1.1】开窗中心：本机 GPS 驱动的蓝色箭头车标，随方向实时转动。
                 // 【v2.1.7】导航时隐藏：改用高德原生车标（贴真实路线、随镜头跟随），

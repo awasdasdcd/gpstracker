@@ -256,6 +256,14 @@ final class AppSettings: ObservableObject {
     @Published var naviInDialEnabled: Bool {
         didSet { UserDefaults.standard.set(naviInDialEnabled, forKey: "gpstracker.naviInDialEnabled") }
     }
+    /// 【v2.11.11】导航全屏专注模式：开启后导航时隐藏氛围开窗遮罩让高德地图铺满全屏，
+    /// 双盘缩小为半透明悬浮窗移到左下/右下角，结束导航自动恢复。默认开启。
+    @Published var naviFullscreenFocus: Bool {
+        didSet {
+            UserDefaults.standard.set(naviFullscreenFocus, forKey: "gpstracker.naviFullscreenFocus")
+            skinVersion += 1
+        }
+    }
     /// 车速表随手机方向旋转（v2.1.7：表盘跟随本机 heading 旋转，默认关避免晕眩）
     @Published var dialRotateWithHeading: Bool {
         didSet { UserDefaults.standard.set(dialRotateWithHeading, forKey: "gpstracker.dialRotateWithHeading") }
@@ -390,6 +398,12 @@ final class AppSettings: ObservableObject {
             naviInDialEnabled = on
         } else {
             naviInDialEnabled = true
+        }
+        // 【v2.11.11】导航全屏专注模式：首次升级默认开启
+        if let on = UserDefaults.standard.object(forKey: "gpstracker.naviFullscreenFocus") as? Bool {
+            naviFullscreenFocus = on
+        } else {
+            naviFullscreenFocus = true
         }
         // 表盘随方向旋转：首次升级默认关闭
         dialRotateWithHeading = UserDefaults.standard.bool(forKey: "gpstracker.dialRotateWithHeading")
