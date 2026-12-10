@@ -173,9 +173,14 @@ final class NavigationService: NSObject, ObservableObject {
     /// 精简高德导航视图的原生控件：本 App 用 SwiftUI 自绘了双表盘、HUD。
     /// 关掉原生浮动 UI（顶部横幅/按钮），只保留地图上的图面引导：路线/车标/电子眼/转向/红绿灯。
     private func configureDriveViewUI(_ v: NSObject) {
-        AMapBridge.setProperty(v, "showCompass", false)        // 我们有底部方位尺
+        AMapBridge.setProperty(v, "showCompass", false)        // 我们有底部方位尺（布局C hideRuler）
         AMapBridge.setProperty(v, "showScale", false)          // 比例尺可选，先关
         AMapBridge.setProperty(v, "mapShowTraffic", true)      // 路况直接上色到路线，不靠按钮
+        // 【v2.12.1 布局C】收掉高德原生速度浮层/路口大图，避免与 App 自绘转向卡/车道条重复叠压。
+        // setProperty 内部有 responds 保护，属性在 SDK 中不存在时静默跳过，不会闪退。
+        AMapBridge.setProperty(v, "showSpeedView", false)      // 我们用自己表盘显示车速
+        AMapBridge.setProperty(v, "showCrossView", false)      // 布局C不用路口放大图，改用车道条
+        AMapBridge.setProperty(v, "showLinkRoadView", false)   // 收掉悬浮路名浮层，转向卡已有
 
         // 【v2.1.0 路线显示修复】某些高德 SDK 版本 showUIElements=false 会连路线一起隐藏，
         // 用户实测"导航没有路线"。改回 true 让高德完整绘制路线与引导面板，路线优先。
@@ -274,6 +279,10 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(inner, "showsBuildings", true)
         AMapBridge.setProperty(inner, "cameraDegree", NSNumber(value: Double(degree)))
         AMapBridge.setProperty(inner, "isRotateCameraEnabled", false)
+        // 【v2.12.1 布局C hideCtl】收掉缩放控件/指南针/比例尺，让地图区干净不遮挡路线。
+        AMapBridge.setProperty(inner, "showsZoomControls", false)
+        AMapBridge.setProperty(inner, "showsCompass", false)
+        AMapBridge.setProperty(inner, "showsScale", false)
     }
 
     private static func findMapView(_ root: UIView) -> NSObject? {

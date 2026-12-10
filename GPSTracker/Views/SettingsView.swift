@@ -717,6 +717,16 @@ struct SettingsView: View {
                     Text("开启后导航时地图铺满全屏，车速盘/音乐盘缩到左下/右下角；结束自动恢复")
                         .font(.system(size: 10)).foregroundColor(Theme.textFaint)
 
+                    // 【v2.12.1】导航界面布局 C（可回退）
+                    HStack {
+                        label("rectangle.split.3x1", "导航布局C·避让开窗")
+                        Spacer()
+                        Toggle("", isOn: $settings.naviLayoutC)
+                            .labelsHidden().tint(Theme.cyan)
+                    }
+                    Text("转向卡/车道条收拢顶部、ETA 条居中底部，避开悬浮双盘；关闭回到旧全宽条")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
                     // v2.1.7：车速表随手机方向旋转
                     HStack {
                         label("rotate.3d", "车速表随方向转")

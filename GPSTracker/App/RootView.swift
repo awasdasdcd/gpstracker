@@ -200,7 +200,191 @@ struct RootView: View {
     }
 
     /// 导航中的悬浮信息：顶部道路/剩余/红绿灯，底部车道条 + 结束按钮
+    /// 【v2.12.1】布局 C：settings.naviLayoutC 开启时走三段式避让 HUD（转向卡/车道条/ETA 收敛到中间安全区）。
     private func naviHud(landscape: Bool) -> some View {
+        Group {
+            if settings.naviLayoutC {
+                naviHudLayoutC(landscape: landscape)
+            } else {
+                naviHudLegacy(landscape: landscape)
+            }
+        }
+    }
+
+    // MARK: - 布局 C（扩窗·表盘外移）：收敛到中间安全区，避开底部两角悬浮双盘
+
+    /// 高德转向码 → SF Symbol（与 NaviInDial 一致）
+    private func turnSymbol(_ t: Int) -> String {
+        switch t {
+        case 1:  return "arrow.turn.right.up"   // 右转
+        case 2:  return "arrow.turn.left.up"    // 左转
+        case 3:  return "arrow.uturn.right"     // 掉头
+        case 4:  return "arrow.up.left"         // 左转 angles
+        case 5:  return "arrow.up.right"
+        default: return "arrow.up"              // 直行/无
+        }
+    }
+
+    private func naviHudLayoutC(landscape: Bool) -> some View {
+        GeometryReader { g in
+            let W = g.size.width
+            // 中间安全区宽度：网页 C 转向卡占画布 328/852≈0.385，取 0.46~0.52 兼顾文字可读
+            let cardW = min(W * 0.52, 460)
+            // 距下个转向距离优先用专门字段
+            let turnDist = navi.turnRemainDistance
+            let turnNum = turnDist >= 1000 ? String(format: "%.1f", Double(turnDist) / 1000.0) : "\(turnDist)"
+            let turnUnit = turnDist >= 1000 ? "公里" : "米"
+            ZStack(alignment: .top) {
+                // ===== 顶部中段：转向卡 + 车道条（收敛居中，远离两下角盘）=====
+                VStack(spacing: 8) {
+                    // 转向卡（布局 C：x262 y50 w328 h50）
+                    HStack(spacing: 12) {
+                        // 蓝色渐变箭头方块
+                        Image(systemName: turnSymbol(navi.nextTurnType))
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 42, height: 42)
+                            .background(
+                                LinearGradient(colors: [
+                                    Color(red: 0.24, green: 0.59, blue: 1.0),
+                                    Color(red: 0.09, green: 0.41, blue: 0.88)
+                                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            )
+                            .cornerRadius(11)
+                            .shadow(color: Color.black.opacity(0.3), radius: 6, y: 3)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(navi.currentRoad.isEmpty ? "导航中" : navi.currentRoad)
+                                .font(.system(size: 15, weight: .heavy))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Text(navi.nextRoad.isEmpty ? "沿当前道路行驶" : "前往 \(navi.nextRoad)")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundColor(Color.white.opacity(0.62))
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(turnNum).font(.system(size: 22, weight: .heavy)).monospacedDigit()
+                                .foregroundColor(.white)
+                            Text(turnUnit).font(.system(size: 9.5, weight: .semibold))
+                                .foregroundColor(Color.white.opacity(0.62))
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 50)
+                    .background(naviCardBackground)
+                    .frame(width: cardW)
+
+                    // 车道条（布局 C：x272 y104 w308 h26，转向卡正下方）
+                    if navi.laneVisible, !navi.laneBack.isEmpty {
+                        LaneGuideBar(back: navi.laneBack, select: navi.laneSelect)
+                            .frame(width: cardW * 0.94)
+                    }
+                }
+                .padding(.top, landscape ? 8 : 44)   // 竖屏避开刘海/状态栏
+                .frame(maxWidth: .infinity, alignment: .top)
+
+                // ===== 右上角：控制钮小列（罗盘/车头/2D3D/语音/关闭），收拢避让转向卡 =====
+                VStack(spacing: 8) {
+                    LocalHeadingCompass(heading: location.heading)
+                    navCtlButton(system: navi.trackMode == .carNorth ? "location.north.fill" : "location.north",
+                                 label: navi.trackMode == .carNorth ? "车头" : "北向",
+                                 tint: Theme.blue) { navi.toggleTrackMode() }
+                    navCtlButton(system: nil, label: navi.viewMode == .threeD ? "3D" : "2D", tint: Theme.cyan) { navi.toggleViewMode() }
+                    navCtlButton(system: navi.voiceEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                                 label: nil, tint: Theme.blue.opacity(navi.voiceEnabled ? 1 : 0.5)) { navi.toggleVoice() }
+                    navCtlButton(system: "xmark", label: nil, tint: Color.white.opacity(0.5)) { navi.stopNavi() }
+                }
+                .padding(.top, landscape ? 8 : 44)
+                .padding(.trailing, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+
+                // ===== 底部中段：ETA 宽条（布局 C：x228 y286 w396 h46），避开右下音乐盘 =====
+                VStack {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 0) {
+                        etaCell(value: naviRemainKmh, unit: "公里")
+                        etaSep
+                        etaCell(value: "\(max(0, navi.remainSeconds / 60))", unit: "分钟")
+                        if navi.remainLightCount > 0 {
+                            etaSep
+                            etaCell(value: "\(navi.remainLightCount)", unit: "红绿灯")
+                        }
+                        Spacer(minLength: 0)
+                        // 结束按钮
+                        Button { navi.stopNavi() } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "xmark.octagon.fill")
+                                Text("结束").font(.system(size: 12, weight: .bold))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Capsule().fill(Theme.red.opacity(0.92)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 13)
+                    .frame(height: 46)
+                    .background(naviCardBackground)
+                    .frame(width: cardW)
+                    .padding(.bottom, landscape ? 12 : barHeight + 14)
+                    // 底部条整体左移一点，避开右下角音乐盘（音乐盘中心 0.87w,0.72h）
+                    .padding(.trailing, landscape ? W * 0.0 : 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+        // 空白区透传地图手势，仅按钮/卡片自身接收点击
+        .allowsHitTesting(true)
+    }
+
+    /// 剩余里程（公里，数字部分）
+    private var naviRemainKmh: String {
+        navi.remainDistance >= 1000
+            ? String(format: "%.1f", Double(navi.remainDistance) / 1000.0)
+            : "\(max(0, navi.remainDistance))"
+    }
+
+    private var etaSep: some View {
+        Text("·").font(.system(size: 12, weight: .bold)).foregroundColor(Color.white.opacity(0.35))
+            .padding(.horizontal, 8)
+    }
+
+    private func etaCell(value: String, unit: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(value).font(.system(size: 15, weight: .heavy)).monospacedDigit().foregroundColor(.white)
+            Text(unit).font(.system(size: 9, weight: .medium)).foregroundColor(Color.white.opacity(0.6))
+        }
+    }
+
+    private var naviCardBackground: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .opacity(0.9)
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
+    }
+
+    private func navCtlButton(system: String?, label: String?, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                if let s = system { Image(systemName: s).font(.system(size: 13, weight: .bold)) }
+                if let l = label { Text(l).font(.system(size: 11, weight: .heavy)) }
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, system != nil && label != nil ? 9 : 0)
+            .frame(width: system != nil && label == nil ? 32 : nil, height: 32)
+            .background(Capsule().fill(tint.opacity(0.9)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 旧版全宽顶部条（布局 C 关闭时回退）
+
+    private func naviHudLegacy(landscape: Bool) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
                 Button { navi.stopNavi() } label: {

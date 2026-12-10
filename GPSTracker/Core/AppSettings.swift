@@ -264,6 +264,12 @@ final class AppSettings: ObservableObject {
             skinVersion += 1
         }
     }
+    /// 【v2.12.1】导航界面布局 C（扩窗·表盘外移）：转向卡顶部居中、车道条紧跟其下、
+    /// ETA 条底部居中，全部收敛到中间地图安全区，避开底部两角悬浮双盘；控制钮收拢到右上角。
+    /// 关闭则回到 v2.11 的全宽顶部条旧布局。默认开启。
+    @Published var naviLayoutC: Bool {
+        didSet { UserDefaults.standard.set(naviLayoutC, forKey: "gpstracker.naviLayoutC") }
+    }
     /// 车速表随手机方向旋转（v2.1.7：表盘跟随本机 heading 旋转，默认关避免晕眩）
     @Published var dialRotateWithHeading: Bool {
         didSet { UserDefaults.standard.set(dialRotateWithHeading, forKey: "gpstracker.dialRotateWithHeading") }
@@ -404,6 +410,12 @@ final class AppSettings: ObservableObject {
             naviFullscreenFocus = on
         } else {
             naviFullscreenFocus = true
+        }
+        // 布局C：首次升级默认开启；关闭可回到旧的全宽顶部条布局
+        if let on = UserDefaults.standard.object(forKey: "gpstracker.naviLayoutC") as? Bool {
+            naviLayoutC = on
+        } else {
+            naviLayoutC = true
         }
         // 表盘随方向旋转：首次升级默认关闭
         dialRotateWithHeading = UserDefaults.standard.bool(forKey: "gpstracker.dialRotateWithHeading")
