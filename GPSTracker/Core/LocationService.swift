@@ -70,17 +70,18 @@ final class LocationService: NSObject, ObservableObject {
         motionHeadingActive = false
     }
 
-    /// 【v2.11.7】CoreMotion 融合航向：deviceMotion.heading（-180~180，真北）
-    /// 由陀螺仪+加速度计+磁力计融合，60Hz 输出，转手机跟手且不易被车载金属干扰卡死。
-    /// 与 didUpdateHeading 共用同一套环形平滑，谁更新得快用谁，避免两条数据流打架。
+    /// 【v2.11.7】CoreMotion 融合航向：deviceMotion.heading（0~360，真北）
+    /// 由陀螺仪+加速度计+磁力计融合，30Hz 输出，转手机跟手且不易被车载金属干扰卡死。
+    /// 关键：必须指定 xTrueNorthZVertical 参考系，heading 才有效（0~360）；
+    /// 默认参考系下 heading 为负数表示无效。无效时不启用本源，继续用裸磁力计兜底。
     private func startMotionHeading() {
         guard motionManager.isDeviceMotionAvailable else { return }
         motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
-        motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+        motionManager.startDeviceMotionUpdates(using: .xTrueNorthZVertical, to: .main) { [weak self] motion, _ in
             guard let self = self, let motion = motion else { return }
-            // CMDeviceMotion.heading 是设备顶部相对真北的角（-180~180），无效值为正无穷/NaN
+            // 真北参考系下 heading∈[0,360]；负数/NaN/inf 表示无效（磁力计未校准）
             let h = motion.heading
-            guard h.isFinite else { return }
+            guard h >= 0, h < 360, h.isFinite else { return }
             self.motionHeadingActive = true   // 融合源可用，禁用裸磁力计，避免干扰跳变
             self.applyHeading(h)
         }
