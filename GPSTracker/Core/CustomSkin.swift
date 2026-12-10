@@ -68,6 +68,7 @@ struct CustomSkin: Equatable {
             (["青花瓷","qinghua"], "set_qinghua"),
             (["醒狮","xingshi","锦鲤"], "set_xingshi"),
             (["烟雨","yanyu","ip_xusong"], "set_yanyu"),
+            (["忽略不计","hulve","夜山烟雨"], "set_hulve"),
         ]
         for (keywords, key) in fallbacks {
             if keywords.contains(where: { probe.contains($0) }),
@@ -594,6 +595,12 @@ final class CustomSkinManager: ObservableObject {
         let maskFull = fullObject(maskBody, key: maskKey)
         if let lit = SkinJSParser.decorLiteral(maskFull) {
             s.decorJSON = lit
+        }
+        // 【v2.13.0 永久根治】网页文字主视觉有三种数据格式(decor / POEM_DATA / FLOAT_DATA)。
+        // 标准 decor 没命中时，用通用转换器从 POEM_DATA / FLOAT_DATA 合成装饰层，
+        // 这样任何新皮肤粘贴链接即自动带字带动效，无需再手写 BuiltInDecor 重新打包。
+        if s.decorJSON == nil {
+            s.decorJSON = DecorFromJS.synthesize(forHTML: html, mask: maskKey)
         }
         s.wash = SkinJSParser.array(m, key: "wash")
         s.background = s.wash.first ?? ""
