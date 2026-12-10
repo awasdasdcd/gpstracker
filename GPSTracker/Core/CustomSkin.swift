@@ -151,6 +151,15 @@ final class CustomSkinManager: ObservableObject {
         sourceURL = UserDefaults.standard.string(forKey: urlKey) ?? ""
         if let d = UserDefaults.standard.dictionary(forKey: archiveKey) {
             skin = Self.fromDict(d)
+        } else if let console = SkinLibrary.preset(forKey: "set_console") {
+            // 【v2.8.0】无存档时默认红蓝掌机（皮肤库保留其他套系，仅默认改为它）。
+            // 直接构造 CustomSkin，不调用 apply(preset:)（避免 init 期访问 AppSettings.shared 造成初始化循环）。
+            skin = SkinLibrary.customSkin(console)
+            sourceURL = "内置·set_console"
+            let d = self.toDict(skin!)
+            UserDefaults.standard.set(sourceURL, forKey: urlKey)
+            UserDefaults.standard.set(d, forKey: archiveKey)
+            UserDefaults.standard.set(console.winShape.rawValue, forKey: "gpstracker.windowShapeOverride")
         }
     }
 

@@ -37,6 +37,11 @@ struct SpeedometerView: View {
         settings.currentSkinFx == "console" ? settings.effectivePalette.joyConRed() : settings.effectivePalette
     }
 
+    /// 【v2.8.0】深色游戏氛围层是否显示：仅红蓝掌机（fx=console）+ 设置开关开启时。
+    private var showsConsoleGameLayer: Bool {
+        settings.darkGameMode && settings.currentSkinFx == "console"
+    }
+
     private var nativeBody: some View {
         GeometryReader { geo in
             // 基准半径 × 用户捏合缩放（v2.0.5）
@@ -85,6 +90,13 @@ struct SpeedometerView: View {
                                 // 【v2.2.1】点开窗外的背景切换下一套内置皮肤（导航中禁用）
                                 onBackgroundTap: navigationActive ? nil : { settings.cycleBackgroundSkin() })
                     .frame(width: geo.size.width, height: geo.size.height)
+
+                // 【v2.8.0】红蓝掌机深色游戏氛围层：铺满整屏盖住浅色地图（地图透出变暗），
+                // 含 HUD/能量条/金币/跑动小人。置于氛围层之上、双盘之下，触摸穿透不挡地图。
+                if showsConsoleGameLayer {
+                    ConsoleGameLayer(size: geo.size, intensity: 1.0)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
 
                 SpeedDialView(speed: settings.unit.value(fromKmh: loc.speedKmh),
                               maxScale: settings.unit == .kmh ? 180 : 120,

@@ -190,6 +190,15 @@ final class AppSettings: ObservableObject {
     @Published var immersiveTransparent: Bool {
         didSet { UserDefaults.standard.set(immersiveTransparent, forKey: "gpstracker.immersiveTransparent") }
     }
+    /// 【v2.8.0】深色游戏氛围：红蓝掌机专属，铺满整屏的深色 wash+HUD+能量条+金币（地图透出变暗）。
+    /// 关闭后回到纯真实地图 + 夜间的观感。默认开启。
+    @Published var darkGameMode: Bool {
+        didSet { UserDefaults.standard.set(darkGameMode, forKey: "gpstracker.darkGameMode") }
+    }
+    /// 【v2.8.0】强制夜间地图：让高德底图全天走夜间暗色（配合深色游戏氛围）。（默认开启）
+    @Published var forceNightMap: Bool {
+        didSet { UserDefaults.standard.set(forceNightMap, forKey: "gpstracker.forceNightMap") }
+    }
 
     /// 指针样式（v2.1.2：来自换肤台 NEEDLE_STYLES）
     @Published var needleStyle: NeedleStyle {
@@ -317,6 +326,13 @@ final class AppSettings: ObservableObject {
             windowShapeOverride = WindowShape(rawValue: wsRaw)
         } else { windowShapeOverride = nil }
         immersiveTransparent = UserDefaults.standard.bool(forKey: "gpstracker.immersiveTransparent")
+        // 【v2.8.0】深色游戏氛围 / 强制夜间地图：首次升级默认开启（用 object(forKey:) 区分没设过）
+        if let dgm = UserDefaults.standard.object(forKey: "gpstracker.darkGameMode") as? Bool {
+            darkGameMode = dgm
+        } else { darkGameMode = true }
+        if let fnm = UserDefaults.standard.object(forKey: "gpstracker.forceNightMap") as? Bool {
+            forceNightMap = fnm
+        } else { forceNightMap = true }
 
         let needleRaw = UserDefaults.standard.string(forKey: "gpstracker.needleStyle") ?? ""
         needleStyle = NeedleStyle(rawValue: needleRaw) ?? .standard

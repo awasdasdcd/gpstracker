@@ -405,6 +405,17 @@ struct SettingsView: View {
                         .labelsHidden().tint(Theme.cyan)
                 }
 
+                // 【v2.8.0】红蓝掌机深色游戏氛围（深色底+HUD+能量条+金币），关闭回到纯地图
+                tuneRow(icon: "gamecontroller.fill", title: "深色游戏氛围") {
+                    Toggle("", isOn: $settings.darkGameMode)
+                        .labelsHidden().tint(Theme.cyan)
+                }
+                // 【v2.8.0】强制夜间地图底图（配合深色氛围；关闭则按本地时间自动切日夜）
+                tuneRow(icon: "moon.fill", title: "夜间地图") {
+                    Toggle("", isOn: $settings.forceNightMap)
+                        .labelsHidden().tint(Theme.cyan)
+                }
+
                 // v2.1.4：表盘外装饰框（参考图那圈彩色描边+控制点）
                 tuneRow(icon: "square.dashed", title: "表盘装饰框") {
                     Toggle("", isOn: $settings.dialFrameEnabled)
