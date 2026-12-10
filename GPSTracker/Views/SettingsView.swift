@@ -410,10 +410,20 @@ struct SettingsView: View {
                     Toggle("", isOn: $settings.darkGameMode)
                         .labelsHidden().tint(Theme.cyan)
                 }
-                // 【v2.8.0】强制夜间地图底图（配合深色氛围；关闭则按本地时间自动切日夜）
+                // 【v2.8.1】强制夜间地图底图：默认关闭→白天浅色地图，红蓝掌机 wash 自动调亮
                 tuneRow(icon: "moon.fill", title: "夜间地图") {
                     Toggle("", isOn: $settings.forceNightMap)
                         .labelsHidden().tint(Theme.cyan)
+                }
+                // 【v2.8.1】掌机角色·金币：把换肤台的小人/金币做进表盘选项，可选关闭/静态/动态
+                tuneRow(icon: "figure.walk", title: "掌机角色·金币") {
+                    Picker("", selection: $settings.consoleSpriteMode) {
+                        Text("关闭").tag(0)
+                        Text("静态").tag(1)
+                        Text("动态").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 170)
                 }
 
                 // v2.1.4：表盘外装饰框（参考图那圈彩色描边+控制点）
@@ -747,87 +757,6 @@ struct SettingsView: View {
                             }
                         }
                     }
-                }
-
-                // 成套预设：一键套用皮肤 + 形态 + 氛围 + 音乐风格
-
-                section("成套换肤") {
-                    HStack(spacing: 10) {
-                        ForEach(AppSettings.Preset.allCases) { preset in
-                            Button { settings.applyPreset(preset) } label: {
-                                VStack(spacing: 6) {
-                                    Circle()
-                                        .fill(preset.swatch)
-                                        .frame(width: 26, height: 26)
-                                        .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
-                                    Text(preset.name)
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundColor(Theme.text)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                // 氛围遮罩：盘外暗区氛围（中间开窗露地图）
-
-                section("氛围遮罩") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(AtmosphereSkin.allCases) { atmo in
-                                atmoCard(atmo)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    .frame(height: 62)
-
-                    Divider().background(Theme.stroke)
-
-                    // 自定义壁纸上传（只作用于背景遮罩）
-                    HStack {
-                        label("photo", "自定义壁纸")
-                        Spacer()
-                        if wallpaper.hasImage {
-                            Image(uiImage: wallpaper.image!)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 34, height: 34)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Button {
-                                wallpaper.clear()
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(Theme.textDim)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Button {
-                            showWallpaperPicker = true
-                        } label: {
-                            Text(wallpaper.hasImage ? "更换" : "上传")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Theme.cyan)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(Theme.cyan.opacity(0.14)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Text("壁纸仅铺在盘外暗区，中间地图开窗与表盘读数不受影响。")
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.textFaint)
-                }
-                .sheet(isPresented: $showWallpaperPicker) {
-                    WallpaperPicker(pickedImage: $pickedWallpaper)
-                }
-                .onChange(of: pickedWallpaper) { newImg in
-                    if let img = newImg { wallpaper.save(img) }
                 }
 
                 // 音乐盘风格：原生封面 / 黑胶唱片 / 全息声波

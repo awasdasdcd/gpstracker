@@ -136,9 +136,10 @@ struct AMapMapRepresentable: UIViewRepresentable {
     }
 
     /// 本地时间判断夜间：18:00–06:00 为暗色，其余为白天浅色。
-    /// 【v2.8.0】设置里"强制夜间地图"开启时，全天走暗色底图（配合红蓝掌机深色游戏氛围）。
+    /// 【v2.8.1 调亮白天】设置里"强制夜间地图"默认关闭：白天走浅色底图，红蓝掌机深色游戏层
+    /// 随之减弱 wash，白天明亮；夜间自动转暗色底图 + 完整深色游戏层。
     static func isNighttime() -> Bool {
-        let forced = (UserDefaults.standard.object(forKey: "gpstracker.forceNightMap") as? Bool) ?? true
+        let forced = (UserDefaults.standard.object(forKey: "gpstracker.forceNightMap") as? Bool) ?? false
         if forced { return true }
         let h = Calendar.current.component(.hour, from: Date())
         return h >= 18 || h < 6

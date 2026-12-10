@@ -91,10 +91,14 @@ struct SpeedometerView: View {
                                 onBackgroundTap: navigationActive ? nil : { settings.cycleBackgroundSkin() })
                     .frame(width: geo.size.width, height: geo.size.height)
 
-                // 【v2.8.0】红蓝掌机深色游戏氛围层：铺满整屏盖住浅色地图（地图透出变暗），
+                // 【v2.8.1】红蓝掌机深色游戏氛围层：铺满整屏盖住地图（地图透出变暗），
                 // 含 HUD/能量条/金币/跑动小人。置于氛围层之上、双盘之下，触摸穿透不挡地图。
+                // night 按日夜自适应（白天调亮 wash）；spriteMode 由设置里"掌机角色·金币"选项控制。
                 if showsConsoleGameLayer {
-                    ConsoleGameLayer(size: geo.size, intensity: 1.0)
+                    ConsoleGameLayer(size: geo.size,
+                                     intensity: 1.0,
+                                     night: AMapMapRepresentable.isNighttime(),
+                                     spriteMode: settings.consoleSpriteMode)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 

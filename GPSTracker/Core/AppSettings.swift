@@ -195,9 +195,16 @@ final class AppSettings: ObservableObject {
     @Published var darkGameMode: Bool {
         didSet { UserDefaults.standard.set(darkGameMode, forKey: "gpstracker.darkGameMode") }
     }
-    /// 【v2.8.0】强制夜间地图：让高德底图全天走夜间暗色（配合深色游戏氛围）。（默认开启）
+    /// 【v2.8.1】强制夜间地图：让高德底图全天走夜间暗色。
+    /// 【v2.8.1 调亮白天】默认改为「关闭」→ 跟随本地时间：白天浅色、夜间暗色，
+    /// 红蓝掌机的深色游戏层会按昼夜自动减弱/加强 wash，白天不再灰黑一片。
     @Published var forceNightMap: Bool {
         didSet { UserDefaults.standard.set(forceNightMap, forKey: "gpstracker.forceNightMap") }
+    }
+    /// 【v2.8.1】掌机角色·金币动效档位：0=关闭 1=静态 2=动态（默认动态）。
+    /// 把换肤台的小人跑动/金币翻转/能量条流光做成表盘可选项。
+    @Published var consoleSpriteMode: Int {
+        didSet { UserDefaults.standard.set(consoleSpriteMode, forKey: "gpstracker.consoleSpriteMode") }
     }
 
     /// 指针样式（v2.1.2：来自换肤台 NEEDLE_STYLES）
@@ -326,13 +333,18 @@ final class AppSettings: ObservableObject {
             windowShapeOverride = WindowShape(rawValue: wsRaw)
         } else { windowShapeOverride = nil }
         immersiveTransparent = UserDefaults.standard.bool(forKey: "gpstracker.immersiveTransparent")
-        // 【v2.8.0】深色游戏氛围 / 强制夜间地图：首次升级默认开启（用 object(forKey:) 区分没设过）
+        // 【v2.8.0】深色游戏氛围：首次升级默认开启（用 object(forKey:) 区分没设过）
         if let dgm = UserDefaults.standard.object(forKey: "gpstracker.darkGameMode") as? Bool {
             darkGameMode = dgm
         } else { darkGameMode = true }
+        // 【v2.8.1 调亮白天】强制夜间地图默认关闭（跟随本地时间自动切日夜）
         if let fnm = UserDefaults.standard.object(forKey: "gpstracker.forceNightMap") as? Bool {
             forceNightMap = fnm
-        } else { forceNightMap = true }
+        } else { forceNightMap = false }
+        // 【v2.8.1】掌机角色·金币动效：默认动态(2)
+        if let csm = UserDefaults.standard.object(forKey: "gpstracker.consoleSpriteMode") as? Int {
+            consoleSpriteMode = csm
+        } else { consoleSpriteMode = 2 }
 
         let needleRaw = UserDefaults.standard.string(forKey: "gpstracker.needleStyle") ?? ""
         needleStyle = NeedleStyle(rawValue: needleRaw) ?? .standard
