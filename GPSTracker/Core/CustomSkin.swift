@@ -50,20 +50,30 @@ struct CustomSkin: Equatable {
 
     /// 解码后的装饰文档（供渲染层直接消费）。
     /// 【v2.12.2】运行时兜底：旧存档/已导入皮肤可能没存 decorJSON（网页动态字靠 HTML 覆盖层读不到），
-    /// 这里按皮肤名或壁纸名关键词命中内置装饰（烟雨/醒狮/雨林），这样老用户无需重新导入即可显示装饰字。
+    /// 这里按皮肤名或壁纸名关键词命中内置装饰，这样老用户无需重新导入即可显示装饰字。
+    /// 注意：白地青花(set_qinghua_white)走 motion="white" 由 SkinDecorLayer 绘制，故排除以免重复。
     var decorDoc: DecorDoc? {
         if let doc = DecorDoc.decode(from: decorJSON) { return doc }
         let probe = (name + " " + wallpaper).lowercased()
-        var fallbackKey: String? = nil
-        if probe.contains("yulin") || probe.contains("雨林") || probe.contains("夜林") || probe.contains("出雨林记") {
-            fallbackKey = "set_yulin"
-        } else if probe.contains("xingshi") || probe.contains("醒狮") || probe.contains("锦鲤") {
-            fallbackKey = "set_xingshi"
-        } else if probe.contains("yanyu") || probe.contains("烟雨") || probe.contains("ip_xusong") {
-            fallbackKey = "set_yanyu"
-        }
-        if let k = fallbackKey, let json = BuiltInDecor.json(forKey: k) {
-            return DecorDoc.decode(from: json)
+        // (关键词数组, 内置装饰 key) —— 顺序：先长词后短词，避免"青花"误命中
+        // 白地青花走 motion="white"，必须排除，否则与 SkinDecorLayer 重复渲染
+        if probe.contains("白地") || probe.contains("qinghua_white") { return nil }
+        let fallbacks: [([String], String)] = [
+            (["出雨林记","yulin","雨林","夜林"], "set_yulin"),
+            (["寒江箫剑","yumu","雨幕"], "set_yumu"),
+            (["青绿山水","qinglv"], "set_qinglv"),
+            (["宣纸水墨","shuimo_paper"], "set_shuimo_paper"),
+            (["水墨写意","shuimo"], "set_shuimo"),
+            (["宋韵天青","set_song"], "set_song"),
+            (["青花瓷","qinghua"], "set_qinghua"),
+            (["醒狮","xingshi","锦鲤"], "set_xingshi"),
+            (["烟雨","yanyu","ip_xusong"], "set_yanyu"),
+        ]
+        for (keywords, key) in fallbacks {
+            if keywords.contains(where: { probe.contains($0) }),
+               let json = BuiltInDecor.json(forKey: key) {
+                return DecorDoc.decode(from: json)
+            }
         }
         return nil
     }
