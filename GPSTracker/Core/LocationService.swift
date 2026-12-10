@@ -70,7 +70,7 @@ final class LocationService: NSObject, ObservableObject {
         motionHeadingActive = false
     }
 
-    /// 【v2.11.7】CoreMotion 融合航向：attitude.heading（-180~180，真北）
+    /// 【v2.11.7】CoreMotion 融合航向：deviceMotion.heading（-180~180，真北）
     /// 由陀螺仪+加速度计+磁力计融合，60Hz 输出，转手机跟手且不易被车载金属干扰卡死。
     /// 与 didUpdateHeading 共用同一套环形平滑，谁更新得快用谁，避免两条数据流打架。
     private func startMotionHeading() {
@@ -78,8 +78,8 @@ final class LocationService: NSObject, ObservableObject {
         motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
         motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
             guard let self = self, let motion = motion else { return }
-            // attitude.heading 是设备顶部相对真北的角（-180~180），无效值为正无穷/NaN
-            let h = motion.attitude.heading
+            // CMDeviceMotion.heading 是设备顶部相对真北的角（-180~180），无效值为正无穷/NaN
+            let h = motion.heading
             guard h.isFinite else { return }
             self.motionHeadingActive = true   // 融合源可用，禁用裸磁力计，避免干扰跳变
             self.applyHeading(h)
