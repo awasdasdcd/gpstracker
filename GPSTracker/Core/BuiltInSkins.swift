@@ -496,6 +496,14 @@ enum SkinLibrary {
                   bigNum: "#123a66", unit: "#1f5fa8", needle: "#123a66", battery: "#d9573a",
                   // 音乐卡用中蓝而非网页浅白：App 音乐盘文字为白色，蓝底保证可读
                   cardBg: "#2f6fb8", accent: "#1f5fa8", motion: "white"),
+        // 【v2.12.0】国潮醒狮·锦鲤（来自换肤台 app_17kned0tj1h?skin=set_xingshi，三层真实定义）
+        // 暗红渐变底（#3a120c→#160604）+ 中国红 #e0442a + 描金 #f0c878；无壁纸 imgSrc:null。
+        // 装饰全靠 BuiltInDecor 的 xingshi decor（金粉上浮/红金彩片/水面流光/涟漪/气泡/环绕字）。
+        SkinPreset(key: "set_xingshi", name: "国潮醒狮·锦鲤", shape: .circle, winShape: .arc,
+                  wallpaper: "", washTop: "#3a120c", washBottom: "#160604",
+                  bezel: "#3a120c", bezelGlow: "#f0c878", rim: "#f0c878", tick: "#f6e6d2",
+                  bigNum: "#fdf3e0", unit: "#f0c878", needle: "#ffd98a", battery: "#e0442a",
+                  cardBg: "#3a120c", accent: "#e0442a", motion: "xingshi"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -510,7 +518,8 @@ enum SkinLibrary {
             return "beat"
         case "set_holo", "set_future", "set_funny", "set_ocean", "set_wuxia",
              "set_xianxia", "set_jianxin", "imm_spring", "imm_aurora", "imm_guofeng",
-             "imm_forest", "imm_coast", "set_aurora", "set_dunhuang", "set_xusong", "set_console":
+             "imm_forest", "imm_coast", "set_aurora", "set_dunhuang", "set_xusong", "set_console",
+             "set_xingshi":
             return "soft"
         default:
             return ""
