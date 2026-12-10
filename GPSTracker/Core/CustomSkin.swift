@@ -661,7 +661,14 @@ final class CustomSkinManager: ObservableObject {
     /// 【v2.2.9】套用从链接解析出的某个套系（点选选项时调用）。
     /// 与"覆盖式导入"不同：这里明确套用用户点中的那一套，sourceURL 记录 `?skin=key` 便于复现。
     func apply(linked: CustomSkin.LinkedSkin) {
-        let s = linked.skin
+        var s = linked.skin
+        // 【v2.11.6】网页 PRESETS 的皮肤定义常不带 decor（动态字靠 HTML 覆盖层，原生读不到）。
+        // 若解析出的 skin 没有 decor，按 key 补内置 decor 数据走数据驱动渲染；
+        // 网页自带 decor 时不覆盖，保证网页数据优先。
+        if s.decorJSON == nil, let decor = BuiltInDecor.json(forKey: linked.key) {
+            s.decorJSON = decor
+            s.motion = ""   // 避免 SkinDecorLayer 与 GenericDecorLayer 重复渲染
+        }
         skin = s
         sourceURL = "链接·\(linked.key)"
         lastError = ""

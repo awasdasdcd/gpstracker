@@ -351,6 +351,15 @@ struct GenericDecorLayer: View {
         case "text":
             drawText(el, ctx: &ctx, tf: finalTF)
 
+        case "seal":
+            // 【v2.11.6】独立朱砂印章元素（竖排诗末尾），也可单独出现在 decor 里
+            if let seal = el.seal {
+                drawSeal(seal, ctx: &ctx, tf: finalTF)
+            } else if let text = el.text {
+                drawSeal(DecorSeal(text: text, x: el.x ?? 0, y: el.y ?? 0, size: el.size),
+                         ctx: &ctx, tf: finalTF)
+            }
+
         case "image":
             if let src = el.src, let img = UIImage(named: src) {
                 let rect = CGRect(x: el.x ?? 0, y: el.y ?? 0,

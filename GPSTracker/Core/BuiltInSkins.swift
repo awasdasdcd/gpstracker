@@ -528,6 +528,12 @@ enum SkinLibrary {
         s.fx = p.fx
         // 【v2.9.0】优先用独立 motion；未设则回退 fx（换肤台两者常一致，保持旧皮肤行为）
         s.motion = p.motion.isEmpty ? p.fx : p.motion
+        // 【v2.11.6】数据驱动装饰层：内置皮肤若配了 decor 数据，优先走 GenericDecorLayer，
+        // 还原网页的完整装饰（大字诗句/印章/远山雾雨等），不再受写死的 SkinDecorLayer 限制。
+        if let decor = BuiltInDecor.json(forKey: p.key) {
+            s.decorJSON = decor
+            s.motion = ""   // 有 decor 时清空 motion，避免 SkinDecorLayer 与 GenericDecorLayer 重复渲染
+        }
         return s
     }
 }
