@@ -150,7 +150,6 @@ struct SpeedometerView: View {
                               needleStyle: settings.needleStyle,
                               needleFx: settings.needleFx,
                               bezelGlowBoost: settings.bezelGlowBoost,
-                              transparency: settings.dialTransparency,
                               rhythm: settings.rhythm,
                               haloStyle: settings.currentSkinFx,
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad,
@@ -158,7 +157,8 @@ struct SpeedometerView: View {
                               naviTurnType: navi.nextTurnType,
                               naviTurnDistance: navi.turnRemainDistance,
                               naviRemainText: navi.naviRemainText,
-                              headingRotation: settings.dialRotateWithHeading ? loc.heading : 0)
+                              headingRotation: settings.dialRotateWithHeading ? loc.heading : 0,
+                              transparency: settings.dialTransparency)
                     .overlay(alignment: .top) {
                         WeatherBadge(radius: faceR)
                             .padding(.top, faceR * 0.30)
