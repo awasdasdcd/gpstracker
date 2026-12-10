@@ -32,6 +32,10 @@ struct SpeedometerView: View {
         // 让下方所有读 CustomSkinManager.shared.skin 的计算属性拿到新皮肤值。
         let _ = settings.skinVersion
         nativeBody
+        // 【v2.11.9 导航触摸透传】导航时整个表盘视图不接收触摸，
+        // 让开窗内地图的拖动/缩放/点击全部透传给底层高德 DriveView。
+        // 导航中表盘纯显示（速度/音乐/转向），无需交互；顶部/结束按钮在 RootView 的 naviHud 层，不受影响。
+            .allowsHitTesting(!navigationActive)
     }
 
     /// 【v2.7.2】音乐盘调色板：红蓝掌机（fx=console）时右盘走 Joy-Con 红主题，

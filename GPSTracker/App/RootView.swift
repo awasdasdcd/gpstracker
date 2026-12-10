@@ -129,6 +129,11 @@ struct RootView: View {
                 // 导航真正开始后自动收起搜索面板，让导航视图回到车速表界面显示
                 if phase == .navigating { showNaviSearch = false }
             }
+            // 【v2.11.9】横竖屏切换时高德会重置车标屏幕锚点，
+            // 这里按最新开窗几何重新对齐，箭头始终落在开窗正中不被边缘裁切。
+            .onChange(of: landscape) { _ in
+                navi.realignCarAnchor()
+            }
             .onAppear {
                 Diagnostics.shared.write("root: appeared")
                 location.start()

@@ -198,20 +198,37 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(v, "canChangeTrackingMode", true)
         AMapBridge.setProperty(v, "trackingMode", NSNumber(value: trackMode.rawValue))
 
-        // 应用视角（3D 低镜头 / 2D 俯视）。
+        // 应用视角（3D 低镜头 / 2D 俯视）+ 车标锚点对齐开窗中心
         applyViewMode()
+        applyCarAnchor()
         // DriveView 刚创建时内部地图可能还没挂上，延迟再补一次
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             self?.applyViewMode()
+            self?.applyCarAnchor()
         }
-        Diagnostics.shared.write("navi: DriveView UI精简 + 视角\(viewMode.rawValue) + 关原生横幅")
+        Diagnostics.shared.write("navi: DriveView UI精简 + 视角\(viewMode.rawValue) + 车标锚点\(carAnchorPoint.x),\(carAnchorPoint.y)")
     }
 
     /// 用户切换 2D/3D：改状态并把角度应用到 DriveView 及其内部地图
     func toggleViewMode() {
         viewMode = (viewMode == .threeD) ? .twoD : .threeD
         applyViewMode()
+        applyCarAnchor()
         Diagnostics.shared.write("navi: 视角切换 -> \(viewMode == .threeD ? "3D" : "2D")")
+    }
+
+    /// 【v2.11.9】横竖屏切换 / 开窗形状变化后，重新把车标锚点对齐到开窗中心。
+    /// 供 RootView 在几何变化时调用：高德会在旋屏时重置 screenAnchor，
+    /// 且开窗大小/形状在导航中用户仍可能改，需要按最新值重算。
+    func realignCarAnchor() {
+        guard phase == .navigating else { return }
+        // 延迟两拍：等高德旋屏布局与 SwiftUI 几何都稳定后再写，避免被重置覆盖
+        applyCarAnchor()
+        for delay in [0.15, 0.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.applyCarAnchor()
+            }
+        }
     }
 
     /// 用户切换朝向：车头朝上 <-> 正北朝上（转手机是否跟随）
@@ -235,6 +252,8 @@ final class NavigationService: NSObject, ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self, let v = self.driveView else { return }
                 AMapBridge.setProperty(v, "trackingMode", NSNumber(value: self.trackMode.rawValue))
+                // 朝向切换会令高德重建锚点，同步重新对齐开窗中心
+                self.applyCarAnchor()
             }
         }
     }
@@ -266,6 +285,32 @@ final class NavigationService: NSObject, ObservableObject {
     }
 
     var driveViewObject: UIView? { driveView as? UIView }
+
+    // MARK: - 车标屏幕锚点（导航体验 v2.11.9）
+    /// 高德原生车标位置由 DriveView 的 screenAnchor（屏幕比例坐标）决定，默认偏屏幕下方
+    /// （竖屏约 y=0.75）。本 App 把地图裁在中间开窗里，开窗中心与高德默认锚点不重合，
+    /// 导致导航箭头偏在开窗右下、被圆形边缘裁掉。这里按开窗实际几何算出中心比例，
+    /// 让车标正好落在开窗正中、贴路线、不被边缘遮挡。
+    private var carAnchorPoint: CGPoint {
+        let s = AppSettings.shared
+        let hr = s.mapWindowSize.heightRatio
+        // 与 AtmosphereLayer.windowRect 的 anchorY 完全同一套公式；
+        // 贴盘开窗铺满全屏、车标放双盘中间高度即可。
+        let y: CGFloat = s.effectiveWindowShape == .fitDisc
+            ? 0.422
+            : 0.245 + hr / 2
+        return CGPoint(x: 0.5, y: y)
+    }
+
+    /// 把车标锚点写回高德。导航引擎会在启动/横竖屏/全览切换时重置锚点，
+    /// 所以这个方法会被多处、多次调用（0.3/1.0/2.0s + 交互切换时）。
+    private func applyCarAnchor() {
+        guard let v = driveView else { return }
+        AMapBridge.setProperty(v, "screenAnchor", NSValue(cgPoint: carAnchorPoint))
+        // 导航中用户拖动地图看周边后，自动切回锁车态，车标回到锚点；
+        // 不动 showMode 本身，避免枚举值差异导致车标被强制钉死、无法全览。
+        AMapBridge.setProperty(v, "autoSwitchShowModeToCarPositionLocked", true)
+    }
 
     // MARK: - 搜索
 
@@ -371,6 +416,8 @@ final class NavigationService: NSObject, ObservableObject {
             // v2.1.8：NSNumber 包装枚举值，确保朝向真正写回
             AMapBridge.setProperty(v, "trackingMode", NSNumber(value: self.trackMode.rawValue))
             self.applyViewMode()
+            // v2.11.9：高德启动后多次重置车标锚点，这里每次重应用都重新对齐开窗中心
+            self.applyCarAnchor()
         }
     }
 
