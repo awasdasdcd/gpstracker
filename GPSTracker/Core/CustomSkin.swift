@@ -361,6 +361,10 @@ final class CustomSkinManager: ObservableObject {
         if st.windowShapeOverride == nil {
             st.windowShapeOverride = s.windowShape
         }
+        // 【v2.11.5 根治】皮肤值存在本 manager，但画表盘的 SpeedometerView 观察的是 AppSettings。
+        // 上面这些赋值都是有条件的，若都不满足则一次重绘都不触发 → 提示弹了、界面却纹丝不动。
+        // 这里无条件自增令牌，强制表盘重算所有读 CustomSkinManager.shared.skin 的计算属性。
+        st.skinVersion += 1
     }
 
     private func rhythmLabel(_ r: String) -> String {
@@ -877,6 +881,8 @@ final class CustomSkinManager: ObservableObject {
                 self.applyDynamicEffects(s)
                 self.linkedSkins = []
                 SkinWallpaper.clearCache()
+                // 【v2.11.5】包内自带壁纸时清掉相册壁纸，否则相册图优先级更高会盖住包内壁纸
+                if result.hasWallpaper { WallpaperManager.shared.clear() }
                 let deco = s.decorDoc != nil ? " · 装饰已载入" : ""
                 let wp = result.hasWallpaper ? " · 壁纸已注入" : ""
                 completion(true, "已注入皮肤包「\(s.displayName)」\(wp)\(deco)")

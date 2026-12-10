@@ -28,6 +28,9 @@ struct SpeedometerView: View {
     /// 【v2.7.0】彻底取消网页皮肤：横竖屏一律使用原生表盘（真实地图 + 双盘 + 图标）。
     /// 网页皮肤（WebView embed）曾导致中间白底、导入红蓝掌机看不到效果，现已完全移除。
     var body: some View {
+        // 【v2.11.5】订阅皮肤重绘令牌：skinVersion 变化时强制本视图重算，
+        // 让下方所有读 CustomSkinManager.shared.skin 的计算属性拿到新皮肤值。
+        let _ = settings.skinVersion
         nativeBody
     }
 

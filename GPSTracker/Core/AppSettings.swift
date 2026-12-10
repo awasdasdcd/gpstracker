@@ -49,6 +49,10 @@ final class AppSettings: ObservableObject {
 
     static let shared = AppSettings()
 
+    /// 【v2.11.5】皮肤重绘令牌：皮肤值实际存放在 CustomSkinManager，而表盘视图观察的是本对象。
+    /// 皮肤导入后自增此值，强制所有观察 settings 的视图重算（配色/特效/装饰/壁纸即时生效）。
+    @Published var skinVersion: Int = 0
+
     @Published var unit: SpeedUnit {
         didSet {
             UserDefaults.standard.set(unit.rawValue, forKey: "gpstracker.unit")
