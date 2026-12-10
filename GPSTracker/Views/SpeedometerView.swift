@@ -31,6 +31,12 @@ struct SpeedometerView: View {
         nativeBody
     }
 
+    /// 【v2.7.2】音乐盘调色板：红蓝掌机（fx=console）时右盘走 Joy-Con 红主题，
+    /// 左盘仍用青色，实现网页原版"左青右红"。其余皮肤两盘保持一致，行为不变。
+    private var musicPalette: SkinPalette {
+        settings.currentSkinFx == "console" ? settings.effectivePalette.joyConRed() : settings.effectivePalette
+    }
+
     private var nativeBody: some View {
         GeometryReader { geo in
             // 基准半径 × 用户捏合缩放（v2.0.5）
@@ -115,7 +121,8 @@ struct SpeedometerView: View {
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
                               charging: battery.charging,
-                              palette: settings.effectivePalette,
+                              // 【v2.7.2】红蓝掌机：右盘走 Joy-Con 红主题，左盘仍青 → 左青右红。
+                              palette: musicPalette,
                               skin: settings.skin,
                               lyricsEnabled: settings.lyricsEnabled,
                               face: settings.musicFace,
@@ -128,11 +135,11 @@ struct SpeedometerView: View {
                     .overlay {
                         if settings.musicFrameStyle == 2 {
                             MusicBeatFrame(side: faceR * 2.12,
-                                           accent: settings.effectivePalette.accent,
+                                           accent: musicPalette.accent,
                                            playing: NowPlayingService.shared.available && NowPlayingService.shared.playing)
                         } else if settings.musicFrameStyle == 1 {
                             DialDecorFrame(side: faceR * 2.12,
-                                           accent: settings.effectivePalette.accent,
+                                           accent: musicPalette.accent,
                                            enabled: true)
                         }
                     }

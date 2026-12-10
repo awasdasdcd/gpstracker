@@ -13,6 +13,20 @@ struct SkinPalette {
     var battery: Color      // 电量弧
     var cardBg: Color       // 音乐卡底色
     var accent: Color       // 强调色（进度条 / 歌词）
+
+    /// 【v2.7.2】红蓝掌机·Joy-Con：右盘（音乐盘）专用红色主题。
+    /// 网页原版左盘青 #38d6f5 / 右盘红 #ff3c28，App 原本两盘共用一套 palette 导致右盘外圈也是青色，
+    /// 丢失"红蓝"对比。这里只替换辉光/内圈/强调/电量为主红，盘面/刻度/大字沿用青盘设计，
+    /// 从而做到左青右红而不动左盘。
+    func joyConRed() -> SkinPalette {
+        var p = self
+        p.bezelGlow = SafeColor.make("#ff3c28", fallback: p.bezelGlow)
+        p.rim = SafeColor.make("#ff3c28", fallback: p.rim)
+        p.accent = SafeColor.make("#ff3c28", fallback: p.accent)
+        p.battery = SafeColor.make("#ffd23a", fallback: p.battery) // 网页原版电量黄 #ffd23a
+        p.cardBg = SafeColor.make("#3a0e0a", fallback: p.cardBg)   // 暗红音乐卡
+        return p
+    }
 }
 
 enum DialSkin: String, CaseIterable, Identifiable, Equatable {
