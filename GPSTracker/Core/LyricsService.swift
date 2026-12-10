@@ -229,7 +229,7 @@ final class LyricsService: ObservableObject {
                 picked = Self.pickSong(songs, duration: duration, artist: artist,
                                        title: Self.songName(fromArtist: artist))
             }
-            if let picked {
+            if let picked = picked {
                 self.fetchLyric(songId: picked, key: key, title: title, gen: gen)
             } else if allowFallback && !songs.isEmpty {
                 // 回主线程再发第二轮，保证 task/generation 都只在主线程被改写
