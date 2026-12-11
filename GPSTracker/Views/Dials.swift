@@ -552,7 +552,6 @@ struct MusicDialView: View {
     var transparency: DialTransparency = .solid
 
     @ObservedObject private var music = NowPlayingService.shared
-    @ObservedObject private var lyrics = LyricsService.shared
 
     private var r: CGFloat { size / 2 }
     private var level: Int { batteryLevel < 0 ? 100 : max(0, min(100, batteryLevel)) }
@@ -596,23 +595,10 @@ struct MusicDialView: View {
                          style: haloStyle,
                          animating: true)
         }
-        // 【v2.4.2】标题与歌手合并成一个 key 监听：
-        // 之前 title/artist 分别 onChange，切歌瞬间会连发两次请求（再叠一次 duration 变化），
-        // 先按「歌名」搜到的版本、后按「歌名+歌手」搜到的另一个版本互相覆盖 → 歌词错乱。
-        .onChange(of: lyricRequestKey) { _ in syncLyrics() }
-        .onAppear { syncLyrics() }
-    }
-
-    /// 请求 key：歌名 + 歌手 + 时长（时长决定版本，缺一会重新请求一次）
-    private var lyricRequestKey: String {
-        "\(music.title)|\(music.artist)|\(Int(music.duration.rounded()))"
-    }
-
-    private func syncLyrics() {
-        guard lyricsEnabled else { return }
-        let t = music.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        lyrics.request(title: t, artist: music.artist, duration: music.duration)
+        // 【v2.13.4 歌词单一来源】不再监听 title/artist 去联网搜歌词。
+        // 网络搜索会把"歌手--歌名"里的歌名拿去搜整首，在有声歌词模式下 title 是逐句歌词，
+        // 导致搜错歌（许嵩《万古》被搜成张宇《雨一直下》）+ "加载中↔暂无歌词"反复闪。
+        // 现在唯一歌词来源 = 播放器实时上报的 title（逐句推进、准确、完整、零网络）。
     }
 
     private var batteryBadge: some View {
@@ -774,38 +760,20 @@ struct MusicDialView: View {
         }
     }
 
-    /// 【v2.2.9】按延迟档位取当前歌词行（0=准时 1=0.35s 2=0.8s）
-    private var currentLyric: (prev: String, cur: String, next: String) {
-        let delay: TimeInterval = lyricDelayStep == 2 ? 0.8 : (lyricDelayStep == 1 ? 0.35 : 0)
-        return lyrics.line(at: music.elapsed, delay: delay)
-    }
-
-    /// 【v2.2.9】歌手行：若与当前/下一句歌词归一化相同则返回空（隐藏），避免重复显示。
-    private var artistLine: String {
-        let a = music.artist.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !a.isEmpty else { return "" }
-        let line = currentLyric
-        if LyricsService.isSameLine(a, line.cur) || LyricsService.isSameLine(a, line.next) {
-            return ""
-        }
-        return a
-    }
-
     private var infoOverlay: some View {
         VStack(alignment: .center, spacing: 0) {
-            // 曲名 + 艺术家（居中，收在圆的安全宽度内）
+            // 曲名 + 歌手（居中，收在圆的安全宽度内）
+            // 【v2.13.4】title 现在是逐句歌词，不再是歌名；真实歌名从 artist 拆出（"许嵩--万古"→万古）。
             VStack(spacing: r * 0.010) {
-                Text(music.title.isEmpty ? "正在播放" : music.title)
+                Text(displayTrackName)
                     .font(.system(size: max(12, r * 0.122), weight: .heavy))
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
                     .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
 
-                // 【v2.2.9】歌手行去重：截图里 artist 被填成歌词，与当前行重复。
-                // 归一化后与当前/下一句歌词相同就隐藏这一行，杜绝同一句出现两遍。
-                if !artistLine.isEmpty {
-                    Text(artistLine)
+                if !displayArtist.isEmpty {
+                    Text(displayArtist)
                         .font(.system(size: max(8, r * 0.088), weight: .medium))
                         .foregroundColor(Color.white.opacity(0.78))
                         .lineLimit(1)
@@ -836,45 +804,64 @@ struct MusicDialView: View {
         .padding(.vertical, cardD * 0.105)
     }
 
-    /// 歌词：当前行高亮 + 下一行淡出；去掉上一行，避免挤压歌名
-    /// 【v2.2.1】字号加大、推到表盘中段、去掉淡化 mask，解决"太靠上、字不明显"
-    /// 【v2.2.9】删掉跑马灯：当前行直接彩色大字静态显示；长句自动缩放/换行，
-    ///           不再滚动复制造成"重复歌词"观感；取行带延迟；next 行归一化去重。
+    /// 【v2.13.4 歌词单一来源】中间大字歌词 = 播放器实时上报的 title。
+    /// 该播放器（网易云"有声歌词"）把逐句歌词写进 title、把"歌手--歌名"写进 artist。
+    /// 不再联网搜整首（会搜错歌 + 加载中/暂无歌词反复闪），上报一句就显示一句，
+    /// 天然准确、完整、跟播放进度同步。彩色/白色由 lyricRainbow 开关决定。
+    private var liveLyric: String {
+        let t = music.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        // title 若与歌手/专辑信息相同，说明它其实是歌名而非歌词行，不当歌词显示
+        if LyricsService.isSameLine(t, music.artist) { return "" }
+        return t
+    }
+
+    /// 【v2.13.4】上方曲名：从 artist 里拆出真实歌名。
+    /// "许嵩--万古" → 显示"万古"；普通歌手名 → 直接显示 artist。
+    private var displayTrackName: String {
+        let a = music.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 常见分隔："--" / " - " / "—"
+        for sep in ["--", " - ", "—", "-"] {
+            if let i = a.range(of: sep) {
+                let tail = String(a[i.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !tail.isEmpty { return tail }
+            }
+        }
+        return a.isEmpty ? "正在播放" : a
+    }
+
+    /// 【v2.13.4】上方歌手：artist 拆分的头部（"许嵩--万古" → "许嵩"）
+    private var displayArtist: String {
+        let a = music.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        for sep in ["--", " - ", "—", "-"] {
+            if let i = a.range(of: sep) {
+                let head = String(a[a.startIndex..<i.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !head.isEmpty { return head }
+            }
+        }
+        return ""
+    }
+
     private var lyricBlock: some View {
-        let line = currentLyric
-        // 字号档位：0 标准 / 1 大 / 2 特大（基准已放大，档位系数相应收敛避免溢出）
+        let text = liveLyric
+        // 字号档位：0 标准 / 1 大 / 2 特大
         let bump: CGFloat = lyricSizeStep == 2 ? 1.20 : (lyricSizeStep == 1 ? 1.10 : 1.0)
         let curSize = max(12, r * 0.148) * bump
-        let nextSize = max(10, r * 0.112) * bump
         return VStack(spacing: r * 0.026) {
-            if !line.cur.isEmpty {
+            if !text.isEmpty {
                 // 彩色/白色静态直显：彩色用彩虹渐变，长句缩小到两行内，不滚动、不复制
-                lyricText(line.cur, size: curSize, colorful: lyricRainbow)
+                lyricText(text, size: curSize, colorful: lyricRainbow)
                     .multilineTextAlignment(.center)
                     .lineSpacing(r * 0.008)
                     .fixedSize(horizontal: false, vertical: true)
                     // 双层阴影：黑底打底保证亮封面上也清晰 + 主题色辉光
                     .shadow(color: .black.opacity(0.95), radius: 3, y: 1)
                     .shadow(color: palette.accent.opacity(0.55), radius: 7, y: 0)
-                    .animation(.easeInOut(duration: 0.32), value: line.cur)
-            } else if lyrics.lines.isEmpty {
-                // 【v2.4.2】区分「正在搜」和「确实没有」：以前一直显示"加载中"，
-                // 用户以为是卡住；现在搜不到（版本对不上/无版权）明确提示暂无歌词。
-                Text(lyrics.loading ? "♪  歌词加载中…" : "♪  暂无歌词")
+                    .animation(.easeInOut(duration: 0.32), value: text)
+            } else {
+                Text("♪")
                     .font(.system(size: max(10, r * 0.10), weight: .medium))
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(.white.opacity(0.5))
                     .lineLimit(1)
-            }
-
-            // 下一行：已在 LyricsService 里归一化去除与当前行相同的句子
-            if !line.next.isEmpty && !LyricsService.isSameLine(line.next, line.cur) {
-                Text(line.next)
-                    .font(.system(size: nextSize, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.72))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .multilineTextAlignment(.center)
-                    .shadow(color: .black.opacity(0.75), radius: 2, y: 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
