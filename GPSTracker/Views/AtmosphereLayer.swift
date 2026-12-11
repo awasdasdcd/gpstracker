@@ -628,7 +628,10 @@ private struct CarMachineGeom {
         }
     }
 
-    // ① arc 贴盘弧：两弧之间的沙漏形（顶宽→中窄→底宽）
+    // ① arc 贴盘弧：地图区上下贯通画布顶底，左右被两盘弧咬出凹口。
+    // 【v2.16.3 修正】旧版把顶边封在 y=55.2、底边封在 y=276.8，导致上下约 44% 屏高变成壁纸，
+    // 与参考图（顶栏/导航卡片/Dock 背后都是地图，壁纸只在左右两条竖带）严重不符。
+    // 现按 JSON 的 leftMaskPath/rightMaskPath：地图区顶底贯通全宽，仅左右两段斜线+弧咬入。
     private func arcPath(inset: CGFloat) -> Path {
         var p = Path()
         let rad = rArc + inset
@@ -639,12 +642,16 @@ private struct CarMachineGeom {
         let rbT = CGPoint(x: CRx - rad * cA, y: CRy - rad * sA)  // 右弧上端
         let rbB = CGPoint(x: CRx - rad * cA, y: CRy + rad * sA)  // 右弧下端
         let rbM = CGPoint(x: CRx - rad, y: CRy)                  // 右弧最左凸点
-        p.move(to: laT)
-        p.addLine(to: rbT)                                       // 顶边（左弧上端→右弧上端）
-        p.addArc(tangent1End: rbM, tangent2End: rbB, radius: rad)// 右弧向左咬
-        p.addLine(to: laB)                                       // 底边（右弧下端→左弧下端）
-        p.addArc(tangent1End: laM, tangent2End: laT, radius: rad)// 左弧向右咬
-        p.closeSubpath()
+        // 逆时针闭合：顶边贯通 → 左斜线 → 左弧咬入 → 左斜线 → 底边贯通 → 右斜线 → 右弧咬入 → 右斜线
+        p.move(to: CGPoint(x: -2, y: -2))
+        p.addLine(to: laT)                                        // 左上斜线（leftMaskPath 顶边）
+        p.addArc(tangent1End: laM, tangent2End: laB, radius: rad) // 左弧向右咬（贴左盘）
+        p.addLine(to: CGPoint(x: -2, y: H + 2))                   // 左下斜线
+        p.addLine(to: CGPoint(x: W + 2, y: H + 2))                // 底边贯通全宽
+        p.addLine(to: rbB)                                        // 右下斜线
+        p.addArc(tangent1End: rbM, tangent2End: rbT, radius: rad) // 右弧向左咬（贴右盘）
+        p.addLine(to: CGPoint(x: W + 2, y: -2))                   // 右上斜线
+        p.closeSubpath()                                          // 顶边贯通全宽
         return p
     }
 
