@@ -43,6 +43,11 @@ struct CustomSkin: Equatable {
     // 通用字段：任何新皮肤导入即带上，渲染层按 fx 自动套对应特效，不硬编码皮肤名。
     var fx: String = ""               // 来自 DIAL_SKINS.fx
     var motion: String = ""           // 来自 MASK_SKINS.motion
+    /// 【v2.15.0】表盘形态与指针形状：由皮肤数据驱动，导入即切换，无需重打包 App。
+    /// dialStyle 对应 DialStyle(rawValue)：classic/radar/hud/ring/arc/wave/polar/seg/dual
+    /// needleStyle 对应 NeedleStyle(rawValue)：standard/slim/blade/diamond/glow/none
+    var dialStyle: String = ""
+    var needleStyle: String = ""
     /// 【v2.10.0 B方案】网页 MASK_SKINS[key].decor 的原始 JSON 字面量（{canvas,elements}）。
     /// 由 SkinJSParser 括号配对提取，交给 GenericDecorLayer 通用渲染器解释执行。
     /// 为空表示该皮肤无声明式装饰（走传统 wash / motion 分支）。
@@ -274,7 +279,8 @@ final class CustomSkinManager: ObservableObject {
             "musicCard": s.musicCard, "musicTitle": s.musicTitle, "musicSub": s.musicSub,
             "shape": s.shape, "winShape": s.winShape,
             "rhythm": s.rhythm, "needleFx": s.needleFx, "bezelStyle": s.bezelStyle,
-            "fx": s.fx, "motion": s.motion
+            "fx": s.fx, "motion": s.motion,
+            "dialStyle": s.dialStyle, "needleStyle": s.needleStyle
         ]
         if let dj = s.decorJSON { dict["decorJSON"] = dj }
         return dict
@@ -303,6 +309,11 @@ final class CustomSkinManager: ObservableObject {
         s.bezelStyle = d["bezelStyle"] as? String ?? ""
         s.fx = d["fx"] as? String ?? ""
         s.motion = d["motion"] as? String ?? ""
+        s.dialStyle = d["dialStyle"] as? String ?? ""
+        s.needleStyle = d["needleStyle"] as? String ?? ""
+        // 兼容两种命名：needleStyle / needleShape（皮肤作者可能用后者）
+        if s.needleStyle.isEmpty { s.needleStyle = d["needleShape"] as? String ?? "" }
+        if s.dialStyle.isEmpty { s.dialStyle = d["dialShape"] as? String ?? "" }
         s.decorJSON = d["decorJSON"] as? String
         return s
     }
@@ -459,6 +470,10 @@ final class CustomSkinManager: ObservableObject {
         let st = AppSettings.shared
         if !s.rhythm.isEmpty { st.rhythm = s.rhythm }
         if !s.needleFx.isEmpty, let fx = NeedleFx(rawValue: s.needleFx) { st.needleFx = fx }
+        // 【v2.15.0】表盘形态 / 指针形状：皮肤显式声明且值合法时才切换，
+        // 空值不动用户当前选择（兼容所有旧皮肤包/链接）。
+        if !s.dialStyle.isEmpty, let ds = DialStyle(rawValue: s.dialStyle) { st.dialStyle = ds }
+        if !s.needleStyle.isEmpty, let ns = NeedleStyle(rawValue: s.needleStyle) { st.needleStyle = ns }
         if !s.bezelStyle.isEmpty {
             st.bezelGlowBoost = ["glow", "glass", "futureBezel", "hudBezel",
                                  "platinumBezel", "memphisBezel", "trackBezel", "energyBezel"].contains(s.bezelStyle)
@@ -644,6 +659,14 @@ final class CustomSkinManager: ObservableObject {
             let needle = SkinJSParser.string(pb, key: "needle") ?? ""
             s.needleFx = Self.fxFromNeedle(needle)
             s.bezelStyle = SkinJSParser.string(pb, key: "bezel") ?? ""
+            // 【v2.15.0】表盘形态 / 指针形状：优先读预设(pb)，再回退到 dial/mask 皮肤对象体。
+            // 皮肤作者在 PRESETS.set_xxx 里写 dialStyle:"radar", needleStyle:"blade" 即可随链接切换。
+            s.dialStyle = SkinJSParser.string(pb, key: "dialStyle")
+                ?? SkinJSParser.string(pb, key: "dialShape")
+                ?? SkinJSParser.string(d, key: "dialStyle") ?? ""
+            s.needleStyle = SkinJSParser.string(pb, key: "needleStyle")
+                ?? SkinJSParser.string(pb, key: "needleShape")
+                ?? SkinJSParser.string(d, key: "needleStyle") ?? ""
         }
         return s
     }

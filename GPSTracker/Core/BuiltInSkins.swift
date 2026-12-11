@@ -158,6 +158,9 @@ struct SkinPreset: Identifiable, Hashable {
     /// SkinDecorLayer 按此值分发装饰（yanyu/white/...），实现数据驱动热换肤。
     /// 有默认值，旧构造点无需改；空时 customSkin 回退用 fx。
     var motion: String = ""
+    /// 【v2.15.0】数据驱动的表盘形态 / 指针形状（可选，空=用全局设置）
+    var dialStyle: String = ""
+    var needleStyle: String = ""
     var id: String { key }
     /// 是否存在背景壁纸
     var hasWallpaper: Bool { !wallpaper.isEmpty }
@@ -597,6 +600,8 @@ enum SkinLibrary {
         s.needleFx = needleFx(forKey: p.key)
         s.bezelStyle = p.bezelGlow.lowercased() == "#38e1d6" ? "glow" : ""
         s.fx = p.fx
+        s.dialStyle = p.dialStyle
+        s.needleStyle = p.needleStyle
         // 【v2.9.0】优先用独立 motion；未设则回退 fx（换肤台两者常一致，保持旧皮肤行为）
         s.motion = p.motion.isEmpty ? p.fx : p.motion
         // 【v2.11.6】数据驱动装饰层：内置皮肤若配了 decor 数据，优先走 GenericDecorLayer，

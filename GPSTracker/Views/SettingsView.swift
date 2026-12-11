@@ -17,6 +17,11 @@ struct SettingsView: View {
     @State private var logText: String = ""
     @State private var showWallpaperPicker = false
     @State private var pickedWallpaper: UIImage? = nil
+    // 【v2.15.0】定位点图标：玩家上传自定义贴图
+    @ObservedObject private var puck = PuckIconManager.shared
+    @State private var showPuckPicker = false
+    @State private var pickedPuck: UIImage? = nil
+    @State private var puckMessage: String = ""
     // 网址换肤
     @State private var skinURLText: String = ""
     @State private var skinLoading = false
@@ -83,6 +88,13 @@ struct SettingsView: View {
                 SkinWallpaper.clearCache()
                 skinMessage = "相册壁纸已设置，立即生效（已关闭遮挡壁纸的深色游戏层）"
                 skinVersion += 1
+            }
+        }
+        // 【v2.15.0】定位点图标：玩家上传图片后立即落盘生效
+        .sheet(isPresented: $showPuckPicker) {
+            PuckImagePicker(pickedImage: $pickedPuck) { img in
+                puck.save(img)
+                puckMessage = "定位点贴图已设置，立即生效"
             }
         }
     }
@@ -986,7 +998,120 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                         Spacer()
                     }
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.15.0】定位点图标：内置火箭 / 玩家上传贴图
+                    puckIconSection
                 }
+    }
+
+    /// 【v2.15.0】定位点图标配置：预览、上传、切回内置火箭、随方向旋转开关
+    @ViewBuilder
+    private var puckIconSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "location.fill.viewfinder")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.cyan)
+                Text("定位点图标")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.text)
+            }
+
+            HStack(spacing: 12) {
+                // 当前图标预览
+                ZStack {
+                    Circle().fill(Color.white.opacity(0.06))
+                    if let img = puck.currentImage {
+                        Image(uiImage: img).resizable().scaledToFit()
+                            .frame(width: 40, height: 40)
+                    } else {
+                        Image(systemName: "rocket.fill")
+                            .font(.system(size: 20)).foregroundColor(Theme.cyan)
+                    }
+                }
+                .frame(width: 48, height: 48)
+                .overlay(Circle().stroke(Theme.cyan.opacity(0.6), lineWidth: 1.5))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(puck.useCustom ? "自定义贴图" : "内置火箭")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Theme.text)
+                    Text("开窗中心的定位点，可换成你自己的图片")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.textFaint)
+                }
+                Spacer()
+
+                // 上传图片按钮
+                Button {
+                    showPuckPicker = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                        Text("上传")
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Theme.cyan.opacity(0.85)))
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 10) {
+                // 切回内置火箭
+                Button {
+                    puck.useBuiltin()
+                    puckMessage = "已切回内置火箭图标"
+                } label: {
+                    Text("用内置火箭")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(puck.useCustom ? Theme.cyan : Theme.textDim)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.white.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+                .disabled(!puck.hasCustom)
+
+                // 删除自定义图
+                if puck.hasCustom {
+                    Button {
+                        puck.clear()
+                        puckMessage = "已删除自定义贴图，回到内置火箭"
+                    } label: {
+                        Text("删除贴图")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Theme.red)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 8)
+                                .fill(Theme.red.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // 随方向旋转开关：火箭默认开（指向行进方向），自定义头像默认关
+            tuneRow(icon: "rotate.3d", title: "图标随方向转") {
+                Toggle("", isOn: Binding(
+                    get: { puck.rotateWithHeading },
+                    set: { puck.rotateWithHeading = $0 }))
+                    .labelsHidden().tint(Theme.cyan)
+            }
+            Text("火箭会指向车头方向；自定义头像建议关闭，避免图标跟着转")
+                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+            if !puckMessage.isEmpty {
+                Text(puckMessage)
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.green)
+            }
+        }
     }
 
     @ViewBuilder
