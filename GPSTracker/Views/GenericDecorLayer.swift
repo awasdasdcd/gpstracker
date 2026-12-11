@@ -275,6 +275,10 @@ struct GenericDecorLayer: View {
     let doc: DecorDoc
     var designSize: CGSize = CGSize(width: 852, height: 393)
     var fontName: String = "Noto Serif SC"   // 若未打包该字体，自动回退系统宋体
+    /// 【v2.13.2】导航水印态：导航开始后装饰层（书法大字/悬浮歌词）整体淡成水印，
+    /// 让箭头、方位尺、车速、乐盘保持清晰；导航结束自动恢复。只作用于本装饰层，
+    /// 不影响任何导航 HUD / 双盘元素。
+    var dimmed: Bool = false
 
     var body: some View {
         GeometryReader { geo in
@@ -287,13 +291,43 @@ struct GenericDecorLayer: View {
                     ctx.translateBy(x: (size.width - designSize.width * scale) / 2,
                                      y: (size.height - designSize.height * scale) / 2)
                     ctx.scaleBy(x: scale, y: scale)
+                    // 【v2.13.2】导航水印态：整层降到水印透明度（0.16），
+                    // 书法大字与歌词退为氛围底纹，不遮挡导航箭头/车位/车道/车速。
+                    // 用 parentOpacity 传入（drawElement 内部会重设 ctx.opacity，
+                    // 且 group 递归会继续传递 parentOpacity），确保整层统一淡化。
+                    let layerOpacity: Double = dimmed ? 0.16 : 1.0
                     for el in doc.elements {
-                        drawElement(el, ctx: &ctx, t: t)
+                        drawElement(el, ctx: &ctx, t: t, parentOpacity: layerOpacity)
                     }
                 }
             }
         }
         .allowsHitTesting(false)
+        .animation(.easeInOut(duration: 0.35), value: dimmed)
+    }
+
+    // MARK: 位图加载（[v2.13.2] 多路径回退，兼容 bundle 根目录 / SkinWallpapers 子目录 / 沙盒注入）
+    /// 图片可能带扩展名（ip_hulve_title.png）或不带；依次尝试：
+    /// Asset Catalog / bundle 根 / SkinWallpapers 子目录 / 沙盒皮肤包目录。
+    private static let imageCache = NSCache<NSString, UIImage>()
+    private static func loadImage(_ src: String) -> UIImage? {
+        let key = src as NSString
+        if let cached = imageCache.object(forKey: key) { return cached }
+        let base = (src as NSString).deletingPathExtension
+        let ext = (src as NSString).pathExtension
+        var img: UIImage? = UIImage(named: src) ?? UIImage(named: base)
+        if img == nil {
+            let sub = "SkinWallpapers/" + base
+            let names = [base, base, base, sub, sub, sub]
+            let exts: [String?] = [ext.isEmpty ? nil : ext, "png", "jpg",
+                                   ext.isEmpty ? nil : ext, "png", "jpg"]
+            for i in 0..<names.count {
+                if let url = Bundle.main.url(forResource: names[i], withExtension: exts[i]),
+                   let got = UIImage(contentsOfFile: url.path) { img = got; break }
+            }
+        }
+        if let got = img { imageCache.setObject(got, forKey: key) }
+        return img
     }
 
     // MARK: 单元素绘制（含动画变换）
@@ -361,10 +395,14 @@ struct GenericDecorLayer: View {
             }
 
         case "image":
-            if let src = el.src, let img = UIImage(named: src) {
-                let rect = CGRect(x: el.x ?? 0, y: el.y ?? 0,
-                                   width: el.w ?? designSize.width,
-                                   height: el.h ?? designSize.height)
+            if let src = el.src, let img = Self.loadImage(src) {
+                let iw = el.w ?? designSize.width
+                let ih = el.h ?? designSize.height
+                // 【v2.13.2】居中锚点：给了 cx/cy 就以它为中心定位（书法主字用）；
+                // 否则沿用 x/y 左上角。图片按比例缩放时以 w/h 为准（调用方按原图宽高比传入）。
+                let ox: Double = el.cx != nil ? (el.cx ?? 0) - iw / 2 : (el.x ?? 0)
+                let oy: Double = el.cy != nil ? (el.cy ?? 0) - ih / 2 : (el.y ?? 0)
+                let rect = CGRect(x: ox, y: oy, width: iw, height: ih)
                 ctx.draw(Image(uiImage: img), in: rect.applying(finalTF))
             }
 

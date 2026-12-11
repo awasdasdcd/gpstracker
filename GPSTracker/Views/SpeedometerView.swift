@@ -142,7 +142,9 @@ struct SpeedometerView: View {
                 // 解释执行任意 SVG 元素 + 动画。以后新皮肤只要在网页带 decor 数据，链接导入即出装饰，
                 // 无需改 Swift、无需发版（真正的"热推送"）。spriteMode 0 时仍显示静态画面。
                 if showsGenericDecorLayer, let doc = settings.currentDecorDoc {
-                    GenericDecorLayer(doc: doc)
+                    // 【v2.13.2】导航时装饰层（书法大字/竖排诗/悬浮歌词）淡成水印，
+                    // 让导航箭头、方位尺、车道、车速、乐盘保持清晰；结束导航自动恢复。
+                    GenericDecorLayer(doc: doc, dimmed: navigationActive)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 
