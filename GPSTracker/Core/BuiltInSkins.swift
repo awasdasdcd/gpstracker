@@ -513,6 +513,14 @@ enum SkinLibrary {
                   bezel: "#3a120c", bezelGlow: "#f0c878", rim: "#f0c878", tick: "#f6e6d2",
                   bigNum: "#fdf3e0", unit: "#f0c878", needle: "#ffd98a", battery: "#e0442a",
                   cardBg: "#3a120c", accent: "#e0442a", motion: "xingshi"),
+        // 【v2.14.0】许嵩·断桥残雪（冬天离别主题）：寒夜蓝 + 月白，全屏贴盘开窗。
+        // 装饰层走 BuiltInDecor 的 duqiao decor（漫天飞雪/寒月呼吸/断桥拱影/湖面涟漪/
+        // 书法大字「断桥残雪」+朱砂印、竖排诗句、《断桥残雪》悬浮歌词句），全部数据驱动。
+        SkinPreset(key: "set_duqiao", name: "许嵩·断桥残雪", shape: .circle, winShape: .fitDisc,
+                  wallpaper: "", washTop: "#0b1c2b", washBottom: "#060d14",
+                  bezel: "#0e2233", bezelGlow: "#bcdcf0", rim: "#7fa8c4", tick: "#dcebf5",
+                  bigNum: "#f4fbff", unit: "#a9c9dc", needle: "#eef6fb", battery: "#bcdcf0",
+                  cardBg: "#0e2334", accent: "#bcdcf0", fx: "duqiao", motion: "duqiao"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -528,7 +536,7 @@ enum SkinLibrary {
         case "set_holo", "set_future", "set_funny", "set_ocean", "set_wuxia",
              "set_xianxia", "set_jianxin", "imm_spring", "imm_aurora", "imm_guofeng",
              "imm_forest", "imm_coast", "set_aurora", "set_dunhuang", "set_xusong", "set_console",
-             "set_xingshi":
+             "set_xingshi", "set_duqiao":
             return "soft"
         default:
             return ""
@@ -542,7 +550,7 @@ enum SkinLibrary {
             return "both"
         case "set_memphis", "set_mecha", "set_carbon", "set_future", "set_track",
              "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia", "set_platinum", "set_lava",
-             "set_dunhuang":
+             "set_dunhuang", "set_duqiao":
             return "pulse"
         default:
             return ""
