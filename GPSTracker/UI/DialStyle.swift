@@ -72,74 +72,52 @@ struct RadarDial: View {
     private var r: CGFloat { size / 2 }
     private var fraction: Double { max(0, min(1, speed / max(1, maxScale))) }
 
-    /// 速度点在雷达上的角度：从正上方开始顺时针扫 300°
-    private var blipAngle: Double { -90 + 300 * fraction }
-
-    /// 【v2.16.4】扫描角：揭示层与扫描扇形共用，保证完全同步。
+    /// 【v2.16.5】扫描角：揭示蒙版 / 光带 / 前缘亮线共用同一相位，匀速旋转 5.6s（对齐网页版）
     @State private var scanAngle: Double = 0
 
-    /// 【v2.16.4】要被扫描揭示的盘面图：玩家自定义图优先，其次皮肤自带纹理。
+    /// 【v2.16.5】要被扫描揭示的盘面图：当前皮肤的自定义图优先，其次皮肤自带纹理
     private var revealImage: UIImage? {
         DialFaceImage.image(for: .speed) ?? UIImage(named: skin.faceImage ?? "")
     }
 
     var body: some View {
         ZStack {
-            // 底层纯暗盘面（不直接显示图，未扫描区域保持暗，让揭示效果可见）
+            // 底层纯暗盘面（未扫区域保持暗，让揭示效果可见）
             DialBackdrop(size: size, palette: palette, face: skin.faceColor,
                          faceImage: nil, faceSlot: nil)
 
-            // 【v2.16.4】雷达扫描逐渐揭示自定义盘面图（扫过的角度才显示）
-            if let face = revealImage {
-                RadarRevealFace(size: size * 0.92, image: face, angle: scanAngle)
-            }
-
-            // 同心距离环
-            ForEach(1..<4, id: \.self) { i in
+            // 同心距离环（4 圈，对齐网页 [24,46,68,90]）
+            ForEach([0.26, 0.49, 0.72, 0.96], id: \.self) { f in
                 Circle()
-                    .stroke(palette.tick.opacity(0.13), lineWidth: 0.8)
-                    .frame(width: size * 0.92 * CGFloat(i) / 3.0,
-                           height: size * 0.92 * CGFloat(i) / 3.0)
+                    .stroke(palette.tick.opacity(f > 0.9 ? 0.18 : 0.12), lineWidth: 0.8)
+                    .frame(width: size * 0.92 * f, height: size * 0.92 * f)
             }
-
-            // 十字 + 斜十字
+            // 方位十字 + 斜十字（极淡）
             Group {
-                Rectangle().fill(palette.tick.opacity(0.10))
-                    .frame(width: 0.7, height: size * 0.88)
-                Rectangle().fill(palette.tick.opacity(0.10))
-                    .frame(width: size * 0.88, height: 0.7)
-                Rectangle().fill(palette.tick.opacity(0.06))
-                    .frame(width: 0.6, height: size * 0.82)
-                    .rotationEffect(.degrees(45))
-                Rectangle().fill(palette.tick.opacity(0.06))
-                    .frame(width: 0.6, height: size * 0.82)
-                    .rotationEffect(.degrees(-45))
+                Rectangle().fill(palette.tick.opacity(0.10)).frame(width: 0.7, height: size * 0.88)
+                Rectangle().fill(palette.tick.opacity(0.10)).frame(width: size * 0.88, height: 0.7)
+                Rectangle().fill(palette.tick.opacity(0.06)).frame(width: 0.6, height: size * 0.82).rotationEffect(.degrees(45))
+                Rectangle().fill(palette.tick.opacity(0.06)).frame(width: 0.6, height: size * 0.82).rotationEffect(.degrees(-45))
             }
 
-            // 扫描扇形（与揭示层共享扫描角）
-            RadarSweep(size: size * 0.86, color: palette.accent, angle: scanAngle)
+            // 【v2.16.5】扫描揭示自定义盘面图：190°锥形拖尾 + 18%余辉 + 同步青色光带 + 前缘亮线
+            if let face = revealImage {
+                RadarRevealFace(size: size * 0.92, image: face, angle: scanAngle, accent: palette.accent)
+            }
 
-            // 【v2.16.4】中心暗净空：径向暗渐变保证速度读数清晰（不遮挡外圈揭示的纹理）
+            // 【v2.16.5】车速进度弧 + 端点锁定脉冲环（网页 drawRadarProgress）
+            RadarProgressArc(size: size, fraction: fraction, palette: palette)
+
+            // 中心暗净空：4 段径向暗衬，保证车速读数清晰（对齐网页 drawRadarNumberBack）
             Circle()
-                .fill(RadialGradient(
-                    gradient: Gradient(stops: [
-                        .init(color: Color.black.opacity(0.88), location: 0.0),
-                        .init(color: Color.black.opacity(0.72), location: 0.55),
-                        .init(color: Color.black.opacity(0.0), location: 1.0)
-                    ]),
-                    center: .center, startRadius: 0, endRadius: r * 0.52
-                ))
+                .fill(RadialGradient(gradient: Gradient(stops: [
+                    .init(color: Color.black.opacity(0.94), location: 0.0),
+                    .init(color: Color.black.opacity(0.76), location: 0.52),
+                    .init(color: Color.black.opacity(0.36), location: 0.80),
+                    .init(color: Color.black.opacity(0.0), location: 1.0)
+                ]), center: .center, startRadius: 0, endRadius: r * 0.56))
                 .frame(width: size * 0.92, height: size * 0.92)
                 .allowsHitTesting(false)
-
-            // 速度光点
-            Circle()
-                .fill(palette.accent)
-                .frame(width: max(3, r * 0.05), height: max(3, r * 0.05))
-                .shadow(color: palette.accent.opacity(0.9), radius: r * 0.05)
-                .offset(x: r * 0.42 * CGFloat(cos(blipAngle * .pi / 180)),
-                        y: r * 0.42 * CGFloat(sin(blipAngle * .pi / 180)))
-                .animation(.easeOut(duration: 0.35), value: fraction)
 
             // 中央读数
             VStack(spacing: r * 0.006) {
@@ -161,99 +139,164 @@ struct RadarDial: View {
                     .padding(.top, r * 0.010)
             }
             .offset(y: r * 0.02)
+
+            // 盘心扫描轴（极淡）
+            Circle().stroke(palette.accent.opacity(0.40), lineWidth: 1)
+                .frame(width: r * 0.06, height: r * 0.06)
+            Circle().fill(palette.accent.opacity(0.75))
+                .frame(width: r * 0.022, height: r * 0.022)
         }
         .frame(width: size, height: size)
         .onAppear {
             scanAngle = 0
-            withAnimation(.linear(duration: 4.2).repeatForever(autoreverses: false)) {
+            withAnimation(.linear(duration: 5.6).repeatForever(autoreverses: false)) {
                 scanAngle = 360
             }
         }
     }
 }
 
-/// 【v2.16.4】雷达揭示层：扫描线扫过的角度逐渐显示盘面图，扫过后保持显示（记忆），
-/// 扫描线前缘有一道亮带（正在扫描）。用 AngularGradient 的 stop 位置随 scanAngle 移动实现。
+/// 【v2.16.5】雷达揭示层（对齐网页 drawRadarWallpaper）：
+/// 圆形盘面图 + 旋转锥形揭示蒙版（前缘最亮 → 拖尾保留 18% 余辉，形成“一点点扫出”）；
+/// 叠加同步旋转的青色短锥光带 + 前缘亮线 + 端点，全部同相位。
 private struct RadarRevealFace: View {
     var size: CGFloat
     var image: UIImage
-    var angle: Double   // 0→360 扫描角（度）
+    var angle: Double
+    var accent: Color
 
-    /// 相对扫描角的位置（0→1）。揭示区 = 已扫过角度（尾迹），亮带 = 扫描前缘。
-    private var head: CGFloat { CGFloat(max(0, min(1, angle / 360))) }
+    // 前缘固定在锥形 location=0.60，startAngle 设为 -216° 使其落在正上方(12点)
+    private let front: CGFloat = 0.60
+    private let startDeg: Double = -216
+    private let trail: CGFloat = 190.0 / 360.0   // 揭示拖尾 190°
+    private let btrail: CGFloat = 100.0 / 360.0  // 光带拖尾 100°
 
     var body: some View {
-        Image(uiImage: image).resizable().scaledToFill()
-            .frame(width: size, height: size)
-            .clipShape(Circle())
-            .mask(
-                AngularGradient(
-                    gradient: Gradient(stops: revealStops),
-                    center: .center, startAngle: .degrees(0), endAngle: .degrees(360)
+        ZStack {
+            // ① 盘面壁纸 + 锥形揭示蒙版
+            Image(uiImage: image).resizable().scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .mask(
+                    AngularGradient(gradient: Gradient(stops: revealStops), center: .center,
+                                    startAngle: .degrees(startDeg), endAngle: .degrees(startDeg + 360))
+                        .frame(width: size, height: size)
+                        .rotationEffect(.degrees(angle))
                 )
-            )
+
+            // ② 青色短锥光带（前缘最亮向后渐隐），同步旋转
+            AngularGradient(gradient: Gradient(stops: beamStops), center: .center,
+                            startAngle: .degrees(startDeg), endAngle: .degrees(startDeg + 360))
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .rotationEffect(.degrees(angle))
+
+            // ③ 扫描前缘亮线 + 端点（正上方起，随 angle 旋转）
+            ZStack {
+                Rectangle()
+                    .fill(LinearGradient(gradient: Gradient(colors: [
+                        Color.white.opacity(0.0), Color.white.opacity(0.85), accent.opacity(0.95)
+                    ]), startPoint: .bottom, endPoint: .top))
+                    .frame(width: max(1.6, size * 0.008), height: size * 0.46)
+                    .offset(y: -size * 0.23)
+                Circle()
+                    .fill(Color.white.opacity(0.95))
+                    .frame(width: max(3, size * 0.014), height: max(3, size * 0.014))
+                    .offset(y: -size * 0.46)
+                    .shadow(color: accent.opacity(0.9), radius: 4)
+            }
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(angle))
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
     }
 
-    /// 按扫描角生成角度梯度 stop：拖尾已揭示(白)→扫描前缘亮带→未扫描(透明)。
-    /// AngularGradient 的 location 0 在正上方、顺时针到 1 回到正上方。
+    /// 揭示蒙版 stop：锥形外全隐 → 拖尾末端 0.18 余辉 → 前缘 1.0（前缘后立刻隐）
     private var revealStops: [Gradient.Stop] {
-        let h = head
-        let tail: CGFloat = 0.055   // 渐隐拖尾宽度
-        let lead: CGFloat = 0.028   // 前缘亮带宽度
-        // 已揭示区从 0 到 h（顺时针经过的角度）；起始点留一小段柔和过渡。
-        let revealEnd = max(0, h - lead)
+        let a = max(0.001, front - trail)
+        let mid = max(a, front - trail * 0.5)
         return [
-            .init(color: .white, location: 0),
-            .init(color: .white, location: max(0, revealEnd - tail)),
-            .init(color: Color.white.opacity(0.85), location: revealEnd),
-            .init(color: Color.white.opacity(0.35), location: min(1, h)),
-            .init(color: Color.clear, location: min(1, h + lead)),
-            .init(color: Color.clear, location: 1)
+            .init(color: .clear, location: 0),
+            .init(color: .clear, location: max(0, a - 0.004)),
+            .init(color: Color.white.opacity(0.18), location: a),
+            .init(color: Color.white.opacity(0.50), location: mid),
+            .init(color: Color.white, location: front),
+            .init(color: .clear, location: min(1, front + 0.006)),
+            .init(color: .clear, location: 1)
+        ]
+    }
+
+    /// 光带 stop：锥形外透明 → 前缘 0.30（越高越亮），向后渐隐到 0
+    private var beamStops: [Gradient.Stop] {
+        let a = max(0.001, front - btrail)
+        let mid = max(a, front - btrail * 0.5)
+        return [
+            .init(color: .clear, location: 0),
+            .init(color: .clear, location: max(0, a - 0.004)),
+            .init(color: accent.opacity(0.0), location: a),
+            .init(color: accent.opacity(0.13), location: mid),
+            .init(color: accent.opacity(0.30), location: front),
+            .init(color: .clear, location: min(1, front + 0.006)),
+            .init(color: .clear, location: 1)
         ]
     }
 }
 
-/// 雷达扫描扇形：绕圆心匀速旋转（角度由外部驱动，与揭示层同步）
-private struct RadarSweep: View {
-
+/// 【v2.16.5】车速进度弧 + 端点锁定脉冲环（网页 drawRadarProgress）
+private struct RadarProgressArc: View {
     var size: CGFloat
-    var color: Color
-    var angle: Double
+    var fraction: Double
+    var palette: SkinPalette
+
+    @State private var pulse = false
+
+    private var r: CGFloat { size / 2 }
+    private var arcR: CGFloat { size * 0.492 }
+    /// 端点坐标：角度 0°=正上方，顺时针；起点 120°、扫 240°
+    private var endPoint: CGPoint {
+        let a = (120 + 240 * fraction) * .pi / 180
+        return CGPoint(x: r + arcR * CGFloat(sin(a)), y: r - arcR * CGFloat(cos(a)))
+    }
 
     var body: some View {
-        SectorShape(start: -24, end: 0)
-            .fill(
-                AngularGradient(
-                    gradient: Gradient(stops: [
-                        .init(color: color.opacity(0.0), location: 0.0),
-                        .init(color: color.opacity(0.32), location: 0.85),
-                        .init(color: color.opacity(0.55), location: 1.0)
-                    ]),
-                    center: .center,
-                    startAngle: .degrees(-24),
-                    endAngle: .degrees(0)
-                )
-            )
-            .frame(width: size, height: size)
-            .rotationEffect(.degrees(angle))
-    }
-}
-
-private struct SectorShape: Shape {
-    var start: Double
-    var end: Double
-
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let c = CGPoint(x: rect.midX, y: rect.midY)
-        p.move(to: c)
-        p.addArc(center: c,
-                 radius: min(rect.width, rect.height) / 2,
-                 startAngle: .degrees(start),
-                 endAngle: .degrees(end),
-                 clockwise: false)
-        p.closeSubpath()
-        return p
+        ZStack {
+            // 暗底弧（240°）
+            Path { p in
+                p.addArc(center: CGPoint(x: r, y: r), radius: arcR,
+                         startAngle: .degrees(120), endAngle: .degrees(360), clockwise: true)
+            }
+            .stroke(palette.tick.opacity(0.12), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            // 进度弧
+            if fraction > 0.001 {
+                Path { p in
+                    p.addArc(center: CGPoint(x: r, y: r), radius: arcR,
+                             startAngle: .degrees(120),
+                             endAngle: .degrees(120 + 240 * CGFloat(fraction)), clockwise: true)
+                }
+                .stroke(palette.accent, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+                .shadow(color: palette.accent.opacity(0.85), radius: 4)
+            }
+            // 端点锁定脉冲环
+            Circle()
+                .stroke(Color.white.opacity(0.85), lineWidth: 1.2)
+                .frame(width: 13, height: 13)
+                .scaleEffect(pulse ? 1.3 : 0.85)
+                .opacity(pulse ? 0.45 : 0.95)
+                .position(endPoint)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 5, height: 5)
+                .position(endPoint)
+                .shadow(color: palette.accent.opacity(0.9), radius: 3)
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
     }
 }
 
