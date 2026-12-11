@@ -18,6 +18,7 @@ enum WindowShape: String, CaseIterable {
     case rectangle    // 长形（竖长矩形，直边小圆角）
     case waist        // 束腰形（上下宽、两侧中间内凹，四角圆润）—— 用户手绘黄色区域
     case fitDisc      // 贴盘丝滑（v2.2.3）：腰线按左右盘真实外缘内收，四角顺手机圆角丝滑收窄，盘窗共用 scale
+    case carMachine   // 【v2.16.0】车机贴盘：852×393 画布 arc 开窗，左右圆弧咬盘（±58°/rArc=1.146×盘面），中间裸地图；两侧壁纸/文字全部由皮肤自带
 
     /// 设置页展示名
     var label: String {
@@ -31,6 +32,7 @@ enum WindowShape: String, CaseIterable {
         case .rectangle: return "长形"
         case .waist: return "束腰形"
         case .fitDisc: return "贴盘丝滑"
+        case .carMachine: return "车机贴盘"
         }
     }
 }
