@@ -284,80 +284,11 @@ struct SettingsView: View {
     }
 
     private var skinLibrarySection: some View {
-        let available = SkinLibrary.all.filter { !settings.deletedSkinKeys.contains($0.key) }
-        return section("皮肤库 · \(available.count) 套") {
+        // 【v2.17.0 精简】官方皮肤库网格（47 套预设）已移除；
+        // 保留：已导入皮肤分区 + 表盘大小/精细调节/开窗形状/指针样式等全部 tuneRow。
+        return section("皮肤包与表盘调节") {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.grid.3x3.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Theme.cyan)
-                    Text("RideSpeed 官方皮肤 · 壁纸铺满背景，点选即生效，长按可删除")
-                        .font(.system(size: 11))
-                        .foregroundColor(Theme.textDim)
-                }
-
                 let cols = [GridItem(.adaptive(minimum: 96), spacing: 10)]
-                LazyVGrid(columns: cols, spacing: 10) {
-                    ForEach(available) { preset in
-                        let selected = CustomSkinManager.shared.sourceURL == "内置·\(preset.key)"
-                        // 【v2.1.7 长按删除修复】原来用 Button + onLongPressGesture，Button 的 tap
-                        // 手势优先级更高会把长按吞掉。改为普通视图 + onTapGesture(短按套用) +
-                        // onLongPressGesture(长按删除)，系统能让长按优先命中。
-                        VStack(spacing: 5) {
-                            ZStack {
-                                // v2.1.0：壁纸缩略图，圆盘裁圆/方盘裁圆角方（iOS15 兼容不用 AnyShape）
-                                Group {
-                                    if preset.shape == .squircle {
-                                        presetSwatch(preset)
-                                            .frame(width: 54, height: 54)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    } else {
-                                        presetSwatch(preset)
-                                            .frame(width: 54, height: 54)
-                                            .clipShape(Circle())
-                                    }
-                                }
-                                if selected {
-                                    Group {
-                                        if preset.shape == .squircle {
-                                            RoundedRectangle(cornerRadius: 11).stroke(Color.white, lineWidth: 2.5)
-                                        } else {
-                                            Circle().stroke(Color.white, lineWidth: 2.5)
-                                        }
-                                    }
-                                    .frame(width: 58, height: 58)
-                                }
-                            }
-                            Text(preset.name)
-                                .font(.system(size: 9.5, weight: selected ? .bold : .medium))
-                                .foregroundColor(selected ? .white : Theme.textDim)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                            Text(preset.shape == .squircle ? "方盘" : "圆盘")
-                                .font(.system(size: 8))
-                                .foregroundColor(Theme.textFaint)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 10)
-                            .fill(selected ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.04)))
-                        .overlay(RoundedRectangle(cornerRadius: 10)
-                            .stroke(selected ? Theme.cyan.opacity(0.6) : Color.clear, lineWidth: 1))
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            CustomSkinManager.shared.apply(preset: preset)
-                            skinVersion += 1
-                            skinMessage = "已套用「\(preset.name)」，重启应用后完全生效"
-                        }
-                        // v2.1.7：长按删除（minimumDuration 让长按优先于 tap 命中）
-                        .onLongPressGesture(minimumDuration: 0.5) {
-                            deleteTarget = preset
-                            showDeleteConfirm = true
-                        }
-                        .id("\(preset.key)-\(skinVersion)")
-                    }
-                }
-
                 // 【v2.11.8】已导入皮肤分区（zip 丢进"皮肤包"文件夹后自动注册到这里）
                 let imported = CustomSkinManager.shared.importedSkins
                 if !imported.isEmpty {
@@ -743,8 +674,9 @@ struct SettingsView: View {
                 // 【v2.7.0】网页皮肤已取消：横竖屏统一使用原生表盘（真实地图 + 双盘 + 图标）
                 // 保留"网址换肤"导入：粘贴 ?skin= 链接即可把红蓝掌机等套系套到原生表盘。
 
-                // 【v2.17.0 精简】移除内置官方皮肤库（47 套预设网格）——
-                // skinLibrarySection 已下线，仅保留网址换肤 / ZIP 皮肤包 / 相册壁纸入口。
+                // 【v2.17.0 精简】skinLibrarySection 内已移除官方皮肤库网格，
+                // 保留「已导入皮肤」分区与表盘调节项（导入的皮肤包永久保留、照常显示切换）。
+                skinLibrarySection
 
                 // 网址换肤：粘贴皮肤预览台网址，解析其中的配色并重启生效
                 section("网址换肤") {
