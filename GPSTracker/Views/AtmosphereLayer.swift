@@ -339,7 +339,7 @@ struct AtmosphereLayer: View {
         case .rectangle:
             ww = baseW * scale * 0.78
             wh = baseH * scale * 1.12
-        case .capsule, .arc, .round, .waist, .fitDisc:
+        case .capsule, .arc, .round, .waist, .fitDisc, .carMachine:
             ww = baseW * scale
             wh = baseH * scale
         }
