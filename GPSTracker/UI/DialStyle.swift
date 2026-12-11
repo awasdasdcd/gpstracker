@@ -255,7 +255,7 @@ private struct RadarProgressArc: View {
     private var arcR: CGFloat { size * 0.492 }
     /// 端点坐标：角度 0°=正上方，顺时针；起点 120°、扫 240°
     private var endPoint: CGPoint {
-        let a = (120 + 240 * fraction) * .pi / 180
+        let a = (120.0 + 240.0 * fraction) * .pi / 180
         return CGPoint(x: r + arcR * CGFloat(sin(a)), y: r - arcR * CGFloat(cos(a)))
     }
 
@@ -272,7 +272,7 @@ private struct RadarProgressArc: View {
                 Path { p in
                     p.addArc(center: CGPoint(x: r, y: r), radius: arcR,
                              startAngle: .degrees(120),
-                             endAngle: .degrees(120 + 240 * CGFloat(fraction)), clockwise: true)
+                             endAngle: .degrees(CGFloat(120) + CGFloat(240) * CGFloat(fraction)), clockwise: true)
                 }
                 .stroke(palette.accent, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
                 .shadow(color: palette.accent.opacity(0.85), radius: 4)
