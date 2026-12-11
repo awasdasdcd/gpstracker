@@ -70,6 +70,8 @@ struct CustomSkin: Equatable {
             (["烟雨","yanyu","ip_xusong"], "set_yanyu"),
             (["忽略不计","hulve","夜山烟雨"], "set_hulve"),
             (["断桥残雪","duqiao","duanqiao"], "set_duqiao"),
+            (["有何不可","hebuke"], "set_hebuke"),
+            (["宿敌","sudi"], "set_sudi"),
         ]
         for (keywords, key) in fallbacks {
             if keywords.contains(where: { probe.contains($0) }),
@@ -631,7 +633,8 @@ final class CustomSkinManager: ObservableObject {
                           // 【v2.13.3】霓虹夜跑掌机皮肤：网页写 arc 会整屏黑背景，强制 fitDisc
                           "set_console2", "console2",
                           // 【v2.14.0】断桥残雪：全屏贴盘开窗，网页写 arc 会遮雪景，强制 fitDisc
-                          "set_duqiao", "duqiao", "set_duanqiao", "duanqiao"]
+                          "set_duqiao", "duqiao", "set_duanqiao", "duanqiao",
+                          "set_hebuke", "hebuke", "set_sudi", "sudi"]
             let pk = presetKey ?? ""
             if fsKeys.contains(pk) || fsKeys.contains(maskKey) {
                 s.winShape = "fitDisc"
@@ -819,7 +822,8 @@ final class CustomSkinManager: ObservableObject {
             "红蓝掌机": "set_console", "掌机": "set_console", "console": "set_console",
             "joycon": "set_console", "joy-con": "set_console", "switch": "set_console",
             "荧光星海": "set_xusong", "许嵩": "set_xusong", "星海": "set_xusong",
-            "断桥残雪": "set_duqiao", "残雪": "set_duqiao", "duqiao": "set_duqiao", "duanqiao": "set_duqiao"
+            "断桥残雪": "set_duqiao", "残雪": "set_duqiao", "duqiao": "set_duqiao", "duanqiao": "set_duqiao",
+            "有何不可": "set_hebuke", "hebuke": "set_hebuke", "宿敌": "set_sudi", "sudi": "set_sudi"
         ]
         if let a = aliases[trimmed.lowercased()] { return a }
 
@@ -866,7 +870,9 @@ final class CustomSkinManager: ObservableObject {
             "set_console2": "set_console2", "console2": "set_console2", "霓虹夜跑": "set_console2",
             // 【v2.14.0】许嵩·断桥残雪
             "set_duqiao": "set_duqiao", "duqiao": "set_duqiao", "断桥残雪": "set_duqiao", "残雪": "set_duqiao",
-            "set_duanqiao": "set_duqiao", "duanqiao": "set_duqiao"
+            "set_duanqiao": "set_duqiao", "duanqiao": "set_duqiao",
+            "set_hebuke": "set_hebuke", "hebuke": "set_hebuke",
+            "set_sudi": "set_sudi", "sudi": "set_sudi"
         ]
         if let a = alias[k] { return a }
         // 通用：去/加 set_ 前缀，连字符转下划线

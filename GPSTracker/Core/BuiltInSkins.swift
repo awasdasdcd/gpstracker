@@ -521,6 +521,20 @@ enum SkinLibrary {
                   bezel: "#0e2233", bezelGlow: "#bcdcf0", rim: "#7fa8c4", tick: "#dcebf5",
                   bigNum: "#f4fbff", unit: "#a9c9dc", needle: "#eef6fb", battery: "#bcdcf0",
                   cardBg: "#0e2334", accent: "#bcdcf0", fx: "duqiao", motion: "duqiao"),
+        // 【v2.14.2】许嵩《有何不可》·多巴胺：明亮暖色，壁纸自带音符/彩虹/云朵。
+        // 装饰层气泡/音符/光斑/轻尘/格洛米 + 竖排诗 + 悬浮歌词，全数据驱动。
+        SkinPreset(key: "set_hebuke", name: "有何不可·多巴胺", shape: .circle, winShape: .fitDisc,
+                   wallpaper: "ip_hebuke", washTop: "#bfe8ff", washBottom: "#fdf3d6",
+                   bezel: "#ffd8a8", bezelGlow: "#ffc93c", rim: "#ff9f43", tick: "#3a4a63",
+                   bigNum: "#2b3a55", unit: "#ff6b9d", needle: "#ff5a7a", battery: "#2fb8a8",
+                   cardBg: "#fff7e6", accent: "#ff8c42", fx: "hebuke", motion: "hebuke"),
+        // 【v2.14.2】许嵩《宿敌》·江湖宿命：深色江湖，壁纸自带灯笼/星河/远山/水面。
+        // 装饰层飘雪/斜雨/灯笼光晕/星河/暗红花瓣 + 竖排诗 + 悬浮歌词，全数据驱动。
+        SkinPreset(key: "set_sudi", name: "宿敌·江湖宿命", shape: .circle, winShape: .fitDisc,
+                   wallpaper: "ip_sudi", washTop: "#0d161a", washBottom: "#101d20",
+                   bezel: "#16242a", bezelGlow: "#c9a86a", rim: "#c9a86a", tick: "#c9a86a",
+                   bigNum: "#f0e8d8", unit: "#d94b3a", needle: "#d94b3a", battery: "#c9a86a",
+                   cardBg: "#16242a", accent: "#c83a3a", fx: "sudi", motion: "sudi"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -536,7 +550,7 @@ enum SkinLibrary {
         case "set_holo", "set_future", "set_funny", "set_ocean", "set_wuxia",
              "set_xianxia", "set_jianxin", "imm_spring", "imm_aurora", "imm_guofeng",
              "imm_forest", "imm_coast", "set_aurora", "set_dunhuang", "set_xusong", "set_console",
-             "set_xingshi", "set_duqiao":
+             "set_xingshi", "set_duqiao", "set_hebuke", "set_sudi":
             return "soft"
         default:
             // 【v2.14.1】优化所有皮肤动态效果：原本静止的皮肤统一给轻柔律动，
@@ -552,7 +566,7 @@ enum SkinLibrary {
             return "both"
         case "set_memphis", "set_mecha", "set_carbon", "set_future", "set_track",
              "set_steampunk", "set_xianni", "set_jianlai", "set_darkwuxia", "set_platinum", "set_lava",
-             "set_dunhuang", "set_duqiao":
+             "set_dunhuang", "set_duqiao", "set_hebuke", "set_sudi":
             return "pulse"
         default:
             // 【v2.14.1】优化所有皮肤动态效果：原本无光效的皮肤统一给轻柔指针脉冲。
