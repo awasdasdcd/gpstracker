@@ -75,9 +75,24 @@ struct RadarDial: View {
     /// 速度点在雷达上的角度：从正上方开始顺时针扫 300°
     private var blipAngle: Double { -90 + 300 * fraction }
 
+    /// 【v2.16.4】扫描角：揭示层与扫描扇形共用，保证完全同步。
+    @State private var scanAngle: Double = 0
+
+    /// 【v2.16.4】要被扫描揭示的盘面图：玩家自定义图优先，其次皮肤自带纹理。
+    private var revealImage: UIImage? {
+        DialFaceImage.image(for: .speed) ?? UIImage(named: skin.faceImage ?? "")
+    }
+
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
+            // 底层纯暗盘面（不直接显示图，未扫描区域保持暗，让揭示效果可见）
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor,
+                         faceImage: nil, faceSlot: nil)
+
+            // 【v2.16.4】雷达扫描逐渐揭示自定义盘面图（扫过的角度才显示）
+            if let face = revealImage {
+                RadarRevealFace(size: size * 0.92, image: face, angle: scanAngle)
+            }
 
             // 同心距离环
             ForEach(1..<4, id: \.self) { i in
@@ -101,8 +116,21 @@ struct RadarDial: View {
                     .rotationEffect(.degrees(-45))
             }
 
-            // 扫描扇形
-            RadarSweep(size: size * 0.86, color: palette.accent)
+            // 扫描扇形（与揭示层共享扫描角）
+            RadarSweep(size: size * 0.86, color: palette.accent, angle: scanAngle)
+
+            // 【v2.16.4】中心暗净空：径向暗渐变保证速度读数清晰（不遮挡外圈揭示的纹理）
+            Circle()
+                .fill(RadialGradient(
+                    gradient: Gradient(stops: [
+                        .init(color: Color.black.opacity(0.88), location: 0.0),
+                        .init(color: Color.black.opacity(0.72), location: 0.55),
+                        .init(color: Color.black.opacity(0.0), location: 1.0)
+                    ]),
+                    center: .center, startRadius: 0, endRadius: r * 0.52
+                ))
+                .frame(width: size * 0.92, height: size * 0.92)
+                .allowsHitTesting(false)
 
             // 速度光点
             Circle()
@@ -135,16 +163,62 @@ struct RadarDial: View {
             .offset(y: r * 0.02)
         }
         .frame(width: size, height: size)
+        .onAppear {
+            scanAngle = 0
+            withAnimation(.linear(duration: 4.2).repeatForever(autoreverses: false)) {
+                scanAngle = 360
+            }
+        }
     }
 }
 
-/// 雷达扫描扇形：绕圆心匀速旋转
+/// 【v2.16.4】雷达揭示层：扫描线扫过的角度逐渐显示盘面图，扫过后保持显示（记忆），
+/// 扫描线前缘有一道亮带（正在扫描）。用 AngularGradient 的 stop 位置随 scanAngle 移动实现。
+private struct RadarRevealFace: View {
+    var size: CGFloat
+    var image: UIImage
+    var angle: Double   // 0→360 扫描角（度）
+
+    /// 相对扫描角的位置（0→1）。揭示区 = 已扫过角度（尾迹），亮带 = 扫描前缘。
+    private var head: CGFloat { CGFloat(max(0, min(1, angle / 360))) }
+
+    var body: some View {
+        Image(uiImage: image).resizable().scaledToFill()
+            .frame(width: size, height: size)
+            .clipShape(Circle())
+            .mask(
+                AngularGradient(
+                    gradient: Gradient(stops: revealStops),
+                    center: .center, startAngle: .degrees(0), endAngle: .degrees(360)
+                )
+            )
+    }
+
+    /// 按扫描角生成角度梯度 stop：拖尾已揭示(白)→扫描前缘亮带→未扫描(透明)。
+    /// AngularGradient 的 location 0 在正上方、顺时针到 1 回到正上方。
+    private var revealStops: [Gradient.Stop] {
+        let h = head
+        let tail: CGFloat = 0.055   // 渐隐拖尾宽度
+        let lead: CGFloat = 0.028   // 前缘亮带宽度
+        // 已揭示区从 0 到 h（顺时针经过的角度）；起始点留一小段柔和过渡。
+        let revealEnd = max(0, h - lead)
+        return [
+            .init(color: .white, location: 0),
+            .init(color: .white, location: max(0, revealEnd - tail)),
+            .init(color: Color.white.opacity(0.85), location: revealEnd),
+            .init(color: Color.white.opacity(0.35), location: min(1, h)),
+            .init(color: Color.clear, location: min(1, h + lead)),
+            .init(color: Color.clear, location: 1)
+        ]
+    }
+}
+
+/// 雷达扫描扇形：绕圆心匀速旋转（角度由外部驱动，与揭示层同步）
 private struct RadarSweep: View {
 
     var size: CGFloat
     var color: Color
-
-    @State private var angle: Double = 0
+    var angle: Double
 
     var body: some View {
         SectorShape(start: -24, end: 0)
@@ -162,12 +236,6 @@ private struct RadarSweep: View {
             )
             .frame(width: size, height: size)
             .rotationEffect(.degrees(angle))
-            .onAppear {
-                angle = 0
-                withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) {
-                    angle = 360
-                }
-            }
     }
 }
 
