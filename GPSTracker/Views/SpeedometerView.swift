@@ -123,7 +123,8 @@ struct SpeedometerView: View {
                                         settings.adjustWindowScale(by: delta)
                                     },
                                     // 【v2.2.1】点开窗外的背景切换下一套内置皮肤（导航中禁用）
-                                    onBackgroundTap: navigationActive ? nil : { settings.cycleBackgroundSkin() })
+                                    // 【v2.17.0 精简】停用点背景循环官方皮肤（内置库已下线）
+                                    onBackgroundTap: nil)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 

@@ -673,19 +673,9 @@ struct SettingsView: View {
                         .foregroundColor(Theme.textFaint)
                 }
 
-                section("仪表盘皮肤") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
-                            ForEach(DialSkin.allCases) { skin in
-                                skinCard(skin)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    .frame(height: 96)
-
-                    Divider().background(Theme.stroke)
-
+                // 【v2.17.0 精简】移除「仪表盘皮肤」配色卡（象牙白/科技风/极光/动漫风）——
+                // 配色统一跟随当前皮肤，不再单独选；保留表盘形态与导航开关。
+                section("仪表盘设置") {
                     // 表盘形态：同一配色可切换刻度盘 / 雷达 / 数字屏 / 光环
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 6) {
@@ -753,8 +743,8 @@ struct SettingsView: View {
                 // 【v2.7.0】网页皮肤已取消：横竖屏统一使用原生表盘（真实地图 + 双盘 + 图标）
                 // 保留"网址换肤"导入：粘贴 ?skin= 链接即可把红蓝掌机等套系套到原生表盘。
 
-                // 内置皮肤库：从网址提取的全部预设，点选即用（v2.0.4）
-                skinLibrarySection
+                // 【v2.17.0 精简】移除内置官方皮肤库（47 套预设网格）——
+                // skinLibrarySection 已下线，仅保留网址换肤 / ZIP 皮肤包 / 相册壁纸入口。
 
                 // 网址换肤：粘贴皮肤预览台网址，解析其中的配色并重启生效
                 section("网址换肤") {
