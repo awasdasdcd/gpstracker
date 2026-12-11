@@ -104,6 +104,9 @@ struct DialBackdrop: View {
     var faceOverride: Color? = nil
     /// AI 绘制的盘面纹理资源名；非空且资源存在时替代纯色盘面
     var faceImage: String? = nil
+    /// 【v2.16.2】玩家自定义盘面图槽位（dial_speed / dial_music），优先于 faceImage。
+    /// nil=不走自定义（罗盘等辅助盘）；传入则从沙盒/Bundle 读取玩家放进 ZIP 的盘面图。
+    var faceSlot: DialFaceImage.Slot? = nil
     /// 盘面外形：nil=自动跟随当前皮肤（v2.0.5 形状加载）。显式传入可覆盖。
     var shape: SkinShape? = nil
     /// v2.1.2：边框辉光增强（来自换肤台 BEZEL_STYLES.glow/glass）
@@ -158,10 +161,16 @@ struct DialBackdrop: View {
         }
     }
 
+    /// 【v2.16.2】自定义盘面图：玩家放进 ZIP 的 dial_speed/dial_music 优先于内置 faceImage。
+    private var customFace: UIImage? {
+        guard let slot = faceSlot else { return nil }
+        return DialFaceImage.image(for: slot)
+    }
+
     @ViewBuilder
     private var roundFace: some View {
-        if let name = faceImage, UIImage(named: name) != nil {
-            Image(name).resizable().scaledToFill()
+        if let ui = customFace {
+            Image(uiImage: ui).resizable().scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(Circle())
                 .overlay(Circle().fill(Color.black.opacity(0.30)))
@@ -169,6 +178,16 @@ struct DialBackdrop: View {
                                         center: .center, startRadius: 0, endRadius: size * 0.40)
                     .clipShape(Circle()))
                 // 【v2.11.10】纹理盘面透明：半/全透降整体不透明度，磨砂档叠毛玻璃
+                .opacity(transparency == .clear ? 0 : (transparency == .semi ? 0.5 : 1))
+                .overlay { frostedOverlay(Circle()) }
+        } else if let name = faceImage, UIImage(named: name) != nil {
+            Image(name).resizable().scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .overlay(Circle().fill(Color.black.opacity(0.30)))
+                .overlay(RadialGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(0.10)],
+                                        center: .center, startRadius: 0, endRadius: size * 0.40)
+                    .clipShape(Circle()))
                 .opacity(transparency == .clear ? 0 : (transparency == .semi ? 0.5 : 1))
                 .overlay { frostedOverlay(Circle()) }
         } else {
@@ -180,7 +199,17 @@ struct DialBackdrop: View {
     @ViewBuilder
     private var squareFace: some View {
         let sq = RoundedRectangle(cornerRadius: corner)
-        if let name = faceImage, UIImage(named: name) != nil {
+        if let ui = customFace {
+            Image(uiImage: ui).resizable().scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(sq)
+                .overlay(sq.fill(Color.black.opacity(0.30)))
+                .overlay(RadialGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(0.10)],
+                                        center: .center, startRadius: 0, endRadius: size * 0.40)
+                    .clipShape(sq))
+                .opacity(transparency == .clear ? 0 : (transparency == .semi ? 0.5 : 1))
+                .overlay { frostedOverlay(sq) }
+        } else if let name = faceImage, UIImage(named: name) != nil {
             Image(name).resizable().scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(sq)
@@ -339,7 +368,7 @@ struct SpeedDialView: View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor,
                          faceOverride: lightFace ? palette.bezel : nil,
-                         faceImage: skin.faceImage, glowBoost: bezelGlowBoost,
+                         faceImage: skin.faceImage, faceSlot: .speed, glowBoost: bezelGlowBoost,
                          transparency: transparency)
 
             // 皮肤主题弧：随速度填充，让每套皮肤在速度盘上一眼可辨
@@ -560,6 +589,7 @@ struct MusicDialView: View {
         ZStack {
             DialBackdrop(size: size, palette: palette, face: skin.faceColor,
                          faceOverride: lightFace ? palette.bezel : nil, faceImage: skin.faceImage,
+                         faceSlot: .music,
                          transparency: transparency)
 
             // 外圈小点

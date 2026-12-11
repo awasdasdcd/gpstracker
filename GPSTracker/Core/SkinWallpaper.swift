@@ -51,5 +51,7 @@ enum SkinWallpaper {
     /// 导入新皮肤包后清缓存，避免同名壁纸仍读到旧图。
     static func clearCache() {
         lock.lock(); cache.removeAll(); lock.unlock()
+        // 【v2.16.2】联动清盘面图缓存：ZIP 里新增/替换 dial_speed、dial_music 后立即生效
+        DialFaceImage.clearCache()
     }
 }

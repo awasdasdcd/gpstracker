@@ -77,7 +77,7 @@ struct RadarDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
 
             // 同心距离环
             ForEach(1..<4, id: \.self) { i in
@@ -207,7 +207,7 @@ struct HUDDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
 
             // 网格背景
             Canvas { ctx, sz in
@@ -294,7 +294,7 @@ struct RingDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
 
             // 内圈细线
             Circle()
@@ -363,7 +363,7 @@ struct ArcDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
 
             // 底弧（全量程）
             RingArc(startDeg: startDeg, endDeg: startDeg + sweep, radius: arcR)
@@ -451,7 +451,7 @@ struct WaveDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
 
             Circle()
                 .stroke(palette.tick.opacity(0.10), lineWidth: 0.8)
@@ -514,7 +514,7 @@ struct PolarDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
 
             // 四圈点阵：从 12 点方向顺时针铺满，已走过的角度点亮
             ForEach(0..<rings, id: \.self) { ring in
@@ -668,7 +668,7 @@ struct SegDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
             segmentRings
             digitReadout
             roadReadout
@@ -694,7 +694,7 @@ struct DualDial: View {
 
     var body: some View {
         ZStack {
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage)
+            DialBackdrop(size: size, palette: palette, face: skin.faceColor, faceImage: skin.faceImage, faceSlot: .speed)
 
             // 外弧轨道 + 进度
             RingArc(startDeg: DialG.tickStart, endDeg: DialG.tickStart + DialG.tickSweep,

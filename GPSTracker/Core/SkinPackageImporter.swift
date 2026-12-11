@@ -120,11 +120,17 @@ enum SkinPackageImporter {
                     let fn = (img.name as NSString).lastPathComponent
                     try? img.data.write(to: dir.appendingPathComponent(fn))
                 }
+                // 【v2.16.2】盘面图（dial_speed/dial_music）是保留名，只做盘面纹理，
+                // 不能被兜底当成整屏壁纸，否则玩家只放盘面图时整屏会铺一张方形盘面图。
+                let wallpaperCandidates = images.filter { !DialFaceImage.isCustomFace(file: $0.name) }
                 let wanted = skin.wallpaper
                 if !wanted.isEmpty, images.contains(where: { ($0.name as NSString).lastPathComponent == wanted }) {
                     // 保持原样：skin.json 指定的壁纸名与包内文件一致
+                } else if let first = wallpaperCandidates.first {
+                    skin.wallpaper = (first.name as NSString).lastPathComponent
                 } else {
-                    skin.wallpaper = (images[0].name as NSString).lastPathComponent
+                    // 包里只有盘面图、没有可用壁纸：留空，不误套内置壁纸
+                    skin.wallpaper = ""
                 }
             } else {
                 // 包里没有图片：不误指向 Bundle 同名图，避免套错内置壁纸
