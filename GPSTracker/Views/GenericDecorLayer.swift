@@ -245,16 +245,19 @@ private func animState(_ a: DecorAnim?, t: Double) -> AnimState {
     let k = 2 * Double.pi * (t / dur) + phase
     let amp = a.amp ?? 1
     var s = AnimState()
+    // 【v2.14.1】动效优化：给飘动类加入轻微二次谐波，避免机械的正弦往返，
+    // 雪花/歌词/薄雾的运动更接近自然的忽快忽慢。
+    let wobble = 1.0 + 0.12 * sin(2 * k + 0.7)
     switch a.type {
     case "drift", "translate":
-        s.translate.width = sin(k) * amp
+        s.translate.width = sin(k) * amp * wobble
     case "float":
-        s.translate.height = sin(k) * amp
+        s.translate.height = sin(k) * amp * wobble
     case "swing":
-        s.rotation = sin(k) * amp
+        s.rotation = sin(k) * amp * wobble
     case "orbit":
         s.translate.width = cos(k) * amp
-        s.translate.height = sin(k) * amp * 0.4
+        s.translate.height = sin(k) * amp * (0.4 + 0.06 * sin(2 * k))
     case "pulse", "ripple":
         let v = (sin(k) + 1) / 2
         let lo = a.values?.first ?? 0.4
@@ -296,7 +299,10 @@ struct GenericDecorLayer: View {
                     // 用 parentOpacity 传入（drawElement 内部会重设 ctx.opacity，
                     // 且 group 递归会继续传递 parentOpacity），确保整层统一淡化。
                     let layerOpacity: Double = dimmed ? 0.16 : 1.0
-                    for el in doc.elements {
+                    // 【v2.14.1】地图不出现中央大字：所有皮肤(内置+导入)统一在渲染层过滤掉
+                    // 压在地图中央的书法大字/焦点图及其底晕、配套印章；两侧竖排诗、悬浮歌词、
+                    // 远山雪景等一律保留。几何规则见 isCenterTitle。
+                    for el in doc.elements where !Self.isCenterTitle(el) {
                         drawElement(el, ctx: &ctx, t: t, parentOpacity: layerOpacity)
                     }
                 }
@@ -328,6 +334,37 @@ struct GenericDecorLayer: View {
         }
         if let got = img { imageCache.setObject(got, forKey: key) }
         return img
+    }
+
+    // MARK: - 【v2.14.1】中央大字过滤（地图不出现文字，所有皮肤通用）
+    /// 判定是否为"压在地图中央的焦点大字/标题图及其配套底晕、印章"，是则整元素跳过绘制。
+    /// 只命中中央上部(x≈中心±110, y≈40~180)的大字号 text / 大尺寸 image / 大底晕 ellipse /
+    /// 中央印章；两侧竖排诗(x≈40/812)、悬浮歌词(y≈254~376)、远山雪景一律不命中。
+    /// 放在渲染层而非数据层：内置皮肤和以后导入的皮肤(含 decorJSON)都自动生效。
+    private static let designCX: Double = 426.0
+    private static func isCenterTitle(_ el: DecorElement) -> Bool {
+        let x = el.x ?? el.cx ?? -999
+        let y = el.y ?? el.cy ?? -999
+        switch el.t {
+        case "text":
+            // 中央大字号（如 size>=34 的书法大字）；普通歌词/竖排诗 size 多在 11~19
+            return abs(x - designCX) <= 110 && y >= 40 && y <= 180 && (el.size ?? 0) >= 34
+        case "image":
+            // 中央焦点书法图（如 hulve 的 ip_hulve_title，w≈300）
+            let ix = el.cx ?? x
+            return abs(ix - designCX) <= 110 && (el.cy ?? y) >= 40 && (el.cy ?? y) <= 180 && (el.w ?? 0) >= 200
+        case "ellipse":
+            // 大字底晕：中央上部的大椭圆（rx>=130 且 ry>=35）
+            return abs((el.cx ?? -999) - designCX) <= 110 && (el.cy ?? -999) >= 40
+                   && (el.cy ?? -999) <= 180 && (el.rx ?? 0) >= 130 && (el.ry ?? 0) >= 35
+        case "seal":
+            // 中央印章（x≈500~650, y≈100~175）；竖排诗自带的嵌套 seal 在 text 子元素里，不进本顶层循环
+            let sx = el.seal?.x ?? x
+            let sy = el.seal?.y ?? y
+            return sx >= 500 && sx <= 650 && sy >= 100 && sy <= 175
+        default:
+            return false
+        }
     }
 
     // MARK: 单元素绘制（含动画变换）

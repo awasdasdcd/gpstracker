@@ -28,7 +28,7 @@ enum BuiltInDecor {
             return paper
         case "set_hulve", "hulve", "忽略不计", "夜山烟雨":
             return hulve
-        case "set_duqiao", "duqiao", "断桥残雪":
+        case "set_duqiao", "duqiao", "set_duanqiao", "duanqiao", "断桥残雪":
             return duqiao
         default:
             return nil

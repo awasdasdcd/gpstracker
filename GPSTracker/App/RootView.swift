@@ -78,6 +78,12 @@ struct RootView: View {
                     naviEntryButton
                 }
 
+                // 【v2.14.1】横屏设置入口：横屏隐藏底部标签栏后无法进设置，
+                // 故在右下角加悬浮齿轮按钮，随时可进设置页（含导航中），不必再切回竖屏。
+                if landscape, tab != .settings {
+                    settingsEntryButton
+                }
+
                 // 【v2.1.3】底部标签栏仅竖屏显示；横屏彻底隐藏，释放整屏给导航/表盘
                 if !landscape {
                     VStack(spacing: 0) {
@@ -526,6 +532,31 @@ struct RootView: View {
         }
         // 不要在最外层加 allowsHitTesting(false)：父级 false 会让内部「导航」按钮也点不动。
         // 透明容器 + Spacer 不拦截触摸，空白区仍可透传到底图/表盘。
+    }
+
+    /// 【v2.14.1】横屏右下角设置入口：横屏隐藏底部标签栏后，用此按钮直达设置页。
+    /// 半透明毛玻璃齿轮，导航中也保持可见；点击切到 .settings，返回后仍是原页面。
+    private var settingsEntryButton: some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button { tab = .settings } label: {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(Color.black.opacity(0.42)))
+                        .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+                        .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(true)
+                .padding(.trailing, 14)
+                .padding(.bottom, 12)
+            }
+        }
+        // 透明容器 + Spacer 不拦截触摸，空白区仍透传地图/表盘手势。
     }
 
     /// 本机 GPS 罗盘（v2.1.0）：小三角随本机 heading 实时转动，完全不依赖高德定位。

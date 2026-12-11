@@ -539,7 +539,9 @@ enum SkinLibrary {
              "set_xingshi", "set_duqiao":
             return "soft"
         default:
-            return ""
+            // 【v2.14.1】优化所有皮肤动态效果：原本静止的皮肤统一给轻柔律动，
+            // 让每套皮肤都有呼吸感；动感套系上面已单独返回 beat。
+            return "soft"
         }
     }
 
@@ -553,7 +555,8 @@ enum SkinLibrary {
              "set_dunhuang", "set_duqiao":
             return "pulse"
         default:
-            return ""
+            // 【v2.14.1】优化所有皮肤动态效果：原本无光效的皮肤统一给轻柔指针脉冲。
+            return "pulse"
         }
     }
 
