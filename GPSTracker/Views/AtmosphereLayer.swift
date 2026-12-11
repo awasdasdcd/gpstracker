@@ -607,9 +607,9 @@ private struct CarMachineGeom {
     let rArc: CGFloat
 
     // —— meet 等比缩放（min(W/852,H/393) 居中，留边由 wash 底色补）——
-    private var scale: CGFloat { min(W / canvasW, H / canvasH) }
-    private var offX: CGFloat { (W - canvasW * scale) / 2 }
-    private var offY: CGFloat { (H - canvasH * scale) / 2 }
+    private var scale: CGFloat { min(W / CarMachineGeom.canvasW, H / CarMachineGeom.canvasH) }
+    private var offX: CGFloat { (W - CarMachineGeom.canvasW * scale) / 2 }
+    private var offY: CGFloat { (H - CarMachineGeom.canvasH * scale) / 2 }
     private func px(_ x: CGFloat) -> CGFloat { offX + x * scale }
     private func py(_ y: CGFloat) -> CGFloat { offY + y * scale }
     private func pl(_ v: CGFloat) -> CGFloat { v * scale }
