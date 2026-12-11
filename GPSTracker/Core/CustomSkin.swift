@@ -626,7 +626,9 @@ final class CustomSkinManager: ObservableObject {
             // 网址导入时页面 winShape 可能是 arc/square，统一覆盖为 fitDisc 保持一致的全屏开窗。
             // presetKey 形如 "set_dunhuang"；maskKey 形如 "dunhuang"。
             let fsKeys = ["set_dunhuang", "set_aurora", "set_lava", "set_xusong",
-                          "dunhuang", "aurora", "lava", "xusong"]
+                          "dunhuang", "aurora", "lava", "xusong",
+                          // 【v2.13.3】霓虹夜跑掌机皮肤：网页写 arc 会整屏黑背景，强制 fitDisc
+                          "set_console2", "console2"]
             let pk = presetKey ?? ""
             if fsKeys.contains(pk) || fsKeys.contains(maskKey) {
                 s.winShape = "fitDisc"
@@ -855,7 +857,9 @@ final class CustomSkinManager: ObservableObject {
             "set_console": "set_console", "console": "set_console", "set_joycon": "set_console",
             "set_joy-con": "set_console", "joycon": "set_console", "joy-con": "set_console",
             "switch": "set_console", "set_switch": "set_console", "红蓝掌机": "set_console",
-            "set_xusong": "set_xusong", "xusong": "set_xusong", "许嵩": "set_xusong"
+            "set_xusong": "set_xusong", "xusong": "set_xusong", "许嵩": "set_xusong",
+            // 【v2.13.3】霓虹夜跑·像素都市（console2 掌机第二配色）
+            "set_console2": "set_console2", "console2": "set_console2", "霓虹夜跑": "set_console2"
         ]
         if let a = alias[k] { return a }
         // 通用：去/加 set_ 前缀，连字符转下划线

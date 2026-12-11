@@ -480,6 +480,15 @@ enum SkinLibrary {
                   bezel: "#0e2c3a", bezelGlow: "#38d6f5", rim: "#19c3e8", tick: "#e2f8ff",
                   bigNum: "#ffffff", unit: "#9fe8f5", needle: "#bfefff", battery: "#38d6f5",
                   cardBg: "#3a0e0a", accent: "#38d6f5", fx: "console"),
+        // 【v2.13.3】霓虹夜跑·像素都市（set_console2）：console2 掌机皮肤第二配色。
+        // 与红蓝掌机同一机制(console 游戏层 + 左右青红盘)，但背景更亮——wash #081620→#040d14、
+        // 带 0.70 透明度的青蓝夜色。网页 winShape=arc 会导致整屏黑背景(旧坑)，
+        // 故内置强制 fitDisc：整屏开窗、双盘咬腰、真实高德地图铺满，才是设计效果。
+        SkinPreset(key: "set_console2", name: "霓虹夜跑·像素都市", shape: .circle, winShape: .fitDisc,
+                  wallpaper: "", washTop: "#081620", washBottom: "#040d14",
+                  bezel: "#2a3040", bezelGlow: "#38d6f5", rim: "#19c3e8", tick: "#e2f8ff",
+                  bigNum: "#ffffff", unit: "#9fe8f5", needle: "#bfefff", battery: "#38d6f5",
+                  cardBg: "#3a0e0a", accent: "#38d6f5", fx: "console"),
         // 【v2.9.0】江南烟雨·古诗词（来自换肤台 app_17kned0tj1h?skin=set_yanyu，三层真实定义）
         // 烟青灰绿水乡：远山/雾/春燕/斜雨丝/白墙黛瓦/红灯笼/石拱桥/乌篷船油纸伞/竖排诗。
         // wash 浅色偏灰绿（#24383c→#101c1f），imgSrc 为空——装饰全靠 SkinDecorLayer 的 motion="yanyu" 绘制。
