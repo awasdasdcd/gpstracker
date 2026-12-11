@@ -18,7 +18,18 @@ enum WindowShape: String, CaseIterable {
     case rectangle    // 长形（竖长矩形，直边小圆角）
     case waist        // 束腰形（上下宽、两侧中间内凹，四角圆润）—— 用户手绘黄色区域
     case fitDisc      // 贴盘丝滑（v2.2.3）：腰线按左右盘真实外缘内收，四角顺手机圆角丝滑收窄，盘窗共用 scale
-    case carMachine   // 【v2.16.0】车机贴盘：852×393 画布 arc 开窗，左右圆弧咬盘（±58°/rArc=1.146×盘面），中间裸地图；两侧壁纸/文字全部由皮肤自带
+    case carMachine   // 【v2.16.0】车机贴盘·弧：852×393 画布 arc 双弧沙漏，跟随盘心盘径
+    case carRound     // 【v2.16.1】车机·圆角方窗：左右矩形墙 x=294/558（mapHalfW=132）
+    case carSquare    // 【v2.16.1】车机·居中小方块：evenodd 洞 (326,90.5)-(526,302.5) r=22
+    case carCircle    // 【v2.16.1】车机·圆窗：圆心(426,196.5) r=156，meet 等比缩放
+
+    /// 是否属于"车机开窗模板"家族（四种都由皮肤自带壁纸/文字，本层只做几何）
+    var isCarMachineFamily: Bool {
+        switch self {
+        case .carMachine, .carRound, .carSquare, .carCircle: return true
+        default: return false
+        }
+    }
 
     /// 设置页展示名
     var label: String {
@@ -32,7 +43,10 @@ enum WindowShape: String, CaseIterable {
         case .rectangle: return "长形"
         case .waist: return "束腰形"
         case .fitDisc: return "贴盘丝滑"
-        case .carMachine: return "车机贴盘"
+        case .carMachine: return "车机·贴盘弧"
+        case .carRound: return "车机·圆角窗"
+        case .carSquare: return "车机·方块窗"
+        case .carCircle: return "车机·圆窗"
         }
     }
 }

@@ -102,7 +102,7 @@ struct AtmosphereLayer: View {
         case .capsule:    return base / 2       // 两边弧形（短边一半=两端半圆）
         case .waist:      return base * 0.16    // 束腰形：四角圆润度
         case .fitDisc:    return min(rect.width, rect.height) * 0.16  // 贴盘丝滑：四角顺手机圆角
-        case .carMachine: return 0              // 车机贴盘：用独立圆弧路径
+        case .carMachine, .carRound, .carSquare, .carCircle: return 0  // 车机模板：独立路径
         case .circle, .ellipse: return 0        // 用 addEllipse 绘制
         }
     }
@@ -137,15 +137,20 @@ struct AtmosphereLayer: View {
     /// JSON：左盘心(178,166)/右盘心(675,166)、rArc=130.7、弧端点 ±58°、
     /// 中央地图裸露、两侧壁纸由皮肤自带。弧半径按盘面半径同比缩放，窗口随盘联动。
     private var carMachineGeom: CarMachineGeom? {
-        guard let lc = leftDiscCenterX, let rc = rightDiscCenterX, let rad = discRadius else { return nil }
+        let shape = windowShape ?? .arc
+        guard shape.isCarMachineFamily else { return nil }
         let sw = w > 0 ? w : size.width
         let sh = h > 0 ? h : size.height
-        // JSON 画布归一：ryl = 166/393；盘心 x 由入射的 0.209/0.792 提供（≈178/852、675/852）
+        // arc 需盘心盘径（弧跟随表盘）；其余三种按 852×393 画布 meet 缩放，不依赖盘。
+        // 盘位缺失时给画布默认值，保证四种形状都能独立渲染。
+        let lc = leftDiscCenterX ?? (178 / CarMachineGeom.canvasW)
+        let rc = rightDiscCenterX ?? (675 / CarMachineGeom.canvasW)
+        let rad = discRadius ?? (114 / CarMachineGeom.canvasW)
         let cyL = discCenterY * sh
         let cyR = rightDiscCenterY * sh
-        let faceR = rad * sw                       // 盘面半径（对应 JSON rFace=114）
-        let rArc = faceR * CarMachineGeom.arcRatio // 弧半径 = 1.146×盘面（130.7/114）
-        return CarMachineGeom(W: sw, H: sh,
+        let faceR = rad * sw
+        let rArc = faceR * CarMachineGeom.arcRatio
+        return CarMachineGeom(kind: shape, W: sw, H: sh,
                               CLx: lc * sw, CRx: rc * sw,
                               CLy: cyL, CRy: cyR,
                               rArc: rArc)
@@ -169,7 +174,7 @@ struct AtmosphereLayer: View {
         if shape == .fitDisc, let g = fullDiscGeom {
             return g.path()
         }
-        if shape == .carMachine, let g = carMachineGeom {
+        if shape.isCarMachineFamily, let g = carMachineGeom {
             return g.path()
         }
         if shape == .waist {
@@ -322,8 +327,8 @@ struct AtmosphereLayer: View {
         if (windowShape ?? .arc) == .fitDisc {
             return CGRect(x: 0, y: 0, width: sw, height: sh)
         }
-        // 【v2.16.0 车机贴盘】同 fitDisc：几何由 CarMachineGeom 独立路径定义，矩形给整屏
-        if (windowShape ?? .arc) == .carMachine {
+        // 【v2.16.1 车机开窗模板】同 fitDisc：几何由 CarMachineGeom 独立路径定义，矩形给整屏
+        if (windowShape ?? .arc).isCarMachineFamily {
             return CGRect(x: 0, y: 0, width: sw, height: sh)
         }
 
@@ -339,7 +344,8 @@ struct AtmosphereLayer: View {
         case .rectangle:
             ww = baseW * scale * 0.78
             wh = baseH * scale * 1.12
-        case .capsule, .arc, .round, .waist, .fitDisc, .carMachine:
+        case .capsule, .arc, .round, .waist, .fitDisc,
+             .carMachine, .carRound, .carSquare, .carCircle:
             ww = baseW * scale
             wh = baseH * scale
         }
@@ -356,7 +362,7 @@ struct AtmosphereLayer: View {
                 if (windowShape ?? .arc) == .fitDisc, let g = fullDiscGeom {
                     return g.path(inset: inset)
                 }
-                if (windowShape ?? .arc) == .carMachine, let g = carMachineGeom {
+                if (windowShape ?? .arc).isCarMachineFamily, let g = carMachineGeom {
                     return g.path(inset: inset)
                 }
                 return windowPath(rect.insetBy(dx: -inset, dy: -inset))
@@ -370,13 +376,19 @@ struct AtmosphereLayer: View {
                 ctx.stroke(arcs.left, with: .color(accentColor.opacity(0.34)), lineWidth: 10)
                 ctx.stroke(arcs.right, with: .color(accentColor.opacity(0.34)), lineWidth: 10)
             }
-            // 【v2.16.0 车机贴盘】两段贴盘弧同样画柔辉光，与盘边辉光连成一片
+            // 【v2.16.0 车机贴盘弧】仅 arc 形状两段贴盘弧画柔辉光，与盘边辉光连成一片
             if (windowShape ?? .arc) == .carMachine, let g = carMachineGeom {
                 let arcs = g.waistArcs()
                 ctx.stroke(arcs.left, with: .color(accentColor.opacity(0.22)), lineWidth: 22)
                 ctx.stroke(arcs.right, with: .color(accentColor.opacity(0.22)), lineWidth: 22)
                 ctx.stroke(arcs.left, with: .color(accentColor.opacity(0.34)), lineWidth: 10)
                 ctx.stroke(arcs.right, with: .color(accentColor.opacity(0.34)), lineWidth: 10)
+            }
+            // 【v2.16.1】其余三种车机形状：沿中央裸露区外缘画一道柔辉光
+            if let shp = windowShape, shp != .carMachine, shp.isCarMachineFamily, let g = carMachineGeom {
+                let edge = g.path(inset: -6)
+                ctx.stroke(edge, with: .color(accentColor.opacity(0.20)), lineWidth: 16)
+                ctx.stroke(edge, with: .color(accentColor.opacity(0.30)), lineWidth: 7)
             }
 
             // 1) 深色外衬：让边框在亮色地图上也有清晰轮廓
@@ -575,55 +587,112 @@ private struct FullDiscGeom {
 }
 
 /// 【v2.16.0 车机贴盘开窗几何】来自换肤台 852×393 画布的 arc 开窗数据。
-/// 左盘心(178,166)、右盘心(675,166)、弧半径 rArc=130.7(=1.146×rFace 114)、弧端点 ±58°。
-/// 中央地图裸露区 = 全屏减左右 mask：顶/底全宽、中段被两段圆弧向中心咬窄成沙漏形；
-/// 两侧壁纸/竖排诗等所有装饰由当前皮肤自带，本模板只负责开窗几何与描边。
+/// 【v2.16.1 车机开窗模板】按 852×393 设计画布精确实现四种开窗形状。
+/// 四种形状都返回「中央地图裸露区」路径，与 .circle/.square 约定一致：
+/// mask = 外框矩形 + 本路径，even-odd 挖空中央 → 中央露地图，两侧壁纸/装饰由皮肤自带。
+///
+/// 规格来源：开窗数据.json（console-skin 引擎）
+///  · arc      贴盘弧：rArc=R_OUT+min(spread,6)=130.7；左弧 -58°→+58°、右弧 238°→122°；跟随盘心盘径
+///  · round    圆角方窗：mid 档 mapHalfW=132，左块到 x=294、右块从 x=558
+///  · square   居中小方块：洞 (326,90.5)-(526,302.5)、r=22，evenodd 挖洞
+///  · circle   圆形开窗：rWin=156(mid)、圆心(426,196.5)，dx=sqrt(r²-CY²)（默认档不触边）
 private struct CarMachineGeom {
     static let arcRatio: CGFloat = 130.7 / 114.0   // rArc / rFace
+    static let canvasW: CGFloat = 852
+    static let canvasH: CGFloat = 393
+
+    let kind: WindowShape
     let W: CGFloat, H: CGFloat
     let CLx: CGFloat, CRx: CGFloat, CLy: CGFloat, CRy: CGFloat
     let rArc: CGFloat
 
+    // —— meet 等比缩放（min(W/852,H/393) 居中，留边由 wash 底色补）——
+    private var scale: CGFloat { min(W / canvasW, H / canvasH) }
+    private var offX: CGFloat { (W - canvasW * scale) / 2 }
+    private var offY: CGFloat { (H - canvasH * scale) / 2 }
+    private func px(_ x: CGFloat) -> CGFloat { offX + x * scale }
+    private func py(_ y: CGFloat) -> CGFloat { offY + y * scale }
+    private func pl(_ v: CGFloat) -> CGFloat { v * scale }
+
+    // arc 弧端点（跟随盘心盘径）
     private var cosA: CGFloat { cos(58 * .pi / 180) }   // ≈0.530
     private var sinA: CGFloat { sin(58 * .pi / 180) }   // ≈0.848
 
-    // 左弧端点（上/下）与最右凸点；右弧端点（上/下）与最左凸点
-    private var laTop: CGPoint { CGPoint(x: CLx + rArc * cosA, y: CLy - rArc * sinA) }
-    private var laBot: CGPoint { CGPoint(x: CLx + rArc * cosA, y: CLy + rArc * sinA) }
-    private var laMid: CGPoint { CGPoint(x: CLx + rArc, y: CLy) }
-    private var rbTop: CGPoint { CGPoint(x: CRx - rArc * cosA, y: CRy - rArc * sinA) }
-    private var rbBot: CGPoint { CGPoint(x: CRx - rArc * cosA, y: CRy + rArc * sinA) }
-    private var rbMid: CGPoint { CGPoint(x: CRx - rArc, y: CRy) }
-
-    /// 中央裸露区闭合路径（顺时针）：顶边 → 右 mask 斜线 → 右弧 → 右 mask 斜线 →
-    /// 底边 → 左 mask 斜线 → 左弧 → 左 mask 斜线 → 闭合。外框矩形 + 本路径 even-odd 即挖空中央。
+    /// 中央地图裸露区（供 mask/描边/热区共用）。inset>0 为描边外扩。
     func path(inset: CGFloat = 0) -> Path {
+        switch kind {
+        case .carRound:   return roundPath(inset: inset)
+        case .carSquare:  return squarePath(inset: inset)
+        case .carCircle:  return circlePath(inset: inset)
+        default:          return arcPath(inset: inset)   // .carMachine
+        }
+    }
+
+    // ① arc 贴盘弧：两弧之间的沙漏形（顶宽→中窄→底宽）
+    private func arcPath(inset: CGFloat) -> Path {
         var p = Path()
         let rad = rArc + inset
-        func cA() -> CGFloat { cosA } ; func sA() -> CGFloat { sinA }
-        let lat = CGPoint(x: CLx + rad * cA(), y: CLy - rad * sA())
-        let lab = CGPoint(x: CLx + rad * cA(), y: CLy + rad * sA())
-        let lam = CGPoint(x: CLx + rad, y: CLy)
-        let rbt = CGPoint(x: CRx - rad * cA(), y: CRy - rad * sA())
-        let rbb = CGPoint(x: CRx - rad * cA(), y: CRy + rad * sA())
-        let rbm = CGPoint(x: CRx - rad, y: CRy)
-        p.move(to: CGPoint(x: -2, y: -2))
-        p.addLine(to: CGPoint(x: W + 2, y: -2))     // 顶边
-        p.addLine(to: rbt)                          // 右上斜线
-        p.addArc(tangent1End: rbm, tangent2End: rbb, radius: rad)  // 右弧（向左咬）
-        p.addLine(to: CGPoint(x: W + 2, y: H + 2)) // 右下斜线
-        p.addLine(to: CGPoint(x: -2, y: H + 2))     // 底边
-        p.addLine(to: lab)                          // 左下斜线
-        p.addArc(tangent1End: lam, tangent2End: lat, radius: rad)  // 左弧（向右咬）
+        let cA = cosA, sA = sinA
+        let laT = CGPoint(x: CLx + rad * cA, y: CLy - rad * sA)  // 左弧上端
+        let laB = CGPoint(x: CLx + rad * cA, y: CLy + rad * sA)  // 左弧下端
+        let laM = CGPoint(x: CLx + rad, y: CLy)                  // 左弧最右凸点
+        let rbT = CGPoint(x: CRx - rad * cA, y: CRy - rad * sA)  // 右弧上端
+        let rbB = CGPoint(x: CRx - rad * cA, y: CRy + rad * sA)  // 右弧下端
+        let rbM = CGPoint(x: CRx - rad, y: CRy)                  // 右弧最左凸点
+        p.move(to: laT)
+        p.addLine(to: rbT)                                       // 顶边（左弧上端→右弧上端）
+        p.addArc(tangent1End: rbM, tangent2End: rbB, radius: rad)// 右弧向左咬
+        p.addLine(to: laB)                                       // 底边（右弧下端→左弧下端）
+        p.addArc(tangent1End: laM, tangent2End: laT, radius: rad)// 左弧向右咬
         p.closeSubpath()
         return p
     }
 
-    /// 左右贴盘弧段（供主题色辉光，连接盘辉光与开窗描边）
+    // ② round 圆角方窗：左右矩形墙之间 x∈[294,558]，顶底贯通（全高）
+    private func roundPath(inset: CGFloat) -> Path {
+        var p = Path()
+        let left = px(CarMachineGeom.mapLeft) - inset
+        let right = px(CarMachineGeom.mapRight) + inset
+        p.addRect(CGRect(x: left, y: -2, width: right - left, height: H + 4))
+        return p
+    }
+
+    // ③ square 居中小方块：evenodd 洞 (326,90.5)-(526,302.5)、r=22（meet 缩放）
+    private func squarePath(inset: CGFloat) -> Path {
+        var p = Path()
+        let x = px(326) - inset, y = py(90.5) - inset
+        let w = pl(200) + inset * 2, hgt = pl(212) + inset * 2
+        let r = max(0, pl(22) + inset)
+        p.addRoundedRect(in: CGRect(x: x, y: y, width: w, height: hgt),
+                         cornerSize: CGSize(width: r, height: r))
+        return p
+    }
+
+    // ④ circle 圆窗：圆心(426,196.5)、rWin=156（meet 等比 → 正圆，不触边）
+    private func circlePath(inset: CGFloat) -> Path {
+        var p = Path()
+        let cx = px(426), cy = py(196.5)
+        let rad = pl(156) + inset
+        p.addEllipse(in: CGRect(x: cx - rad, y: cy - rad, width: rad * 2, height: rad * 2))
+        return p
+    }
+
+    // mapHalfW=132（mid 档）：左墙内沿=426-132=294，右墙内沿=426+132=558
+    static let mapLeft: CGFloat = 426 - 132
+    static let mapRight: CGFloat = 426 + 132
+
+    /// 左右贴盘弧段（仅供 arc 的主题色辉光连接盘边；其余形状返回空）
     func waistArcs() -> (left: Path, right: Path) {
         var lp = Path(), rp = Path()
-        lp.move(to: laTop); lp.addArc(tangent1End: laMid, tangent2End: laBot, radius: rArc)
-        rp.move(to: rbTop); rp.addArc(tangent1End: rbMid, tangent2End: rbBot, radius: rArc)
+        guard kind == .carMachine else { return (lp, rp) }
+        let laT = CGPoint(x: CLx + rArc * cosA, y: CLy - rArc * sinA)
+        let laB = CGPoint(x: CLx + rArc * cosA, y: CLy + rArc * sinA)
+        let laM = CGPoint(x: CLx + rArc, y: CLy)
+        let rbT = CGPoint(x: CRx - rArc * cosA, y: CRy - rArc * sinA)
+        let rbB = CGPoint(x: CRx - rArc * cosA, y: CRy + rArc * sinA)
+        let rbM = CGPoint(x: CRx - rArc, y: CRy)
+        lp.move(to: laT); lp.addArc(tangent1End: laM, tangent2End: laB, radius: rArc)
+        rp.move(to: rbT); rp.addArc(tangent1End: rbM, tangent2End: rbB, radius: rArc)
         return (lp, rp)
     }
 }
@@ -679,7 +748,7 @@ private struct WindowHitShape: Shape {
         if shape == .fitDisc, let g = disc {
             return g.path()
         }
-        if shape == .carMachine, let g = carMachine {
+        if shape.isCarMachineFamily, let g = carMachine {
             return g.path()
         }
         if shape == .waist {
