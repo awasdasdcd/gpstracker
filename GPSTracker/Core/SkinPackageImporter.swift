@@ -30,6 +30,8 @@ enum SkinPackageImporter {
         var skin: CustomSkin
         var packName: String
         var hasWallpaper: Bool
+        /// 【v2.16.5】该皮肤包的盘面图归属键（皮肤包才有；链接/内置皮肤为空）
+        var facePackKey: String = ""
     }
 
     private struct UnzippedFile {
@@ -112,13 +114,27 @@ enum SkinPackageImporter {
                 skin.name = fallbackName
             }
 
-            // 图片写入沙盒 SkinPacks/，并让 wallpaper 指向包名下的文件名
+            // 【v2.16.5】盘面图按皮肤隔离：每个皮肤包生成自己的归属键，
+            // dial_speed/dial_music 落到该键专属目录，切换皮肤时各读各的。
+            // 归属键优先取 skin.json 显式声明的 facePackKey，否则用包名派生（稳定唯一）。
+            let faceKey = facePackKey(for: dict, fallbackName: fallbackName, skinName: skin.name)
+            skin.facePackKey = faceKey
+
+            // 图片写入沙盒：普通壁纸 → SkinPacks/ 根目录；盘面图 → Faces/<faceKey>/ 专属目录
             let images = files.filter { isImage($0.name) }
             if !images.isEmpty {
                 let dir = skinsDir()
+                let fdir = facesDir(packKey: faceKey)
                 for img in images {
                     let fn = (img.name as NSString).lastPathComponent
-                    try? img.data.write(to: dir.appendingPathComponent(fn))
+                    if let normalized = DialFaceImage.normalizedName(forFile: fn),
+                       DialFaceImage.isCustomFace(file: fn) {
+                        // 盘面图（dial_speed/dial_music）：规范化文件名后写入皮肤专属目录
+                        try? img.data.write(to: fdir.appendingPathComponent(normalized))
+                    } else {
+                        // 普通壁纸：写根目录
+                        try? img.data.write(to: dir.appendingPathComponent(fn))
+                    }
                 }
                 // 【v2.16.2】盘面图（dial_speed/dial_music）是保留名，只做盘面纹理，
                 // 不能被兜底当成整屏壁纸，否则玩家只放盘面图时整屏会铺一张方形盘面图。
@@ -139,7 +155,8 @@ enum SkinPackageImporter {
 
         return .success(Installed(skin: skin,
                                   packName: skin.displayName,
-                                  hasWallpaper: !skin.wallpaper.isEmpty))
+                                  hasWallpaper: !skin.wallpaper.isEmpty,
+                                  facePackKey: faceKey))
     }
 
     private static func isImage(_ name: String) -> Bool {
@@ -155,6 +172,44 @@ enum SkinPackageImporter {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         return dir
+    }
+
+    /// 【v2.16.5】某个皮肤的盘面图专属目录（不存在则创建）。
+    static func facesDir(packKey: String) -> URL {
+        let base = skinsDir().appendingPathComponent("Faces", isDirectory: true)
+        let dir = base.appendingPathComponent(packKey.isEmpty ? "_default" : packKey, isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    /// 【v2.16.5】生成盘面图归属键：
+    ///  skin.json 里可显式写 "facePackKey": "xxx"（最稳，推荐皮肤作者用）；
+    ///  否则用包名/皮肤名做 ASCII 安全化（去空格、斜杠、中文转拼音位由 hash 保证唯一）。
+    /// 同一个皮肤包重复导入会得到同样的键，从而覆盖同一目录，不会堆叠。
+    private static func facePackKey(for dict: [String: Any], fallbackName: String, skinName: String) -> String {
+        if let explicit = dict["facePackKey"] as? String, !explicit.isEmpty {
+            return safeKey(explicit)
+        }
+        let seed = skinName.isEmpty ? fallbackName : skinName
+        return safeKey(seed)
+    }
+
+    /// 把任意字符串转成安全的目录名（保留中英文数字与 -_，其余转 _，限长 60）。
+    private static func safeKey(_ raw: String) -> String {
+        var out = ""
+        for ch in raw.lowercased() {
+            if ch.isLetter || ch.isNumber || ch == "-" || ch == "_" {
+                out.append(ch)
+            } else if !out.hasSuffix("_") {
+                out.append("_")
+            }
+            if out.count >= 60 { break }
+        }
+        out = out.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+        // 纯中文名也可能 Out 为空（isLetter 对中文为 true，通常不会），兜底
+        return out.isEmpty ? "pack" : out
     }
 
     // MARK: - ZIP 解析（central directory 方式，稳定取到准确大小）

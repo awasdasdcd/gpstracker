@@ -48,6 +48,9 @@ struct CustomSkin: Equatable {
     /// needleStyle 对应 NeedleStyle(rawValue)：standard/slim/blade/diamond/glow/none
     var dialStyle: String = ""
     var needleStyle: String = ""
+    /// 【v2.16.5】盘面图归属键：皮肤包自带的 dial_speed/dial_music 存在该键专属目录，
+    /// 切换皮肤时各读各的，实现"每个皮肤盘面不一样"。空=无专属盘面图，走默认/旧全局图。
+    var facePackKey: String = ""
     /// 【v2.10.0 B方案】网页 MASK_SKINS[key].decor 的原始 JSON 字面量（{canvas,elements}）。
     /// 由 SkinJSParser 括号配对提取，交给 GenericDecorLayer 通用渲染器解释执行。
     /// 为空表示该皮肤无声明式装饰（走传统 wash / motion 分支）。
@@ -280,7 +283,8 @@ final class CustomSkinManager: ObservableObject {
             "shape": s.shape, "winShape": s.winShape,
             "rhythm": s.rhythm, "needleFx": s.needleFx, "bezelStyle": s.bezelStyle,
             "fx": s.fx, "motion": s.motion,
-            "dialStyle": s.dialStyle, "needleStyle": s.needleStyle
+            "dialStyle": s.dialStyle, "needleStyle": s.needleStyle,
+            "facePackKey": s.facePackKey
         ]
         if let dj = s.decorJSON { dict["decorJSON"] = dj }
         return dict
@@ -311,6 +315,8 @@ final class CustomSkinManager: ObservableObject {
         s.motion = d["motion"] as? String ?? ""
         s.dialStyle = d["dialStyle"] as? String ?? ""
         s.needleStyle = d["needleStyle"] as? String ?? ""
+        // 【v2.16.5】盘面图归属键（皮肤包导入时写入；内置/链接皮肤为空→默认）
+        s.facePackKey = d["facePackKey"] as? String ?? ""
         // 兼容两种命名：needleStyle / needleShape（皮肤作者可能用后者）
         if s.needleStyle.isEmpty { s.needleStyle = d["needleShape"] as? String ?? "" }
         if s.dialStyle.isEmpty { s.dialStyle = d["dialShape"] as? String ?? "" }
