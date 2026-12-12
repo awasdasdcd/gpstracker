@@ -878,6 +878,35 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
+                    // 【v2.18.6】地图类型：自动/标准/卫星/夜间
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            label("map", "地图类型")
+                            Spacer()
+                            SegmentedTune(options: MapTypeMode.allCases.map { ($0.title, $0) },
+                                          selection: $settings.mapTypeMode, width: 240)
+                        }
+                        Text(settings.mapTypeMode == .satellite
+                             ? "卫星图（高德有效；无高德时自动降级为标准图）"
+                             : "自动=白天浅色/夜间暗色随时间切换")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.18.6】动态跟车视角
+                    HStack {
+                        label("arrow.up.right.and.arrow.down.left", "动态跟车视角")
+                        Spacer()
+                        Toggle("", isOn: $settings.dynamicFollowView)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+                    Text("开启后车速越高镜头越拉远，低速拉近看细节")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+                    Divider().background(Theme.stroke)
+
                     // 天气滤镜：按实时天气自动切换雨雪雾沙尘
                     HStack {
                         label(weather.kind.icon, "天气滤镜")
@@ -1093,6 +1122,28 @@ struct SettingsView: View {
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundColor(Theme.textDim)
                     }
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.18.6】导航图面开关（可回退）
+                    HStack {
+                        label("arrow.triangle.turn.up.right.diamond.fill", "路口放大图")
+                        Spacer()
+                        Toggle("", isOn: $settings.showCrossView)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                            .onChange(of: settings.showCrossView) { _ in NavigationService.shared.applyMapFigureToggles() }
+                    }
+                    HStack {
+                        label("speedometer", "原生速度浮层")
+                        Spacer()
+                        Toggle("", isOn: $settings.showNativeSpeedView)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                            .onChange(of: settings.showNativeSpeedView) { _ in NavigationService.shared.applyMapFigureToggles() }
+                    }
+                    Text("关闭原生速度浮层时用自绘表盘显示车速；路口放大图可看复杂路口特写")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                 }
 
                 section("高德数据采集") {

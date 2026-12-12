@@ -176,10 +176,11 @@ final class NavigationService: NSObject, ObservableObject {
         AMapBridge.setProperty(v, "showCompass", false)        // 我们有底部方位尺（布局C hideRuler）
         AMapBridge.setProperty(v, "showScale", false)          // 比例尺可选，先关
         AMapBridge.setProperty(v, "mapShowTraffic", true)      // 路况直接上色到路线，不靠按钮
-        // 【v2.12.1 布局C】收掉高德原生速度浮层/路口大图，避免与 App 自绘转向卡/车道条重复叠压。
+        // 【v2.12.1 布局C / v2.18.6 可回退】原生速度浮层、路口放大图改为用户开关：
         // setProperty 内部有 responds 保护，属性在 SDK 中不存在时静默跳过，不会闪退。
-        AMapBridge.setProperty(v, "showSpeedView", false)      // 我们用自己表盘显示车速
-        AMapBridge.setProperty(v, "showCrossView", false)      // 布局C不用路口放大图，改用车道条
+        let st = AppSettings.shared
+        AMapBridge.setProperty(v, "showSpeedView", st.showNativeSpeedView) // 默认关，用自绘表盘
+        AMapBridge.setProperty(v, "showCrossView", st.showCrossView)       // 默认开，复杂路口放大图
         AMapBridge.setProperty(v, "showLinkRoadView", false)   // 收掉悬浮路名浮层，转向卡已有
 
         // 【v2.1.0 路线显示修复】某些高德 SDK 版本 showUIElements=false 会连路线一起隐藏，
@@ -220,6 +221,15 @@ final class NavigationService: NSObject, ObservableObject {
         applyViewMode()
         applyCarAnchor()
         Diagnostics.shared.write("navi: 视角切换 -> \(viewMode == .threeD ? "3D" : "2D")")
+    }
+
+    /// 【v2.18.6】设置里改「路口放大图/原生速度浮层」后即时生效（导航中也能切换）
+    func applyMapFigureToggles() {
+        guard let v = driveView else { return }
+        let st = AppSettings.shared
+        AMapBridge.setProperty(v, "showSpeedView", st.showNativeSpeedView)
+        AMapBridge.setProperty(v, "showCrossView", st.showCrossView)
+        Diagnostics.shared.write("navi: 图面开关 speed=\(st.showNativeSpeedView) cross=\(st.showCrossView)")
     }
 
     /// 【v2.11.9】横竖屏切换 / 开窗形状变化后，重新把车标锚点对齐到开窗中心。

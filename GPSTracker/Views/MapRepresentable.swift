@@ -30,6 +30,8 @@ struct MapRepresentable: UIViewRepresentable {
     var showTraffic: Bool = false
     /// 左下角比例尺
     var showScale: Bool = false
+    /// 【v2.18.6】地图类型（Apple 降级层：卫星用 .satellite，其余按深色标准）
+    var mapTypeMode: MapTypeMode = .auto
 
     /// 镜头俯角（度）。车道级导航一般在 50~60°。
     static let pitchDeg: CGFloat = 55
@@ -70,7 +72,10 @@ struct MapRepresentable: UIViewRepresentable {
         map.isPitchEnabled = false         // 俯角锁定，避免双指误改
         map.overrideUserInterfaceStyle = .dark          // 深色底图，跟 App 一个色调
 
-        if #available(iOS 16.0, *) {
+        // 【v2.18.6】卫星图走系统 .satellite（iOS 全版本可用）；其余维持深色标准配置
+        if mapTypeMode == .satellite {
+            map.mapType = .satellite
+        } else if #available(iOS 16.0, *) {
             let cfg = Self.configuration(buildings3D: show3DBuildings)
             map.preferredConfiguration = cfg
         } else {
@@ -80,6 +85,7 @@ struct MapRepresentable: UIViewRepresentable {
             ])
         }
         context.coordinator.appliedBuildings = show3DBuildings
+        context.coordinator.appliedMapType = mapTypeMode
 
         // 只允许街道级 ↔ 城市级，避免误缩到洲际/世界视野
         map.setCameraZoomRange(
@@ -121,6 +127,17 @@ struct MapRepresentable: UIViewRepresentable {
             c.appliedScale = showScale
             uiView.showsScale = showScale
         }
+        // 【v2.18.6】地图类型切换（卫星↔标准）
+        if c.appliedMapType != mapTypeMode {
+            c.appliedMapType = mapTypeMode
+            if mapTypeMode == .satellite {
+                uiView.mapType = .satellite
+            } else if #available(iOS 16.0, *) {
+                uiView.preferredConfiguration = Self.configuration(buildings3D: show3DBuildings)
+            } else {
+                uiView.mapType = .standard
+            }
+        }
 
         guard c.lastTick != command.tick else { return }
         c.lastTick = command.tick
@@ -140,6 +157,7 @@ struct MapRepresentable: UIViewRepresentable {
         var appliedBuildings: Bool = true
         var appliedTraffic: Bool = false
         var appliedScale: Bool = false
+        var appliedMapType: MapTypeMode? = nil
         private weak var map: MKMapView?
         private var didZoomOnce = false
         private var speed: Double = 0

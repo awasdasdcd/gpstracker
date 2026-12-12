@@ -21,6 +21,24 @@ enum SpeedUnit: String, CaseIterable, Identifiable {
     var distanceUnit: String { self == .kmh ? "km" : "mi" }
 }
 
+/// 【v2.18.6】地图底图类型。rawValue 对应高德 MAMapType 常量：
+/// 0=标准(白天) 1=卫星 2=夜间标准；"auto"(-1)=跟随日夜自动切标准/夜间。
+enum MapTypeMode: Int, CaseIterable, Identifiable {
+    case auto = -1
+    case standard = 0
+    case satellite = 1
+    case night = 2
+    var id: Int { rawValue }
+    var title: String {
+        switch self {
+        case .auto: return "自动"
+        case .standard: return "标准"
+        case .satellite: return "卫星"
+        case .night: return "夜间"
+        }
+    }
+}
+
 /// 音乐盘封面风格（移植自换肤预览台第③层）
 enum MusicFace: String, CaseIterable, Identifiable, Equatable {
     case cover   // 原生封面 / 音符
@@ -164,6 +182,23 @@ final class AppSettings: ObservableObject {
         didSet {
             UserDefaults.standard.set(showScale, forKey: "gpstracker.scale")
         }
+    }
+
+    /// 【v2.18.6】地图类型：标准(跟随日夜自动浅/暗) / 卫星图 / 夜间暗色（卫星仅高德有效，Apple 降级为 standard）
+    @Published var mapTypeMode: MapTypeMode {
+        didSet { UserDefaults.standard.set(mapTypeMode.rawValue, forKey: "gpstracker.mapTypeMode") }
+    }
+    /// 【v2.18.6】动态跟车视角：高速镜头拉远（看得远）、低速拉近（看得细），默认关保持原固定视角
+    @Published var dynamicFollowView: Bool {
+        didSet { UserDefaults.standard.set(dynamicFollowView, forKey: "gpstracker.dynamicFollowView") }
+    }
+    /// 【v2.18.6】路口放大图：复杂路口高德原生放大图，默认开（布局C原先关闭）
+    @Published var showCrossView: Bool {
+        didSet { UserDefaults.standard.set(showCrossView, forKey: "gpstracker.showCrossView") }
+    }
+    /// 【v2.18.6】导航原生速度浮层：默认关（我们用自绘表盘），可开作对照/备用
+    @Published var showNativeSpeedView: Bool {
+        didSet { UserDefaults.standard.set(showNativeSpeedView, forKey: "gpstracker.showNativeSpeedView") }
     }
 
     /// 天气滤镜（雨/雪/雾/沙尘，按实时天气自动切换）
@@ -392,6 +427,12 @@ final class AppSettings: ObservableObject {
         } else {
             showScale = false
         }
+        // 【v2.18.6】地图优化开关读档
+        let mtRaw = UserDefaults.standard.integer(forKey: "gpstracker.mapTypeMode")
+        mapTypeMode = MapTypeMode(rawValue: mtRaw) ?? .auto
+        dynamicFollowView = (UserDefaults.standard.object(forKey: "gpstracker.dynamicFollowView") as? Bool) ?? false
+        showCrossView = (UserDefaults.standard.object(forKey: "gpstracker.showCrossView") as? Bool) ?? true
+        showNativeSpeedView = (UserDefaults.standard.object(forKey: "gpstracker.showNativeSpeedView") as? Bool) ?? false
         if let w = UserDefaults.standard.object(forKey: "gpstracker.weatherFilter") as? Bool {
             weatherFilterEnabled = w
         } else {

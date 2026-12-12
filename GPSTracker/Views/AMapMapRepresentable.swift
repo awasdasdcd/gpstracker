@@ -18,6 +18,10 @@ struct AMapMapRepresentable: UIViewRepresentable {
     var show3DBuildings: Bool = true
     var showTraffic: Bool = false
     var showScale: Bool = false
+    /// 【v2.18.6】地图类型：auto/standard/satellite/night
+    var mapTypeMode: MapTypeMode = .auto
+    /// 【v2.18.6】动态跟车视角：按车速调俯角/缩放
+    var dynamicFollowView: Bool = false
     /// true=地图 tab（自由浏览，不自动抢回跟随）；false=车速表/指南针页（自动恢复车头跟随）
     var autoFollow: Bool = true
 
@@ -57,10 +61,11 @@ struct AMapMapRepresentable: UIViewRepresentable {
         // 还没进层级、高德内部 delegate/weak 引用未就绪，KVC 会触发 objc_initWeak 崩溃。
         // 全部延后到 updateUIView 首次调用再设（车头朝上 + 俯角 + 车道级缩放）。
         AMapBridge.setProperty(map, "showsCompass", false) // 指南针交给底部方位尺，避免遮挡画面
-        // 按本地时间切日夜间底图：白天 Standard(0) 浅色，夜间 StandardNight(2) 暗色
+        // 【v2.18.6】地图类型：auto 跟随日夜；否则按用户选的标准/卫星/夜间
         let night = Self.isNighttime()
         applyMapStyle(map, night: night)
         context.coordinator.lastNight = night
+        context.coordinator.lastMapType = mapTypeMode
 
         Diagnostics.shared.write("map: AMap 底图就绪 (initWithFrame, traffic=\(showTraffic), night=\(night))")
         return map
@@ -80,10 +85,12 @@ struct AMapMapRepresentable: UIViewRepresentable {
         }
         // 时间跨越白天/夜晚时自动切换底图（例如 18:00 到点、清晨 6:00 到点）
         let night = Self.isNighttime()
-        if c.lastNight != night {
+        // 【v2.18.6】地图类型变化（用户切换 自动/标准/卫星/夜间）或 auto 模式下日夜跨越，都重设 mapType
+        if c.lastNight != night || c.lastMapType != mapTypeMode {
             c.lastNight = night
+            c.lastMapType = mapTypeMode
             applyMapStyle(uiView, night: night)
-            Diagnostics.shared.write("map: 日夜间切换 night=\(night)")
+            Diagnostics.shared.write("map: 底图切换 mode=\(mapTypeMode.title) night=\(night)")
         }
         if c.appliedTraffic != showTraffic {
             c.appliedTraffic = showTraffic
@@ -94,6 +101,9 @@ struct AMapMapRepresentable: UIViewRepresentable {
             c.appliedBuildings = show3DBuildings
             AMapBridge.setProperty(uiView, "showsBuildings", show3DBuildings)
         }
+
+        // 【v2.18.6】动态跟车视角（按车速调俯角/缩放）
+        applyDynamicView(uiView, context: c)
 
         // 高德在用户手动拖动/缩放地图时会自动把 userTrackingMode 关掉，
         // 导致蓝色小三角不再跟随车头转动。这里在车速表/指南针页（非自由地图模式）
@@ -145,9 +155,37 @@ struct AMapMapRepresentable: UIViewRepresentable {
         return h >= 18 || h < 6
     }
 
-    /// 高德 mapType：0=MAMapTypeStandard(白天浅色)  2=MAMapTypeStandardNight(夜间暗色)
+    /// 【v2.18.6】高德 mapType：
+    /// auto → 白天 Standard(0)/夜间 StandardNight(2)；
+    /// standard=0 卫星=1(MAMapTypeSatellite) 夜间=2。
     private func applyMapStyle(_ obj: NSObject, night: Bool) {
-        AMapBridge.setProperty(obj, "mapType", night ? 2 : 0)
+        let type: Int
+        switch mapTypeMode {
+        case .auto:    type = night ? 2 : 0
+        case .standard: type = 0
+        case .satellite: type = 1
+        case .night:   type = 2
+        }
+        AMapBridge.setProperty(obj, "mapType", type)
+    }
+
+    /// 【v2.18.6】动态跟车视角：车速越高镜头越拉远（俯角↓、zoom↓），低速拉近看细节。
+    /// 只在 non-navigation 巡航底图生效；变化超过阈值才写，避免每帧 KVC 抖动。
+    private func applyDynamicView(_ obj: NSObject, context c: Coordinator) {
+        // 只在车速表巡航页（自动跟随）生效；地图 tab 自由浏览时不抢用户手动缩放
+        guard dynamicFollowView, autoFollow else { return }
+        // 0km/h→俯角58/zoom18.5；120km/h→俯角50/zoom16.6，线性插值
+        let v = min(max(speedKmh, 0), 120)
+        let degree: Float = 58 - Float(v / 120) * 8
+        let zoom: Float = Self.defaultZoom - Float(v / 120) * 1.9
+        let dRound = round(degree)
+        let zRound = round(zoom * 2) / 2   // zoom 0.5 步进，减少写入次数
+        if c.lastDynDegree != dRound || c.lastDynZoom != zRound {
+            c.lastDynDegree = dRound
+            c.lastDynZoom = zRound
+            setNumber(obj, "cameraDegree", dRound)
+            setNumber(obj, "zoomLevel", zRound)
+        }
     }
 
     private func setNumber(_ obj: NSObject, _ key: String, _ value: Float) {
@@ -163,6 +201,9 @@ struct AMapMapRepresentable: UIViewRepresentable {
         var appliedBuildings = true
         var appliedTraffic = false
         var lastNight: Bool? = nil
+        var lastMapType: MapTypeMode? = nil
+        var lastDynDegree: Float = 0  // 动态视角上次写入，去抖动
+        var lastDynZoom: Float = 0
         var cameraApplied = false     // cameraDegree/zoomLevel 是否已延后设置
         var skipCamera = false        // 降级创建时跳过 cameraDegree（避免裸对象 weak 崩溃）
         // 跟随、车头朝上、坐标转换全部由 SDK 内部处理，不设 delegate，

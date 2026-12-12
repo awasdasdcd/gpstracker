@@ -54,6 +54,8 @@ struct RootView: View {
                                show3DBuildings: settings.show3DBuildings,
                                showTraffic: settings.showTraffic,
                                showScale: settings.showScale,
+                               mapTypeMode: settings.mapTypeMode,
+                               dynamicFollowView: settings.dynamicFollowView,
                                mapMode: tab == .map)
                         .ignoresSafeArea()
                 }

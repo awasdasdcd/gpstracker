@@ -9,6 +9,9 @@ struct MapSurface: View {
     var show3DBuildings: Bool = true
     var showTraffic: Bool = false
     var showScale: Bool = false
+    /// 【v2.18.6】地图类型 + 动态跟车视角
+    var mapTypeMode: MapTypeMode = .auto
+    var dynamicFollowView: Bool = false
     /// true=地图 tab：全屏纯地图、不雾化开窗；false=车速表/指南针页：中间开窗、四周雾化
     var mapMode: Bool = false
 
@@ -28,6 +31,8 @@ struct MapSurface: View {
                                          show3DBuildings: show3DBuildings,
                                          showTraffic: showTraffic,
                                          showScale: showScale,
+                                         mapTypeMode: mapTypeMode,
+                                         dynamicFollowView: dynamicFollowView,
                                          autoFollow: !mapMode)
                 } else {
                     // Apple 地图降级时才用 SwiftUI 固定车标
@@ -65,7 +70,8 @@ struct MapSurface: View {
                          heading: loc.heading,
                          show3DBuildings: show3DBuildings,
                          showTraffic: showTraffic,
-                         showScale: showScale)
+                         showScale: showScale,
+                         mapTypeMode: mapTypeMode)
     }
 
     /// 四周压暗：v2.1.1 起开窗雾化主要由 AtmosphereLayer 的壁纸遮罩负责，
