@@ -29,7 +29,8 @@ struct MapPageView: View {
         }
         .onAppear {
             cruise.configureIfNeeded()
-            if !cruise.active { cruise.start() }
+            // 【v2.18.3】关闭自动巡航：进入地图页不再自动 start()。
+            // 巡航改由设置页「巡航电子狗 · 巡航开关」手动开启，避免后台常驻耗电与隐私顾虑。
             cruise.currentSpeedKmh = loc.speedKmh
         }
         .onChange(of: loc.speedKmh) { newValue in

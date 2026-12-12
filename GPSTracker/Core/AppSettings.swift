@@ -538,6 +538,22 @@ final class AppSettings: ObservableObject {
         mgr.apply(preset: available[nextIdx])
     }
 
+    /// 【v2.18.3】点击开窗外背景/边缘，循环切换「已导入的皮肤包」。
+    /// 官方内置皮肤库已下线，改以用户自己导入并永久保留的皮肤为轮播源。
+    /// 只有 0 套已导入皮肤时什么也不做；当前皮肤不在列表里则从第一套开始。
+    func cycleImportedSkin() {
+        let mgr = CustomSkinManager.shared
+        let imported = mgr.importedSkins
+        guard !imported.isEmpty else { return }
+        let currentSource = mgr.sourceURL
+        var currentIdx: Int? = nil
+        if let idx = imported.firstIndex(where: { $0.source == currentSource }) {
+            currentIdx = idx
+        }
+        let nextIdx = currentIdx.map { ($0 + 1) % imported.count } ?? 0
+        mgr.applyImported(imported[nextIdx])
+    }
+
     /// 成套预设（移植自换肤预览台 PRESETS）：一键套用四层配色与形态
     enum Preset: String, CaseIterable, Identifiable {
         case cyber, classic, blossom, holo
