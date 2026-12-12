@@ -478,6 +478,13 @@ final class AppSettings: ObservableObject {
         CustomSkinManager.shared.skin?.motion ?? ""
     }
 
+    /// 【v2.18.2】当前皮肤装饰层文字字体名（皮肤包自带字体，导入时已注册到系统）。
+    /// 为空或字体不可用时，GenericDecorLayer 自动回退系统字体。
+    var currentDecorFont: String {
+        let name = CustomSkinManager.shared.skin?.decorFont ?? ""
+        return SkinFontManager.isFontAvailable(name) ? name : SkinFontManager.fallbackName
+    }
+
     /// 【v2.18.0】四季特效最终生效档位。
     /// 用户手动选了具体特效/关闭时直接用；选「默认」时按当前皮肤名称/壁纸/主题关键词自动匹配，
     /// 让每个自制皮肤自带与主题相符的动画（雪/雨/叶/花），匹配不到则不渲染。

@@ -51,17 +51,25 @@ enum SeasonEffect: String, CaseIterable, Identifiable, Codable {
     /// 设置页分段开关的四个季节特效档（默认与关闭单独放在总开关里）
     static let seasonCases: [SeasonEffect] = [.auto, .blossom, .rain, .leaf, .snow, .off]
 
-    /// 默认档按皮肤名称/壁纸/主题关键词自动匹配季节特效；无法匹配返回 nil（不渲染）
+    // BEGIN_SEASON_CONFIG
+    static let matchPriority: [SeasonEffect] = [.snow, .rain, .leaf, .blossom]
+    static let matchKeywords: [SeasonEffect: [String]] = [
+        .snow: ["雪", "冬", "寒", "霜", "冰", "snow", "winter", "duqiao", "duanqiao", "hulve", "yumu"],
+        .rain: ["雨", "水", "rain", "yanyu", "xusong", "shuimo", "jiang", "烟雨", "雨幕"],
+        .leaf: ["叶", "秋", "枫", "落", "leaf", "autumn", "maple", "feng", "huang"],
+        .blossom: ["花", "春", "樱", "桃", "spring", "blossom", "sakura", "hua"]
+    ]
+    // END_SEASON_CONFIG
+
+    /// 默认档按皮肤名称/壁纸/主题关键词自动匹配季节特效；无法匹配返回 nil（不渲染）。
+    /// 词表与优先级来自上面的 matchKeywords / matchPriority（由配置表生成）。
     static func autoMatch(name: String, wallpaper: String = "", motion: String = "") -> SeasonEffect? {
         let p = (name + " " + wallpaper + " " + motion).lowercased()
-        let snowWords = ["雪", "冬", "寒", "霜", "冰", "snow", "winter", "duqiao", "duanqiao", "hulve", "yumu"]
-        let rainWords = ["雨", "水", "rain", "yanyu", "xusong", "shuimo", "jiang", "烟雨", "雨幕"]
-        let leafWords = ["叶", "秋", "枫", "落", "leaf", "autumn", "maple", "feng", "huang"]
-        let flowerWords = ["花", "春", "樱", "桃", "spring", "blossom", "sakura", "hua"]
-        if snowWords.contains(where: { p.contains($0) }) { return .snow }
-        if rainWords.contains(where: { p.contains($0) }) { return .rain }
-        if leafWords.contains(where: { p.contains($0) }) { return .leaf }
-        if flowerWords.contains(where: { p.contains($0) }) { return .blossom }
+        for kind in matchPriority {
+            if let words = matchKeywords[kind], words.contains(where: { p.contains($0.lowercased()) }) {
+                return kind
+            }
+        }
         return nil
     }
 }

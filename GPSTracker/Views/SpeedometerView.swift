@@ -145,7 +145,7 @@ struct SpeedometerView: View {
                 if showsGenericDecorLayer, let doc = settings.currentDecorDoc {
                     // 【v2.13.2】导航时装饰层（书法大字/竖排诗/悬浮歌词）淡成水印，
                     // 让导航箭头、方位尺、车道、车速、乐盘保持清晰；结束导航自动恢复。
-                    GenericDecorLayer(doc: doc, dimmed: navigationActive)
+                    GenericDecorLayer(doc: doc, fontName: settings.currentDecorFont, dimmed: navigationActive)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 

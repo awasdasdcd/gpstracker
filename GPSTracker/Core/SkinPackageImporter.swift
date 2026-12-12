@@ -164,6 +164,14 @@ enum SkinPackageImporter {
                 skin.wallpaper = ""
             }
 
+            // 【v2.18.2】皮肤包自带字体（ttf/otf/ttc）：写入专属目录 → CoreText 注册 → 回填 decorFont。
+            // 只影响装饰层文字，字体损坏/无字体一律回退系统字体，不影响皮肤其余部分。
+            let fontTuples = files.map { (name: $0.name, data: $0.data) }
+            let resolvedFont = SkinFontManager.installFonts(from: fontTuples,
+                                                            packKey: faceKey,
+                                                            declaredName: skin.decorFont)
+            if !resolvedFont.isEmpty { skin.decorFont = resolvedFont }
+
         return .success(Installed(skin: skin,
                                   packName: skin.displayName,
                                   hasWallpaper: !skin.wallpaper.isEmpty,

@@ -58,6 +58,7 @@ struct DecorElement: Codable, Identifiable {
     let weight: Int?               // 400/500/600/700
     let anchor: String?            // middle（默认）| start
     let color: String?             // 文字颜色
+    let font: String?              // 【v2.18.2】单个文字元素的字体名（覆盖皮肤全局 decorFont）
     let fill: String?
     let stroke: String?
     let sw: Double?               // 描边宽度
@@ -472,7 +473,10 @@ struct GenericDecorLayer: View {
         let size = el.size ?? 13.5
         let weight = fontWeight(el.weight)
         let col = Color(hex: el.color ?? "#ffffff")
-        let font = Font.custom(fontName, size: size).weight(weight)
+        // 【v2.18.2】元素可用 "font" 覆盖皮肤全局字体；名不可用时仍回退全局字体名
+        let requested = el.font ?? fontName
+        let effective = SkinFontManager.isFontAvailable(requested) ? requested : fontName
+        let font = Font.custom(effective, size: size).weight(weight)
         let strokeW = el.sw ?? 0
         let strokeCol = el.stroke
 
