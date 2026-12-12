@@ -138,7 +138,10 @@ private struct SnowScene: View {
                                  with: .color(Color.white.opacity(0.72)))
                     }
 
-                    // ① 表盘装饰框：雪沿整条边框轮廓（含圆角）精细覆盖
+                    // 【v2.18.8】按用户反馈取消沿边框积雪：去掉装饰框雪檐 + 开窗雪檐，
+                    // 那圈白边视觉上像"多了个边框"。仅保留飘雪 + 盘内底部薄雪。
+                    // 如需恢复，取消下面两段的注释即可（函数定义均保留）。
+                    /*
                     if frameSide > 6 {
                         let side = frameSide
                         let corner = side * 0.24
@@ -147,14 +150,13 @@ private struct SnowScene: View {
                         drawSnowFrame(&ctx, cx: right.x, cy: right.y, side: side, corner: corner,
                                       maxH: side * 0.075, t: t + 1.9, seed: seed + 7)
                     }
-
-                    // ② 开窗边框：雪沿开窗轮廓精细覆盖（圆形/椭圆/圆角矩形各按真实形状）
                     if let win = windowRect, win.width > 20 {
                         drawSnowWindow(&ctx, rect: win, maxH: min(win.width * 0.022, 6),
                                        t: t + 4.3, seed: seed + 13)
                     }
+                    */
 
-                    // ③ 盘内底部少量薄雪（雪落进盘里的部分，减弱避免盖住读数）
+                    // 盘内底部少量薄雪（雪落进盘里的部分，减弱避免盖住读数）
                     if r > 6 {
                         drawSnowCap(&ctx, center: left, radius: r, t: t)
                         drawSnowCap(&ctx, center: right, radius: r, t: t + 3.7)

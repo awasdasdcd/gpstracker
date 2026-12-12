@@ -162,81 +162,88 @@ private struct RadarRevealFace: View {
     var angle: Double
     var accent: Color
 
-    // 前缘固定在锥形 location=0.60，startAngle 设为 -216° 使其落在正上方(12点)
-    private let front: CGFloat = 0.60
-    private let startDeg: Double = -216
-    private let trail: CGFloat = 190.0 / 360.0   // 揭示拖尾 190°
-    private let btrail: CGFloat = 100.0 / 360.0  // 光带拖尾 100°
+    // 【v2.18.8】揭示扇形 / 光带 / 前缘亮线全部用同一套极坐标三角函数绘制，
+    // 共用一个前缘角度 front=angle，从根上消除 AngularGradient 与 rotationEffect
+    // 两套角度约定不一致导致的「指针落在揭示区后面」错位。
+    private let trailDeg: CGFloat = 190   // 揭示拖尾 190°
+    private let beamDeg: CGFloat = 100    // 光带拖尾 100°
+
+    /// 统一极坐标：0°=正上方，顺时针为正。所有层共用此函数，保证严格锁相。
+    /// 静态函数：避免 Canvas 逃逸闭包里捕获 self 的编译限制。
+    private static func pt(_ center: CGPoint, _ radius: CGFloat, _ deg: CGFloat) -> CGPoint {
+        let rad = deg * CGFloat.pi / 180
+        return CGPoint(x: center.x + radius * sin(rad),
+                       y: center.y - radius * cos(rad))
+    }
 
     var body: some View {
+        let front = CGFloat(angle)
         ZStack {
-            // ① 盘面壁纸 + 锥形揭示蒙版
+            // ① 盘面壁纸 + Canvas 扇形揭示蒙版（拖尾末端 0.18 余辉 → 前缘 1.0）
             Image(uiImage: image).resizable().scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(Circle())
                 .mask(
-                    AngularGradient(gradient: Gradient(stops: revealStops), center: .center,
-                                    startAngle: .degrees(startDeg), endAngle: .degrees(startDeg + 360))
-                        .frame(width: size, height: size)
-                        .rotationEffect(.degrees(angle))
+                    Canvas { ctx, s in
+                        let c = CGPoint(x: s.width / 2, y: s.height / 2)
+                        let R = min(s.width, s.height) / 2
+                        let N = 60
+                        let seg = trailDeg / CGFloat(N)
+                        for i in 0..<N {
+                            let u = CGFloat(i) / CGFloat(N)
+                            let a0 = front - trailDeg + seg * CGFloat(i)
+                            let a1 = a0 + seg + 0.6
+                            var p = Path()
+                            p.move(to: c)
+                            p.addLine(to: RadarRevealFace.pt(c, R, a0))
+                            p.addLine(to: RadarRevealFace.pt(c, R, a1))
+                            p.closeSubpath()
+                            let alpha: CGFloat = 0.18 + 0.82 * u * u
+                            ctx.fill(p, with: .color(Color.white.opacity(alpha)))
+                        }
+                    }
+                    .frame(width: size, height: size)
                 )
 
-            // ② 青色短锥光带（前缘最亮向后渐隐），同步旋转
-            AngularGradient(gradient: Gradient(stops: beamStops), center: .center,
-                            startAngle: .degrees(startDeg), endAngle: .degrees(startDeg + 360))
-                .frame(width: size, height: size)
-                .clipShape(Circle())
-                .rotationEffect(.degrees(angle))
-
-            // ③ 扫描前缘亮线 + 端点（正上方起，随 angle 旋转）
-            ZStack {
-                Rectangle()
-                    .fill(LinearGradient(gradient: Gradient(colors: [
-                        Color.white.opacity(0.0), Color.white.opacity(0.85), accent.opacity(0.95)
-                    ]), startPoint: .bottom, endPoint: .top))
-                    .frame(width: max(1.6, size * 0.008), height: size * 0.46)
-                    .offset(y: -size * 0.23)
-                Circle()
-                    .fill(Color.white.opacity(0.95))
-                    .frame(width: max(3, size * 0.014), height: max(3, size * 0.014))
-                    .offset(y: -size * 0.46)
-                    .shadow(color: accent.opacity(0.9), radius: 4)
+            // ② 光带 + ③ 前缘亮线：同一 Canvas、同一 front，严格同步
+            Canvas { ctx, s in
+                let c = CGPoint(x: s.width / 2, y: s.height / 2)
+                let R = min(s.width, s.height) / 2
+                // 青色光带（前缘最亮，向后渐隐）
+                let N = 40
+                let seg = beamDeg / CGFloat(N)
+                for i in 0..<N {
+                    let u = CGFloat(i) / CGFloat(N)
+                    let a0 = front - beamDeg + seg * CGFloat(i)
+                    let a1 = a0 + seg + 0.6
+                    var p = Path()
+                    p.move(to: c)
+                    p.addLine(to: RadarRevealFace.pt(c, R, a0))
+                    p.addLine(to: RadarRevealFace.pt(c, R, a1))
+                    p.closeSubpath()
+                    let alpha: CGFloat = 0.30 * u * u
+                    ctx.fill(p, with: .color(accent.opacity(alpha)))
+                }
+                // 前缘亮线（中心透明 → 端点亮），精确落在揭示扇形前缘
+                let startP = RadarRevealFace.pt(c, R * 0.04, front)
+                let tip = RadarRevealFace.pt(c, R * 0.98, front)
+                var line = Path()
+                line.move(to: startP)
+                line.addLine(to: tip)
+                let grad = Gradient(colors: [
+                    Color.white.opacity(0.0), Color.white.opacity(0.85), accent.opacity(0.95)
+                ])
+                ctx.stroke(line, with: .linearGradient(grad, startPoint: startP, endPoint: tip),
+                           style: StrokeStyle(lineWidth: max(1.6, size * 0.008), lineCap: .round))
+                // 端点亮点
+                let d = max(3, size * 0.014)
+                let dot = CGRect(x: tip.x - d / 2, y: tip.y - d / 2, width: d, height: d)
+                ctx.fill(Path(ellipseIn: dot), with: .color(Color.white.opacity(0.95)))
             }
             .frame(width: size, height: size)
-            .rotationEffect(.degrees(angle))
         }
         .frame(width: size, height: size)
         .allowsHitTesting(false)
-    }
-
-    /// 揭示蒙版 stop：锥形外全隐 → 拖尾末端 0.18 余辉 → 前缘 1.0（前缘后立刻隐）
-    private var revealStops: [Gradient.Stop] {
-        let a = max(0.001, front - trail)
-        let mid = max(a, front - trail * 0.5)
-        return [
-            .init(color: .clear, location: 0),
-            .init(color: .clear, location: max(0, a - 0.004)),
-            .init(color: Color.white.opacity(0.18), location: a),
-            .init(color: Color.white.opacity(0.50), location: mid),
-            .init(color: Color.white, location: front),
-            .init(color: .clear, location: min(1, front + 0.006)),
-            .init(color: .clear, location: 1)
-        ]
-    }
-
-    /// 光带 stop：锥形外透明 → 前缘 0.30（越高越亮），向后渐隐到 0
-    private var beamStops: [Gradient.Stop] {
-        let a = max(0.001, front - btrail)
-        let mid = max(a, front - btrail * 0.5)
-        return [
-            .init(color: .clear, location: 0),
-            .init(color: .clear, location: max(0, a - 0.004)),
-            .init(color: accent.opacity(0.0), location: a),
-            .init(color: accent.opacity(0.13), location: mid),
-            .init(color: accent.opacity(0.30), location: front),
-            .init(color: .clear, location: min(1, front + 0.006)),
-            .init(color: .clear, location: 1)
-        ]
     }
 }
 
