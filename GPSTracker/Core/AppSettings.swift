@@ -163,26 +163,46 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(seasonEffect.rawValue, forKey: "gpstracker.seasonEffect") }
     }
 
+    // MARK: - 【v2.18.4】拖动/缩放流畅度：拖动中暂缓落盘，结束时一次性写入
+    /// 拖动/缩放进行中为 true。期间 dial* / windowScale 的 didSet 只更新内存值（UI 仍实时跟手），
+    /// 不逐帧写 UserDefaults；手势结束时调用 commitDialTransforms() 统一落盘，避免每帧 IO 卡顿。
+    var isLiveTransforming = false
+    private func persistDial(_ value: Double, _ key: String) {
+        if !isLiveTransforming { UserDefaults.standard.set(value, forKey: key) }
+    }
+    /// 手势结束：结束拖动态并把当前所有变换值一次性写入磁盘。
+    func commitDialTransforms() {
+        guard isLiveTransforming else { return }
+        isLiveTransforming = false
+        let d = UserDefaults.standard
+        d.set(dialScale, forKey: "gpstracker.dialScale")
+        d.set(dialOffsetY, forKey: "gpstracker.dialOffsetY")
+        d.set(dialOffsetX, forKey: "gpstracker.dialOffsetX")
+        d.set(dialRightOffsetX, forKey: "gpstracker.dialRightOffsetX")
+        d.set(dialRightOffsetY, forKey: "gpstracker.dialRightOffsetY")
+        d.set(windowScale, forKey: "gpstracker.windowScale")
+    }
+
     /// 表盘缩放比例（v2.0.5：盘上捏合调节，0.55~1.35，1.0=原始大小）
     @Published var dialScale: Double {
-        didSet { UserDefaults.standard.set(dialScale, forKey: "gpstracker.dialScale") }
+        didSet { persistDial(dialScale, "gpstracker.dialScale") }
     }
     /// 表盘整体垂直偏移（v2.0.5：盘上拖动调节，负=上移，正=下移，单位=屏高比例）
     @Published var dialOffsetY: Double {
-        didSet { UserDefaults.standard.set(dialOffsetY, forKey: "gpstracker.dialOffsetY") }
+        didSet { persistDial(dialOffsetY, "gpstracker.dialOffsetY") }
     }
     /// 左盘（车速）水平偏移（v2.1.2：盘上左右拖动调节，负=左移，正=右移，单位=屏宽比例）
     @Published var dialOffsetX: Double {
-        didSet { UserDefaults.standard.set(dialOffsetX, forKey: "gpstracker.dialOffsetX") }
+        didSet { persistDial(dialOffsetX, "gpstracker.dialOffsetX") }
     }
 
     /// 【v2.1.3】右盘（音乐）独立水平偏移：与左盘分开拖动，负=左移，正=右移
     @Published var dialRightOffsetX: Double {
-        didSet { UserDefaults.standard.set(dialRightOffsetX, forKey: "gpstracker.dialRightOffsetX") }
+        didSet { persistDial(dialRightOffsetX, "gpstracker.dialRightOffsetX") }
     }
     /// 【v2.1.3】右盘（音乐）独立垂直偏移：负=上移，正=下移（单位=屏高比例）
     @Published var dialRightOffsetY: Double {
-        didSet { UserDefaults.standard.set(dialRightOffsetY, forKey: "gpstracker.dialRightOffsetY") }
+        didSet { persistDial(dialRightOffsetY, "gpstracker.dialRightOffsetY") }
     }
 
     /// 地图开窗大小档位（v2.1.2：来自换肤台 MAP_SIZE）
@@ -251,7 +271,7 @@ final class AppSettings: ObservableObject {
     }
     /// 开窗大小微调倍率（v2.1.5：0.6~1.4，叠加在 mapWindowSize 档位之上）
     @Published var windowScale: Double {
-        didSet { UserDefaults.standard.set(windowScale, forKey: "gpstracker.windowScale") }
+        didSet { persistDial(windowScale, "gpstracker.windowScale") }
     }
     /// 已删除的内置皮肤 key 列表（v2.1.5：长按删除后持久化）
     @Published var deletedSkinKeys: [String] {
@@ -551,7 +571,11 @@ final class AppSettings: ObservableObject {
             currentIdx = idx
         }
         let nextIdx = currentIdx.map { ($0 + 1) % imported.count } ?? 0
+        // 【v2.18.4】换肤与开窗贴盘解耦：applyImported 会把开窗形状强制改成皮肤自带值，
+        // 这里在换肤前记下用户当前的开窗形状，换肤后原样恢复，保证点边框换肤不影响贴盘。
+        let shapeBefore = windowShapeOverride
         mgr.applyImported(imported[nextIdx])
+        windowShapeOverride = shapeBefore
     }
 
     /// 成套预设（移植自换肤预览台 PRESETS）：一键套用四层配色与形态

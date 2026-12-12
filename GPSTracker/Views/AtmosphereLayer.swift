@@ -46,6 +46,8 @@ struct AtmosphereLayer: View {
     /// 【v2.1.9】开窗交互回调：点击=切换形状样式；拖动=调大小（位置永远固定正中）
     var onWindowTap: (() -> Void)? = nil
     var onWindowScaleDrag: ((CGFloat) -> Void)? = nil
+    /// 【v2.18.4】开窗缩放拖动结束回调：让外部一次性落盘，避免逐帧写磁盘
+    var onWindowScaleDragEnded: (() -> Void)? = nil
     /// 【v2.2.1】背景点击回调：点击开窗外的氛围区循环切换成套皮肤
     var onBackgroundTap: (() -> Void)? = nil
 
@@ -304,7 +306,11 @@ struct AtmosphereLayer: View {
                         let delta = Double(dy / max(1, h)) * 0.8
                         onWindowScaleDrag?(CGFloat(delta) + CGFloat(resizeStartScale - windowScale))
                     }
-                    .onEnded { _ in resizeStartY = 0 }
+                    .onEnded { _ in
+                        resizeStartY = 0
+                        // 【v2.18.4】拖动结束通知外部统一落盘
+                        onWindowScaleDragEnded?()
+                    }
             )
     }
 

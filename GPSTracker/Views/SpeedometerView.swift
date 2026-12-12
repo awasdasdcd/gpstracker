@@ -120,7 +120,12 @@ struct SpeedometerView: View {
                                     // 【v2.1.9】开窗交互：导航中禁用（让位高德地图手势），其余场景点击切形状/拖动调大小
                                     onWindowTap: navigationActive ? nil : { settings.cycleWindowShape() },
                                     onWindowScaleDrag: navigationActive ? nil : { delta in
+                                        // 【v2.18.4】拖动中暂缓落盘，结束时统一写
+                                        settings.isLiveTransforming = true
                                         settings.adjustWindowScale(by: delta)
+                                    },
+                                    onWindowScaleDragEnded: navigationActive ? nil : {
+                                        settings.commitDialTransforms()
                                     },
                                     // 【v2.2.1】点开窗外的背景/边缘切换下一套皮肤（导航中禁用）
                                     // 【v2.18.3 修复】官方库下线后改轮播「已导入的皮肤包」，恢复此前点边缘换肤的手感；
@@ -266,22 +271,31 @@ struct SpeedometerView: View {
             }
             // 双指捏合缩放表盘 + 单指上下拖动调整位置（v2.0.5）
             // 只放一个透明拾取层在双盘之间的中间区域，避免遮挡盘上信息与按钮
+            // 【v2.18.4 流畅度】缩放/拖动期间暂缓 UserDefaults 落盘（结束时统一写），
+            // 且缩放进行中屏蔽拖动，消除"边捏边飘"的漂移感；起手阈值 18→8 更跟手。
             .gesture(
                 MagnificationGesture()
-                    .onChanged { v in gestureScale = Double(v) }
+                    .onChanged { v in
+                        settings.isLiveTransforming = true
+                        gestureScale = Double(v)
+                    }
                     .onEnded { v in
                         let new = min(1.35 / lastStoredScale, max(0.55 / lastStoredScale, Double(v)))
                         let final = min(1.35, max(0.55, lastStoredScale * new))
                         settings.dialScale = final
                         lastStoredScale = final
                         gestureScale = 1.0
+                        settings.commitDialTransforms()
                     }
             )
             .simultaneousGesture(
-                DragGesture(minimumDistance: 18)
+                DragGesture(minimumDistance: 8)
                     .onChanged { g in
+                        // 【v2.18.4】双指缩放进行中，不响应拖动，避免缩放时表盘漂移
+                        if abs(gestureScale - 1.0) > 0.001 { return }
                         // 【v2.1.9】起手点落在开窗内时交给开窗交互（调大小），不移动表盘
                         if isInWindow(g.startLocation, geo.size) { return }
+                        settings.isLiveTransforming = true
                         if dragStartY == 0 && dragStartX == 0 {
                             dragStartY = g.startLocation.y
                             dragStartX = g.startLocation.x
@@ -307,7 +321,10 @@ struct SpeedometerView: View {
                             settings.dialOffsetX = newX
                         }
                     }
-                    .onEnded { _ in dragStartY = 0; dragStartX = 0 }
+                    .onEnded { _ in
+                        dragStartY = 0; dragStartX = 0
+                        settings.commitDialTransforms()
+                    }
             )
             .onAppear { lastStoredScale = settings.dialScale }
         }
