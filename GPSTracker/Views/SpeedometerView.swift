@@ -242,7 +242,9 @@ struct SpeedometerView: View {
                     SeasonEffectView(kind: settings.effectiveSeasonEffect,
                                      leftCenter: CGPoint(x: speedX, y: speedY),
                                      rightCenter: CGPoint(x: musicX, y: musicY),
-                                     radius: faceR)
+                                     radius: faceR,
+                                     frameSide: faceR * 2.12,
+                                     windowRect: approximateWindowRect(geo.size))
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 
@@ -310,8 +312,28 @@ struct SpeedometerView: View {
         }
     }
 
+    /// 【v2.18.1】开窗矩形（屏幕坐标），供雪檐贴开窗顶沿。与 isInWindow 同一套几何。
+    /// 贴盘家族（fitDisc/车机）窗口是整屏异形，不积雪，返回 nil。
+    private func approximateWindowRect(_ s: CGSize) -> CGRect? {
+        let shape = settings.effectiveWindowShape
+        if shape == .fitDisc || shape.isCarMachineFamily { return nil }
+        let scale = CGFloat(settings.windowScale)
+        var ww = s.width * settings.mapWindowSize.widthRatio * scale
+        var wh = s.height * settings.mapWindowSize.heightRatio * scale
+        switch shape {
+        case .ellipse: ww *= 1.12; wh *= 0.82
+        case .rectangle: ww *= 0.78; wh *= 1.12
+        case .circle, .square:
+            let side = min(ww, wh); ww = side; wh = side
+        default: break
+        }
+        let wx = (s.width - ww) / 2
+        let wy = s.height * 0.245
+        return CGRect(x: wx, y: wy, width: ww, height: wh)
+    }
+
     /// 【v2.1.9】判断落点是否落在中间开窗矩形内（与 AtmosphereLayer.windowRect 同一套几何），
-    /// 避免开窗拖放时被双盘拖动手势抢走。
+    /// 避免开窗拖放时被双盘拖动手势抢走。（保持原逻辑，不受雪檐改动影响）
     private func isInWindow(_ p: CGPoint, _ s: CGSize) -> Bool {
         let scale = CGFloat(settings.windowScale)
         var ww = s.width * settings.mapWindowSize.widthRatio * scale
