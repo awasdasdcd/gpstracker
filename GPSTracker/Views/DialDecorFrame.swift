@@ -1,49 +1,93 @@
 import SwiftUI
 
-/// 【v2.1.4】表盘外装饰框：参考图里两个表盘外围那圈彩色圆角矩形描边 + 四角/边中点小圆点。
+/// 【v2.1.4 / v2.17.2】表盘外装饰框：参考图里两个表盘外围那圈彩色圆角矩形描边 + 四角/边中点小圆点。
 /// 纯装饰、不吃点击事件（allowsHitTesting(false)），贴在表盘视图外层。
-/// 颜色跟随皮肤主题色（参考图是粉紫渐变），支持开关。
+/// 【v2.17.2】数据驱动：皮肤包带 dial_frame 图片则直接铺图；否则读 dial_frame.json 参数绘制；
+///           都没有则用内置默认（主题色渐变 + 8 个多彩控制点）。
 struct DialDecorFrame: View {
     var side: CGFloat                 // 边框正方形边长（约等于表盘直径）
-    var accent: Color                 // 主题色
+    var accent: Color                 // 主题色（JSON 未指定颜色时的兜底）
     var enabled: Bool = true          // 开关
-    var cornerRatio: CGFloat = 0.24   // 圆角比例
+    var cornerRatio: CGFloat = 0.24   // 圆角比例（JSON 可覆盖）
 
-    private var corner: CGFloat { side * cornerRatio }
+    /// 自定义装饰框：图片优先，其次 JSON 参数，nil = 内置默认。
+    private var customImage: UIImage? { DialFrameImage.image() }
+    private var customSpec: DialFrameImage.FrameSpec? { DialFrameImage.spec() }
+
+    private var corner: CGFloat { side * (customSpec?.corner ?? cornerRatio) }
 
     var body: some View {
         Group {
             if enabled {
                 ZStack {
-                    // 渐变描边：主题色亮 → 粉 → 紫 → 主题色，营造参考图的彩色边框
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [accent,
-                                         Color(red: 1.0, green: 0.36, blue: 0.55),
-                                         Color(red: 0.62, green: 0.42, blue: 1.0),
-                                         accent],
-                                startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: 1.8
-                        )
-                        // 极淡外辉光，让描边在深色地图上更清楚
-                        .background(
-                            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                                .stroke(accent.opacity(0.18), lineWidth: 6)
-                        )
-
-                    // 四角 + 四边中点共 8 个"控制点"小圆点（参考图选中框样式）
-                    ForEach(0..<8, id: \.self) { i in
-                        let pt = point(at: i, side: side, corner: corner)
-                        Circle()
-                            .fill(dotColor(i))
-                            .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 0.8))
-                            .frame(width: 6.5, height: 6.5)
-                            .position(x: pt.x, y: pt.y)
+                    if let img = customImage {
+                        // ① 皮肤自带装饰框图片：透明底方图，铺满边框区域
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: side, height: side)
+                    } else if let spec = customSpec {
+                        // ② 皮肤自带 JSON 参数：按参数矢量绘制
+                        specFrame(spec)
+                    } else {
+                        // ③ 内置默认：主题色渐变描边 + 8 个多彩控制点
+                        defaultFrame
                     }
                 }
                 .frame(width: side, height: side)
                 .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// 内置默认框（原 v2.1.4 样式）
+    private var defaultFrame: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [accent,
+                                 Color(red: 1.0, green: 0.36, blue: 0.55),
+                                 Color(red: 0.62, green: 0.42, blue: 1.0),
+                                 accent],
+                        startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1.8
+                )
+                .background(
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .stroke(accent.opacity(0.18), lineWidth: 6)
+                )
+            ForEach(0..<8, id: \.self) { i in
+                let pt = point(at: i, side: side, corner: corner)
+                Circle()
+                    .fill(dotColor(i))
+                    .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 0.8))
+                    .frame(width: 6.5, height: 6.5)
+                    .position(x: pt.x, y: pt.y)
+            }
+        }
+    }
+
+    /// 按 JSON 参数绘制的框
+    @ViewBuilder
+    private func specFrame(_ spec: DialFrameImage.FrameSpec) -> some View {
+        let lineColor = spec.colorHex.flatMap { SafeColor.make($0, fallback: accent) } ?? accent
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .stroke(lineColor, lineWidth: spec.width)
+                .background(
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .stroke(lineColor.opacity(spec.glow), lineWidth: spec.width * 3)
+                )
+            if spec.dots {
+                ForEach(0..<8, id: \.self) { i in
+                    let pt = point(at: i, side: side, corner: corner)
+                    Circle()
+                        .fill(specDotColor(spec, i))
+                        .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 0.8))
+                        .frame(width: 6.5, height: 6.5)
+                        .position(x: pt.x, y: pt.y)
+                }
             }
         }
     }
@@ -64,7 +108,7 @@ struct DialDecorFrame: View {
         }
     }
 
-    /// 控制点颜色：青 / 粉 / 黄 / 紫循环（参考图多彩点）
+    /// 默认控制点颜色：青 / 粉 / 黄 / 紫循环
     private func dotColor(_ i: Int) -> Color {
         let colors: [Color] = [
             Color(red: 0.20, green: 0.85, blue: 1.0),   // 青
@@ -73,5 +117,14 @@ struct DialDecorFrame: View {
             Color(red: 0.62, green: 0.45, blue: 1.0)    // 紫
         ]
         return colors[i % colors.count]
+    }
+
+    /// JSON 指定控制点颜色（缺省用默认多彩）
+    private func specDotColor(_ spec: DialFrameImage.FrameSpec, _ i: Int) -> Color {
+        if let hexes = spec.dotColors, !hexes.isEmpty {
+            let h = hexes[i % hexes.count]
+            return SafeColor.make(h, fallback: dotColor(i))
+        }
+        return dotColor(i)
     }
 }

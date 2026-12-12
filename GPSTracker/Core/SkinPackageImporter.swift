@@ -131,14 +131,25 @@ enum SkinPackageImporter {
                        DialFaceImage.isCustomFace(file: fn) {
                         // 盘面图（dial_speed/dial_music）：规范化文件名后写入皮肤专属目录
                         try? img.data.write(to: fdir.appendingPathComponent(normalized))
+                    } else if let frameName = DialFrameImage.normalizedName(forFile: fn),
+                              DialFrameImage.isCustomFrame(file: fn) {
+                        // 【v2.17.2】装饰框图（dial_frame.png/jpg）：写入皮肤专属目录
+                        try? img.data.write(to: fdir.appendingPathComponent(frameName))
                     } else {
                         // 普通壁纸：写根目录
                         try? img.data.write(to: dir.appendingPathComponent(fn))
                     }
                 }
+                // 【v2.17.2】装饰框 JSON（dial_frame.json）也写入专属目录
+                for f in files where ((f.name as NSString).lastPathComponent.lowercased() == DialFrameImage.jsonName) {
+                    try? f.data.write(to: fdir.appendingPathComponent(DialFrameImage.jsonName))
+                }
                 // 【v2.16.2】盘面图（dial_speed/dial_music）是保留名，只做盘面纹理，
                 // 不能被兜底当成整屏壁纸，否则玩家只放盘面图时整屏会铺一张方形盘面图。
-                let wallpaperCandidates = images.filter { !DialFaceImage.isCustomFace(file: $0.name) }
+                // 【v2.17.2】装饰框图 dial_frame 同样是保留名，排除。
+                let wallpaperCandidates = images.filter {
+                    !DialFaceImage.isCustomFace(file: $0.name) && !DialFrameImage.isCustomFrame(file: $0.name)
+                }
                 let wanted = skin.wallpaper
                 if !wanted.isEmpty, images.contains(where: { ($0.name as NSString).lastPathComponent == wanted }) {
                     // 保持原样：skin.json 指定的壁纸名与包内文件一致

@@ -382,28 +382,18 @@ struct SettingsView: View {
 
                 Divider().background(Theme.stroke)
 
-                // v2.1.2：开窗形状（来自换肤台 WIN_SHAPE）
+                // v2.1.2 / v2.17.2：开窗形状（自绘分段，修复点不动）
                 tuneRow(icon: "square.dashed", title: "开窗形状") {
-                    Picker("", selection: Binding(
-                        get: { settings.effectiveWindowShape },
-                        set: { settings.windowShapeOverride = $0 })) {
-                        ForEach(WindowShape.allCases, id: \.self) { s in
-                            Text(s.label).tag(s)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    SegmentedTune(options: WindowShape.allCases.map { ($0.label, $0) },
+                                  selection: Binding(
+                                    get: { settings.effectiveWindowShape },
+                                    set: { settings.windowShapeOverride = $0 }), width: 200)
                 }
 
-                // v2.1.2：开窗大小档位（来自换肤台 MAP_SIZE）
+                // v2.1.2 / v2.17.2：开窗大小档位（自绘分段，修复点不动）
                 tuneRow(icon: "aspectratio", title: "开窗大小") {
-                    Picker("", selection: $settings.mapWindowSize) {
-                        ForEach(MapWindowSize.allCases, id: \.self) { s in
-                            Text(s.label).tag(s)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 170)
+                    SegmentedTune(options: MapWindowSize.allCases.map { ($0.label, $0) },
+                                  selection: $settings.mapWindowSize, width: 170)
                 }
 
                 // v2.1.5：开窗大小微调滑块（0.6~1.4，叠加在档位之上）
@@ -418,15 +408,10 @@ struct SettingsView: View {
                     }
                 }
 
-                // v2.1.5：律动感（来自换肤台 RHYTHM_STYLES）
+                // v2.1.5 / v2.17.2：律动感（自绘分段，修复点不动）
                 tuneRow(icon: "waveform", title: "律动感") {
-                    Picker("", selection: $settings.rhythm) {
-                        Text("静止").tag("off")
-                        Text("轻柔").tag("soft")
-                        Text("动感").tag("beat")
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    SegmentedTune(options: [("静止", "off"), ("轻柔", "soft"), ("动感", "beat")],
+                                  selection: $settings.rhythm, width: 200)
                 }
 
                 // v2.1.2：沉浸透明（来自换肤台 IMMERSIVE.flush）
@@ -445,15 +430,10 @@ struct SettingsView: View {
                     Toggle("", isOn: $settings.forceNightMap)
                         .labelsHidden().tint(Theme.cyan)
                 }
-                // 【v2.8.1】掌机角色·金币：把换肤台的小人/金币做进表盘选项，可选关闭/静态/动态
+                // 【v2.8.1 / v2.17.2】掌机角色·金币（自绘分段，修复点不动）
                 tuneRow(icon: "figure.walk", title: "掌机角色·金币") {
-                    Picker("", selection: $settings.consoleSpriteMode) {
-                        Text("关闭").tag(0)
-                        Text("静态").tag(1)
-                        Text("动态").tag(2)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 170)
+                    SegmentedTune(options: [("关闭", 0), ("静态", 1), ("动态", 2)],
+                                  selection: $settings.consoleSpriteMode, width: 170)
                 }
 
                 // v2.1.4：表盘外装饰框（参考图那圈彩色描边+控制点）
@@ -462,50 +442,31 @@ struct SettingsView: View {
                         .labelsHidden().tint(Theme.cyan)
                 }
 
-                // 【v2.2.9】音乐盘边框样式：无 / 经典描边 / 音律跳动
+                // 【v2.2.9 / v2.17.2】音乐盘边框样式：无 / 经典描边 / 音律跳动（自绘分段，修复点不动）
                 tuneRow(icon: "waveform", title: "音乐边框") {
-                    Picker("", selection: $settings.musicFrameStyle) {
-                        Text("无").tag(0)
-                        Text("经典").tag(1)
-                        Text("音律跳动").tag(2)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    SegmentedTune(options: [
+                        ("无", 0), ("经典", 1), ("音律跳动", 2)
+                    ], selection: $settings.musicFrameStyle, width: 200)
                 }
 
                 Divider().background(Theme.stroke)
 
-                // v2.1.2：指针样式（来自换肤台 NEEDLE_STYLES）
+                // v2.1.2 / v2.17.2：指针样式（自绘分段，修复点不动）
                 tuneRow(icon: "clock", title: "指针样式") {
-                    Picker("", selection: $settings.needleStyle) {
-                        ForEach(NeedleStyle.allCases, id: \.self) { s in
-                            Text(s.label).tag(s)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 230)
+                    SegmentedTune(options: NeedleStyle.allCases.map { ($0.label, $0) },
+                                  selection: $settings.needleStyle, width: 230)
                 }
 
-                // v2.1.2：指针特效（来自换肤台 NEEDLE_FX）
+                // v2.1.2 / v2.17.2：指针特效（自绘分段，修复点不动）
                 tuneRow(icon: "bolt", title: "指针光效") {
-                    Picker("", selection: $settings.needleFx) {
-                        ForEach(NeedleFx.allCases, id: \.self) { s in
-                            Text(s.label).tag(s)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 230)
+                    SegmentedTune(options: NeedleFx.allCases.map { ($0.label, $0) },
+                                  selection: $settings.needleFx, width: 230)
                 }
 
-                // 【v2.11.10】盘面透明模块：车速盘/音乐盘底色三档透明（另含原样）
+                // 【v2.11.10 / v2.17.2】盘面透明模块（自绘分段，修复点不动）
                 tuneRow(icon: "circle.lefthalf.filled", title: "盘面透明") {
-                    Picker("", selection: $settings.dialTransparency) {
-                        ForEach(DialTransparency.allCases, id: \.self) { t in
-                            Text(t.label).tag(t)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 230)
+                    SegmentedTune(options: DialTransparency.allCases.map { ($0.label, $0) },
+                                  selection: $settings.dialTransparency, width: 230)
                 }
 
                 // v2.1.2：边框辉光增强（来自换肤台 BEZEL_STYLES.glow）

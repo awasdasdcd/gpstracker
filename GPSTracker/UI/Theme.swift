@@ -63,6 +63,9 @@ struct PanelBackground: ViewModifier {
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .stroke(Theme.stroke, lineWidth: 1)
+                    // 【v2.17.2 修复】描边 overlay 默认会拦截触摸，吃掉 panel 内
+                    // Picker/Toggle/Slider 的点击（segmented 切换不了的根因）。
+                    .allowsHitTesting(false)
             )
     }
 }

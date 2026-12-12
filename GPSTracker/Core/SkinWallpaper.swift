@@ -53,5 +53,7 @@ enum SkinWallpaper {
         lock.lock(); cache.removeAll(); lock.unlock()
         // 【v2.16.2】联动清盘面图缓存：ZIP 里新增/替换 dial_speed、dial_music 后立即生效
         DialFaceImage.clearCache()
+        // 【v2.17.2】联动清装饰框缓存：dial_frame 图片/JSON 替换后立即生效
+        DialFrameImage.clearCache()
     }
 }
