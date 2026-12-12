@@ -103,7 +103,10 @@ enum SkinFontManager {
         guard let subs = try? FileManager.default.contentsOfDirectory(at: root,
                 includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return 0 }
         var count = 0
-        for sub in subs where sub.isDirectory {
+        for sub in subs {
+            var isDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: sub.path, isDirectory: &isDir)
+            guard isDir.boolValue else { continue }
             count += registerFonts(in: sub.lastPathComponent).count
         }
         return count
