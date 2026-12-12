@@ -187,7 +187,7 @@ private struct SnowScene: View {
         guard h > 0.5 else { return }
         let half = side / 2
         let rect = CGRect(x: cx - half, y: cy - half, width: side, height: side)
-        coverRoundedRect(ctx, rect: rect, radius: corner, h: h, seed: seed)
+        coverRoundedRect(&ctx, rect: rect, radius: corner, h: h, seed: seed)
     }
 
     /// 开窗轮廓：椭圆/圆走椭圆路径，其余（圆角方/矩形/胶囊）走圆角矩形路径。
@@ -198,9 +198,9 @@ private struct SnowScene: View {
         guard h > 0.5 else { return }
         let aspect = rect.width / max(1, rect.height)
         if aspect > 0.82 && aspect < 1.22 {
-            coverEllipse(ctx, rect: rect, h: h, seed: seed)
+            coverEllipse(&ctx, rect: rect, h: h, seed: seed)
         } else {
-            coverRoundedRect(ctx, rect: rect, radius: min(rect.width, rect.height) * 0.12,
+            coverRoundedRect(&ctx, rect: rect, radius: min(rect.width, rect.height) * 0.12,
                              h: h, seed: seed)
         }
     }
@@ -221,48 +221,76 @@ private struct SnowScene: View {
         let straightV = ht - 2 * cr
         let arc = CGFloat.pi / 2 * cr
         let perim = 2 * (straightH + straightV) + 4 * arc
-        let step = perim / CGFloat(N)
 
+        // 沿周长取点：每段用独立小函数算 (点, 外法线)，避免超长嵌套表达式拖垮类型检查
+        let seg = roundedRectSegments(rect: rect, cr: cr, straightH: straightH,
+                                      straightV: straightV, arc: arc, perim: perim, count: N)
         for i in 0..<N {
+            let pt = seg[i]
+            let px = pt.x, py = pt.y, nx = pt.nx, ny = pt.ny
+            inner.append(CGPoint(x: px, y: py))
+            let fi = CGFloat(i)
+            let sd = CGFloat(seed)
+            let a1 = sin(fi * 0.29 + sd)
+            let a2 = sin(fi * 0.67 - sd * 0.7)
+            let wob: CGFloat = 1.0 + 0.18 * a1 + 0.11 * a2
+            // 真雪堆积在朝上的边（ny=-1 最厚）、侧边薄、底边几乎无（ny=1）
+            let fbase: CGFloat = max(0, (1 - ny) / 2)
+            let facing: CGFloat = pow(fbase, CGFloat(1.4))
+            let th: CGFloat = max(0, h * wob * facing)
+            outer.append(CGPoint(x: px + nx * th, y: py + ny * th))
+        }
+        fillSnowRing(&ctx, inner: inner, outer: outer, seed: seed)
+    }
+
+    /// 圆角矩形轮廓分段采样：返回每段的 (x, y, 外法线 nx, ny)。
+    private func roundedRectSegments(rect: CGRect, cr: CGFloat,
+                                     straightH: CGFloat, straightV: CGFloat,
+                                     arc: CGFloat, perim: CGFloat,
+                                     count: Int) -> [(x: CGFloat, y: CGFloat, nx: CGFloat, ny: CGFloat)] {
+        var out: [(x: CGFloat, y: CGFloat, nx: CGFloat, ny: CGFloat)] = []
+        out.reserveCapacity(count)
+        let step = perim / CGFloat(count)
+        for i in 0..<count {
             var d = step * CGFloat(i)
-            var px: CGFloat, py: CGFloat, nx: CGFloat, ny: CGFloat
-            // 按周长顺序走：顶边(L→R) → 右上弧 → 右边(T→B) → 右下弧 →
-            //              底边(R→L) → 左下弧 → 左边(B→T) → 左上弧
+            var x: CGFloat = 0, y: CGFloat = 0, nx: CGFloat = 0, ny: CGFloat = 0
             if d <= straightH {
-                px = rect.minX + cr + d; py = rect.minY; nx = 0; ny = -1
-            } else { d -= straightH
+                x = rect.minX + cr + d; y = rect.minY; nx = 0; ny = -1
+            } else {
+                d -= straightH
                 if d <= arc {
-                    let a = -CGFloat.pi/2 + d / cr
-                    let ccx = rect.maxX - cr, ccy = rect.minY + cr
-                    px = ccx + cr * cos(a); py = ccy + cr * sin(a)
-                    nx = cos(a); ny = sin(a)
-                } else { d -= arc
+                    let a = -CGFloat.pi / 2 + d / cr
+                    let cx = rect.maxX - cr, cy = rect.minY + cr
+                    x = cx + cr * cos(a); y = cy + cr * sin(a); nx = cos(a); ny = sin(a)
+                } else {
+                    d -= arc
                     if d <= straightV {
-                        px = rect.maxX; py = rect.minY + cr + d; nx = 1; ny = 0
-                    } else { d -= straightV
+                        x = rect.maxX; y = rect.minY + cr + d; nx = 1; ny = 0
+                    } else {
+                        d -= straightV
                         if d <= arc {
                             let a = d / cr
-                            let ccx = rect.maxX - cr, ccy = rect.maxY - cr
-                            px = ccx + cr * cos(a); py = ccy + cr * sin(a)
-                            nx = cos(a); ny = sin(a)
-                        } else { d -= arc
+                            let cx = rect.maxX - cr, cy = rect.maxY - cr
+                            x = cx + cr * cos(a); y = cy + cr * sin(a); nx = cos(a); ny = sin(a)
+                        } else {
+                            d -= arc
                             if d <= straightH {
-                                px = rect.maxX - cr - d; py = rect.maxY; nx = 0; ny = 1
-                            } else { d -= straightH
+                                x = rect.maxX - cr - d; y = rect.maxY; nx = 0; ny = 1
+                            } else {
+                                d -= straightH
                                 if d <= arc {
-                                    let a = CGFloat.pi/2 + d / cr
-                                    let ccx = rect.minX + cr, ccy = rect.maxY - cr
-                                    px = ccx + cr * cos(a); py = ccy + cr * sin(a)
-                                    nx = cos(a); ny = sin(a)
-                                } else { d -= arc
+                                    let a = CGFloat.pi / 2 + d / cr
+                                    let cx = rect.minX + cr, cy = rect.maxY - cr
+                                    x = cx + cr * cos(a); y = cy + cr * sin(a); nx = cos(a); ny = sin(a)
+                                } else {
+                                    d -= arc
                                     if d <= straightV {
-                                        px = rect.minX; py = rect.maxY - cr - d; nx = -1; ny = 0
+                                        x = rect.minX; y = rect.maxY - cr - d; nx = -1; ny = 0
                                     } else {
                                         d -= straightV
                                         let a = CGFloat.pi + d / cr
-                                        let ccx = rect.minX + cr, ccy = rect.minY + cr
-                                        px = ccx + cr * cos(a); py = ccy + cr * sin(a)
-                                        nx = cos(a); ny = sin(a)
+                                        let cx = rect.minX + cr, cy = rect.minY + cr
+                                        x = cx + cr * cos(a); y = cy + cr * sin(a); nx = cos(a); ny = sin(a)
                                     }
                                 }
                             }
@@ -270,15 +298,9 @@ private struct SnowScene: View {
                     }
                 }
             }
-            inner.append(CGPoint(x: px, y: py))
-            let wob = 1.0 + 0.18 * sin(CGFloat(i) * 0.29 + seed)
-                         + 0.11 * sin(CGFloat(i) * 0.67 - seed * 0.7)
-            // 真雪堆积在朝上的边（ny=-1 最厚）、侧边薄、底边几乎无（ny=1）
-            let facing = pow(max(0, (1 - ny) / 2), 1.4)
-            let th = max(0, h * CGFloat(wob) * facing)
-            outer.append(CGPoint(x: px + nx * th, y: py + ny * th))
+            out.append((x: x, y: y, nx: nx, ny: ny))
         }
-        fillSnowRing(ctx, inner: inner, outer: outer, seed: seed)
+        return out
     }
 
     /// 椭圆轮廓铺雪。
@@ -296,13 +318,17 @@ private struct SnowScene: View {
             var nx = cos(ang) / a, ny = sin(ang) / b
             let nl = hypot(nx, ny); nx /= nl; ny /= nl
             inner.append(CGPoint(x: px, y: py))
-            let wob = 1.0 + 0.16 * sin(CGFloat(i) * 0.31 + seed)
-                         + 0.10 * sin(CGFloat(i) * 0.73 - seed * 0.7)
-            let facing = pow(max(0, (1 - ny) / 2), 1.4)
-            let th = max(0, h * CGFloat(wob) * facing)
+            let fi = CGFloat(i)
+            let sd = CGFloat(seed)
+            let a1 = sin(fi * 0.31 + sd)
+            let a2 = sin(fi * 0.73 - sd * 0.7)
+            let wob: CGFloat = 1.0 + 0.16 * a1 + 0.10 * a2
+            let fbase: CGFloat = max(0, (1 - ny) / 2)
+            let facing: CGFloat = pow(fbase, CGFloat(1.4))
+            let th: CGFloat = max(0, h * wob * facing)
             outer.append(CGPoint(x: px + nx * th, y: py + ny * th))
         }
-        fillSnowRing(ctx, inner: inner, outer: outer, seed: seed)
+        fillSnowRing(&ctx, inner: inner, outer: outer, seed: seed)
     }
 
     /// 把内/外两条轮廓闭合成雪带填充，并加外缘高光 + 内缘冷阴影。
