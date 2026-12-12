@@ -542,6 +542,39 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
+                    // 【v2.18.5】速度校准：补偿 GPS 地速与车机轮速的系统性偏差
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            label("speedometer", "速度校准")
+                            Spacer()
+                            Toggle("", isOn: $settings.speedCalEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        if settings.speedCalEnabled {
+                            HStack(spacing: 8) {
+                                Text("倍率")
+                                    .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                Slider(value: $settings.speedCalFactor, in: 0.90...1.10, step: 0.01)
+                                Text(String(format: "%+.0f%%", (settings.speedCalFactor - 1) * 100))
+                                    .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            HStack(spacing: 8) {
+                                Text("偏移")
+                                    .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                Slider(value: $settings.speedCalOffset, in: -10...10, step: 1)
+                                Text(String(format: "%+.0f", settings.speedCalOffset))
+                                    .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            Text("例：表盘 100、车机 95，设倍率 −5% 或偏移 −5 即可对齐；表盘/超速提醒/行程统计同步生效")
+                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                        }
+                    }
+
+                    Divider().background(Theme.stroke)
+
                     HStack {
                         label("sun.max.fill", "屏幕常亮")
                         Spacer()

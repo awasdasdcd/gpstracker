@@ -204,10 +204,15 @@ extension LocationService: CLLocationManagerDelegate {
                 let w = kmh > self.smoothed ? 0.8 : 0.6
                 self.smoothed = self.smoothed * (1 - w) + kmh * w
             }
-            self.speedKmh = self.smoothed
+
+            // 【v2.18.5】速度校准在源头生效（作用在平滑后的值上）：
+            // 表盘/顶部状态栏/超速提醒/行程统计/地图全部读取同一个校准后速度，保持一致。
+            // 用户可调倍率+偏移补偿 GPS 地速与车机轮速的系统性偏差；未开启时原样透传。
+            let displaySpeed = AppSettings.shared.calibratedSpeed(self.smoothed)
+            self.speedKmh = displaySpeed
 
             let delta = self.consumeDeltaKm(current: loc)
-            MotionStats.shared.ingest(speedKmh: self.smoothed, deltaKm: delta)
+            MotionStats.shared.ingest(speedKmh: displaySpeed, deltaKm: delta)
 
             // 道路名反查（服务内部每 50m 一次），供仪表内车道级显示
             RoadService.shared.update(loc)

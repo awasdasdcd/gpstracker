@@ -59,6 +59,25 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 【v2.18.5】速度校准总开关：补偿 GPS 地速与车机轮速的系统性偏差（默认关）
+    @Published var speedCalEnabled: Bool {
+        didSet { UserDefaults.standard.set(speedCalEnabled, forKey: "gpstracker.speedCalEnabled") }
+    }
+    /// 校准倍率 0.90~1.10（1.0=不缩放），用于修「稳定偏高/偏低固定百分比」
+    @Published var speedCalFactor: Double {
+        didSet { UserDefaults.standard.set(speedCalFactor, forKey: "gpstracker.speedCalFactor") }
+    }
+    /// 校准偏移 -10~+10 km/h，叠加在倍率之后，用于修「固定差几 km/h」
+    @Published var speedCalOffset: Double {
+        didSet { UserDefaults.standard.set(speedCalOffset, forKey: "gpstracker.speedCalOffset") }
+    }
+
+    /// 对源头速度应用校准：先乘倍率再加偏移；速度为 0 时不受偏移影响（静止不蹦数），上限 260
+    func calibratedSpeed(_ kmh: Double) -> Double {
+        guard speedCalEnabled, kmh > 0 else { return kmh }
+        return min(260, max(0, kmh * speedCalFactor + speedCalOffset))
+    }
+
     @Published var keepAwake: Bool {
         didSet {
             UserDefaults.standard.set(keepAwake, forKey: "gpstracker.keepAwake")
@@ -322,6 +341,18 @@ final class AppSettings: ObservableObject {
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
         unit = SpeedUnit(rawValue: raw) ?? .kmh
+        if let calOn = UserDefaults.standard.object(forKey: "gpstracker.speedCalEnabled") as? Bool {
+            speedCalEnabled = calOn
+        } else {
+            speedCalEnabled = false
+        }
+        let calFactor = UserDefaults.standard.double(forKey: "gpstracker.speedCalFactor")
+        speedCalFactor = calFactor > 0 ? calFactor : 1.0
+        if UserDefaults.standard.object(forKey: "gpstracker.speedCalOffset") != nil {
+            speedCalOffset = UserDefaults.standard.double(forKey: "gpstracker.speedCalOffset")
+        } else {
+            speedCalOffset = 0
+        }
         keepAwake = UserDefaults.standard.bool(forKey: "gpstracker.keepAwake")
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
