@@ -72,19 +72,21 @@ struct RadarDial: View {
     private var r: CGFloat { size / 2 }
     private var fraction: Double { max(0, min(1, speed / max(1, maxScale))) }
 
-    /// 【v2.16.5】扫描角：揭示蒙版 / 光带 / 前缘亮线共用同一相位，匀速旋转 5.6s（对齐网页版）
-    @State private var scanAngle: Double = 0
-
     /// 【v2.16.5】要被扫描揭示的盘面图：当前皮肤的自定义图优先，其次皮肤自带纹理
     private var revealImage: UIImage? {
         DialFaceImage.image(for: .speed) ?? UIImage(named: skin.faceImage ?? "")
     }
 
     var body: some View {
-        ZStack {
-            // 底层纯暗盘面（未扫区域保持暗，让揭示效果可见）
-            DialBackdrop(size: size, palette: palette, face: skin.faceColor,
-                         faceImage: nil, faceSlot: nil)
+        // 【v2.18.7】统一时钟：揭示蒙版 / 光带 / 前缘亮线三层共用同一帧算出的 scanAngle，
+        // 彻底消除旧版 @State + withAnimation 在「mask 内渐变」与「形状 transform」之间插值不同步的问题。
+        TimelineView(.animation) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let scanAngle = (t.truncatingRemainder(dividingBy: 5.6) / 5.6) * 360
+            ZStack {
+                // 底层纯暗盘面（未扫区域保持暗，让揭示效果可见）
+                DialBackdrop(size: size, palette: palette, face: skin.faceColor,
+                             faceImage: nil, faceSlot: nil)
 
             // 同心距离环（4 圈，对齐网页 [24,46,68,90]）
             ForEach([0.26, 0.49, 0.72, 0.96], id: \.self) { f in
@@ -143,15 +145,10 @@ struct RadarDial: View {
             // 盘心扫描轴（极淡）
             Circle().stroke(palette.accent.opacity(0.40), lineWidth: 1)
                 .frame(width: r * 0.06, height: r * 0.06)
-            Circle().fill(palette.accent.opacity(0.75))
-                .frame(width: r * 0.022, height: r * 0.022)
-        }
-        .frame(width: size, height: size)
-        .onAppear {
-            scanAngle = 0
-            withAnimation(.linear(duration: 5.6).repeatForever(autoreverses: false)) {
-                scanAngle = 360
+                Circle().fill(palette.accent.opacity(0.75))
+                    .frame(width: r * 0.022, height: r * 0.022)
             }
+            .frame(width: size, height: size)
         }
     }
 }

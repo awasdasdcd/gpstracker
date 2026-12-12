@@ -2,8 +2,8 @@
 //  SeasonEffectView.swift
 //  GPSTracker — v2.18.0 四季场景特效
 //
-//  冬·落雪：雪花飘落 + 在表盘装饰框顶沿、开窗顶沿堆积成雪檐（中间厚两端薄、边缘毛糙），
-//           随后缓慢融化，循环往复；盘内底部保留少量薄雪。
+//  冬·落雪：雪花飘落 + 雪沿表盘装饰框/开窗的完整轮廓精细覆盖（贴框法线外扩、只堆朝上边、
+//           侧边薄底边无、细碎起伏），随后缓慢融化循环；盘内底部保留少量薄雪。
 //  夏·落雨：雨丝斜落 + 水珠沿表盘弧面滑落并留下渐隐水痕。
 //  秋·落叶：枯叶旋转飘落，左右摇曳。
 //  春·飞花：花瓣旋转飘落（补齐四季）。
@@ -138,25 +138,20 @@ private struct SnowScene: View {
                                  with: .color(Color.white.opacity(0.72)))
                     }
 
-                    // ① 表盘装饰框顶沿的雪檐（落在朝上的框边上，真雪效果）
+                    // ① 表盘装饰框：雪沿整条边框轮廓（含圆角）精细覆盖
                     if frameSide > 6 {
                         let side = frameSide
                         let corner = side * 0.24
-                        // 圆角矩形顶边：左右各内收一个圆角半径
-                        let topY = left.y - side / 2
-                        drawSnowRim(&ctx, x0: left.x - side / 2 + corner,
-                                    x1: left.x + side / 2 - corner, baseY: topY,
-                                    maxH: side * 0.115, t: t, seed: seed)
-                        drawSnowRim(&ctx, x0: right.x - side / 2 + corner,
-                                    x1: right.x + side / 2 - corner, baseY: right.y - side / 2,
-                                    maxH: side * 0.115, t: t + 1.9, seed: seed + 7)
+                        drawSnowFrame(&ctx, cx: left.x, cy: left.y, side: side, corner: corner,
+                                      maxH: side * 0.075, t: t, seed: seed)
+                        drawSnowFrame(&ctx, cx: right.x, cy: right.y, side: side, corner: corner,
+                                      maxH: side * 0.075, t: t + 1.9, seed: seed + 7)
                     }
 
-                    // ② 开窗顶沿的雪檐（贴盘框顶边）
+                    // ② 开窗边框：雪沿开窗轮廓精细覆盖（圆形/椭圆/圆角矩形各按真实形状）
                     if let win = windowRect, win.width > 20 {
-                        drawSnowRim(&ctx, x0: win.minX + 6, x1: win.maxX - 6,
-                                    baseY: win.minY, maxH: min(win.width * 0.035, 9),
-                                    t: t + 4.3, seed: seed + 13)
+                        drawSnowWindow(&ctx, rect: win, maxH: min(win.width * 0.022, 6),
+                                       t: t + 4.3, seed: seed + 13)
                     }
 
                     // ③ 盘内底部少量薄雪（雪落进盘里的部分，减弱避免盖住读数）
@@ -169,60 +164,167 @@ private struct SnowScene: View {
         }
     }
 
-    /// 朝上边框的雪檐：底边贴框顶线，上缘中间厚两端薄、带细碎起伏（多正弦叠加），
-    /// 周期堆积→融化。真实感来自：钟形厚度包络 + 不规则毛边 + 顶部高光。
-    private func drawSnowRim(_ ctx: inout GraphicsContext, x0: CGFloat, x1: CGFloat,
-                             baseY: CGFloat, maxH: CGFloat, t: Double, seed: Double) {
-        guard x1 > x0, maxH > 0.5 else { return }
+    /// 【v2.18.7】雪沿边框轮廓精细覆盖。
+    /// 旧做法只画"中间厚两端薄"的钟形雪堆（随意堆积感）；新版把边框轮廓当作一条闭合路径，
+    /// 沿整条轮廓均匀铺一层薄雪，厚度只做细碎起伏不再有钟形包络，积雪按周期整体增厚→融化。
+    /// 雪层严格贴在轮廓外侧，法线方向外扩，做到"顺着边框精细覆盖"。
+
+    /// 积雪生长系数：0→1 增厚、随后融化回 0，周期 26s。
+    private func snowGrow(_ t: Double) -> CGFloat {
         let cycle = 26.0
         let ph = (t / cycle).truncatingRemainder(dividingBy: 1.0)
-        let grow: Double
-        if ph < 0.58 { grow = ph / 0.58 }
-        else { grow = max(0, 1.0 - (ph - 0.58) / 0.42) }
-        let h = CGFloat(grow) * maxH
-        guard h > 0.6 else { return }
+        let g: Double
+        if ph < 0.62 { g = ph / 0.62 }
+        else { g = max(0, 1.0 - (ph - 0.62) / 0.38) }
+        return CGFloat(g)
+    }
 
-        let N = 44
-        let width = x1 - x0
-        // 采样上缘点：(x, y)，y 越小越高（雪越厚）
-        var top: [CGPoint] = []
-        top.reserveCapacity(N + 1)
-        for i in 0...N {
-            let u = Double(i) / Double(N)              // 0...1
-            let x = x0 + width * CGFloat(u)
-            // 钟形包络：中间厚、两端薄（sin^0.7），边缘更自然收口
-            let envelope = pow(sin(Double.pi * u), 0.7)
-            // 多频正弦叠加做毛糙雪脊，seed 固定 → 每帧形状稳定，只随 h 增高
-            let wobble = 1.0
-                + 0.16 * sin(u * 17 + seed)
-                + 0.10 * sin(u * 33 - seed * 0.7)
-                + 0.06 * sin(u * 51 + seed * 1.3)
-            let thick = max(0, h * CGFloat(envelope) * CGFloat(wobble))
-            top.append(CGPoint(x: x, y: baseY - thick))
+    /// 表盘装饰框：圆角矩形轮廓（与 DialDecorFrame 的 cornerRatio=0.24 一致）。
+    private func drawSnowFrame(_ ctx: inout GraphicsContext, cx: CGFloat, cy: CGFloat,
+                               side: CGFloat, corner: CGFloat, maxH: CGFloat,
+                               t: Double, seed: Double) {
+        let h = snowGrow(t) * maxH
+        guard h > 0.5 else { return }
+        let half = side / 2
+        let rect = CGRect(x: cx - half, y: cy - half, width: side, height: side)
+        coverRoundedRect(ctx, rect: rect, radius: corner, h: h, seed: seed)
+    }
+
+    /// 开窗轮廓：椭圆/圆走椭圆路径，其余（圆角方/矩形/胶囊）走圆角矩形路径。
+    /// 这里用包围矩形近似，视觉上雪贴合开窗边缘即可（精确异形窗由 fitDisc 家族返回 nil 不积雪）。
+    private func drawSnowWindow(_ ctx: inout GraphicsContext, rect: CGRect,
+                                maxH: CGFloat, t: Double, seed: Double) {
+        let h = snowGrow(t) * maxH
+        guard h > 0.5 else { return }
+        let aspect = rect.width / max(1, rect.height)
+        if aspect > 0.82 && aspect < 1.22 {
+            coverEllipse(ctx, rect: rect, h: h, seed: seed)
+        } else {
+            coverRoundedRect(ctx, rect: rect, radius: min(rect.width, rect.height) * 0.12,
+                             h: h, seed: seed)
         }
+    }
 
-        // 填充雪檐主体
+    /// 圆角矩形轮廓铺雪：沿四条直边 + 四段圆角弧采样，法线朝外，厚度细碎起伏。
+    private func coverRoundedRect(_ ctx: inout GraphicsContext, rect: CGRect,
+                                  radius: CGFloat, h: CGFloat, seed: Double) {
+        let cr = min(radius, rect.width / 2, rect.height / 2)
+        let N = 120
+        var inner: [CGPoint] = []   // 轮廓线（贴框）
+        var outer: [CGPoint] = []   // 雪层外缘
+        inner.reserveCapacity(N)
+        outer.reserveCapacity(N)
+
+        // 圆角矩形周长参数化：4 直边 + 4 段 90° 圆弧
+        let w = rect.width, ht = rect.height
+        let straightH = w - 2 * cr
+        let straightV = ht - 2 * cr
+        let arc = CGFloat.pi / 2 * cr
+        let perim = 2 * (straightH + straightV) + 4 * arc
+        let step = perim / CGFloat(N)
+
+        for i in 0..<N {
+            var d = step * CGFloat(i)
+            var px: CGFloat, py: CGFloat, nx: CGFloat, ny: CGFloat
+            // 按周长顺序走：顶边(L→R) → 右上弧 → 右边(T→B) → 右下弧 →
+            //              底边(R→L) → 左下弧 → 左边(B→T) → 左上弧
+            if d <= straightH {
+                px = rect.minX + cr + d; py = rect.minY; nx = 0; ny = -1
+            } else { d -= straightH
+                if d <= arc {
+                    let a = -CGFloat.pi/2 + d / cr
+                    let ccx = rect.maxX - cr, ccy = rect.minY + cr
+                    px = ccx + cr * cos(a); py = ccy + cr * sin(a)
+                    nx = cos(a); ny = sin(a)
+                } else { d -= arc
+                    if d <= straightV {
+                        px = rect.maxX; py = rect.minY + cr + d; nx = 1; ny = 0
+                    } else { d -= straightV
+                        if d <= arc {
+                            let a = d / cr
+                            let ccx = rect.maxX - cr, ccy = rect.maxY - cr
+                            px = ccx + cr * cos(a); py = ccy + cr * sin(a)
+                            nx = cos(a); ny = sin(a)
+                        } else { d -= arc
+                            if d <= straightH {
+                                px = rect.maxX - cr - d; py = rect.maxY; nx = 0; ny = 1
+                            } else { d -= straightH
+                                if d <= arc {
+                                    let a = CGFloat.pi/2 + d / cr
+                                    let ccx = rect.minX + cr, ccy = rect.maxY - cr
+                                    px = ccx + cr * cos(a); py = ccy + cr * sin(a)
+                                    nx = cos(a); ny = sin(a)
+                                } else { d -= arc
+                                    if d <= straightV {
+                                        px = rect.minX; py = rect.maxY - cr - d; nx = -1; ny = 0
+                                    } else {
+                                        d -= straightV
+                                        let a = CGFloat.pi + d / cr
+                                        let ccx = rect.minX + cr, ccy = rect.minY + cr
+                                        px = ccx + cr * cos(a); py = ccy + cr * sin(a)
+                                        nx = cos(a); ny = sin(a)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            inner.append(CGPoint(x: px, y: py))
+            let wob = 1.0 + 0.18 * sin(CGFloat(i) * 0.29 + seed)
+                         + 0.11 * sin(CGFloat(i) * 0.67 - seed * 0.7)
+            // 真雪堆积在朝上的边（ny=-1 最厚）、侧边薄、底边几乎无（ny=1）
+            let facing = pow(max(0, (1 - ny) / 2), 1.4)
+            let th = max(0, h * CGFloat(wob) * facing)
+            outer.append(CGPoint(x: px + nx * th, y: py + ny * th))
+        }
+        fillSnowRing(ctx, inner: inner, outer: outer, seed: seed)
+    }
+
+    /// 椭圆轮廓铺雪。
+    private func coverEllipse(_ ctx: inout GraphicsContext, rect: CGRect,
+                              h: CGFloat, seed: Double) {
+        let N = 120
+        let cx = rect.midX, cy = rect.midY
+        let a = rect.width / 2, b = rect.height / 2
+        var inner: [CGPoint] = []; var outer: [CGPoint] = []
+        inner.reserveCapacity(N); outer.reserveCapacity(N)
+        for i in 0..<N {
+            let ang = 2 * CGFloat.pi * CGFloat(i) / CGFloat(N)
+            let px = cx + a * cos(ang), py = cy + b * sin(ang)
+            // 椭圆外法线 ∝ (cos/a, sin/b)
+            var nx = cos(ang) / a, ny = sin(ang) / b
+            let nl = hypot(nx, ny); nx /= nl; ny /= nl
+            inner.append(CGPoint(x: px, y: py))
+            let wob = 1.0 + 0.16 * sin(CGFloat(i) * 0.31 + seed)
+                         + 0.10 * sin(CGFloat(i) * 0.73 - seed * 0.7)
+            let facing = pow(max(0, (1 - ny) / 2), 1.4)
+            let th = max(0, h * CGFloat(wob) * facing)
+            outer.append(CGPoint(x: px + nx * th, y: py + ny * th))
+        }
+        fillSnowRing(ctx, inner: inner, outer: outer, seed: seed)
+    }
+
+    /// 把内/外两条轮廓闭合成雪带填充，并加外缘高光 + 内缘冷阴影。
+    private func fillSnowRing(_ ctx: inout GraphicsContext,
+                              inner: [CGPoint], outer: [CGPoint], seed: Double) {
+        guard inner.count > 2 else { return }
         var p = Path()
-        p.move(to: CGPoint(x: x0, y: baseY))
-        for pt in top { p.addLine(to: pt) }
-        p.addLine(to: CGPoint(x: x1, y: baseY))
+        p.move(to: outer[0])
+        for pt in outer.dropFirst() { p.addLine(to: pt) }
         p.closeSubpath()
-        ctx.fill(p, with: .color(Color.white.opacity(0.92)))
+        p.move(to: inner[0])
+        for pt in inner.dropFirst() { p.addLine(to: pt) }
+        p.closeSubpath()
+        // even-odd：外轮廓减内轮廓 = 一圈雪带
+        ctx.fill(p, with: .color(Color.white.opacity(0.90)), style: .init(eoFill: true))
 
-        // 顶部高光：沿雪脊描一条更亮的细线
         var hi = Path()
-        for (i, pt) in top.enumerated() {
-            if i == 0 { hi.move(to: pt) } else { hi.addLine(to: pt) }
-        }
-        ctx.stroke(hi, with: .color(Color.white.opacity(0.95)),
-                   style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
-
-        // 框边接触处淡淡的冷阴影，增强"落在物体上"的立体感
-        var base = Path()
-        base.move(to: CGPoint(x: x0, y: baseY + 1))
-        base.addLine(to: CGPoint(x: x1, y: baseY + 1))
-        ctx.stroke(base, with: .color(Color(red: 0.55, green: 0.68, blue: 0.82).opacity(0.35)),
-                   lineWidth: 1.4)
+        hi.move(to: outer[0])
+        for pt in outer.dropFirst() { hi.addLine(to: pt) }
+        hi.closeSubpath()
+        ctx.stroke(hi, with: .color(Color.white.opacity(0.96)),
+                   style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round))
     }
 
     /// 盘内底部薄雪：高度 0→max 堆积再回落融化，周期循环（较弱，避免盖住读数）
