@@ -154,6 +154,15 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 【v2.18.0】四季场景特效总开关：飞花/落雨/落叶/落雪铺在表盘上，默认开
+    @Published var seasonEffectEnabled: Bool {
+        didSet { UserDefaults.standard.set(seasonEffectEnabled, forKey: "gpstracker.seasonFxEnabled") }
+    }
+    /// 【v2.18.0】四季特效档位：auto=默认(按当前皮肤自动匹配) / blossom / rain / leaf / snow / off
+    @Published var seasonEffect: SeasonEffect {
+        didSet { UserDefaults.standard.set(seasonEffect.rawValue, forKey: "gpstracker.seasonEffect") }
+    }
+
     /// 表盘缩放比例（v2.0.5：盘上捏合调节，0.55~1.35，1.0=原始大小）
     @Published var dialScale: Double {
         didSet { UserDefaults.standard.set(dialScale, forKey: "gpstracker.dialScale") }
@@ -337,6 +346,12 @@ final class AppSettings: ObservableObject {
         } else {
             weatherFilterEnabled = true
         }
+        // 【v2.18.0】四季特效：总开关默认开；档位默认 auto（按皮肤匹配）
+        if let se = UserDefaults.standard.object(forKey: "gpstracker.seasonFxEnabled") as? Bool {
+            seasonEffectEnabled = se
+        } else { seasonEffectEnabled = true }
+        let seasonRaw = UserDefaults.standard.string(forKey: "gpstracker.seasonEffect") ?? SeasonEffect.auto.rawValue
+        seasonEffect = SeasonEffect(rawValue: seasonRaw) ?? .auto
         let scaleRaw = UserDefaults.standard.double(forKey: "gpstracker.dialScale")
         dialScale = scaleRaw > 0 ? min(1.35, max(0.55, scaleRaw)) : 1.0
         // 用局部变量承接，避免 init 中通过 self 访问尚未全部初始化的属性
@@ -461,6 +476,31 @@ final class AppSettings: ObservableObject {
     /// 新皮肤只要在网页定义里带 motion，导入后即自动出对应装饰，无需改渲染代码。
     var currentSkinMotion: String {
         CustomSkinManager.shared.skin?.motion ?? ""
+    }
+
+    /// 【v2.18.0】四季特效最终生效档位。
+    /// 用户手动选了具体特效/关闭时直接用；选「默认」时按当前皮肤名称/壁纸/主题关键词自动匹配，
+    /// 让每个自制皮肤自带与主题相符的动画（雪/雨/叶/花），匹配不到则不渲染。
+    var effectiveSeasonEffect: SeasonEffect {
+        guard seasonEffectEnabled else { return .off }
+        switch seasonEffect {
+        case .auto:
+            let s = CustomSkinManager.shared.skin
+            let probe = [
+                s?.name ?? "", s?.wallpaper ?? "", s?.motion ?? "",
+                s?.fx ?? "", self.skin.name, self.skin.rawValue
+            ].joined(separator: " ")
+            return SeasonEffect.autoMatch(name: probe) ?? .off
+        case .off:
+            return .off
+        default:
+            return seasonEffect
+        }
+    }
+
+    /// 当前皮肤匹配到的四季特效名称（用于设置页副标题展示）
+    var effectiveSeasonName: String {
+        effectiveSeasonEffect.label
     }
 
     /// 【v2.9.0/v2.10.0】浅底皮肤（白地青花 white / 宣纸水墨 paper）：

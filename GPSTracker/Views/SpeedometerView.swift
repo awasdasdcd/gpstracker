@@ -235,6 +235,17 @@ struct SpeedometerView: View {
                         .position(x: geo.size.width * 0.5, y: geo.size.height * 0.48)
                 }
 
+                // 【v2.18.0】四季场景特效：落雪堆积融化 / 落雨顺盘滑落 / 落叶 / 飞花。
+                // 铺在双盘之上但触摸穿透；两盘圆心与半径驱动"雪帽/水珠"贴盘效果。
+                // 导航时用淡水印逻辑：直接隐藏，避免遮挡车道/红绿灯。
+                if !navigationActive {
+                    SeasonEffectView(kind: settings.effectiveSeasonEffect,
+                                     leftCenter: CGPoint(x: speedX, y: speedY),
+                                     rightCenter: CGPoint(x: musicX, y: musicY),
+                                     radius: faceR)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
                 // 导航时隐藏：高德 DriveView 自带缩放/车标，两套叠加会图标错乱
                 if !navigationActive {

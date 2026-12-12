@@ -865,6 +865,34 @@ struct SettingsView: View {
                             .tint(Theme.cyan)
                     }
 
+                    // 【v2.18.0】四季场景特效：落雪堆积融化 / 落雨顺盘滑落 / 落叶 / 飞花
+                    Divider().background(Theme.stroke)
+
+                    HStack(spacing: 8) {
+                        label("sparkles", "四季特效")
+                        Spacer()
+                        Toggle("", isOn: $settings.seasonEffectEnabled)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+
+                    HStack {
+                        SegmentedTune(options: SeasonEffect.seasonCases.map { ($0.label, $0) },
+                                      selection: $settings.seasonEffect, width: 240)
+                            .disabled(!settings.seasonEffectEnabled)
+                        Spacer()
+                    }
+
+                    HStack {
+                        Text(settings.seasonEffect == .auto
+                             ? "默认 · 按当前皮肤自动匹配（当前：\(settings.effectiveSeasonName)）"
+                             : (settings.seasonEffect == .off ? "已关闭四季特效" : "手动指定：\(settings.seasonEffect.label)"))
+                            .font(.system(size: 9.5))
+                            .foregroundColor(Theme.textFaint)
+                            .lineLimit(2)
+                        Spacer()
+                    }
+
                     HStack {
                         Button {
                             if loc.hasFix {
