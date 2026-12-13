@@ -28,7 +28,7 @@ targets:
       - path: GPSTracker
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: luo.gpstracker
+        PRODUCT_BUNDLE_IDENTIFIER: luo.gpstracker.lite
         PRODUCT_NAME: GPSTracker
         INFOPLIST_FILE: Support/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
