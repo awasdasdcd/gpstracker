@@ -33,7 +33,19 @@ struct RootView: View {
     @ObservedObject private var skinMgr = CustomSkinManager.shared
     @State private var tab: MainTab = .speedometer
     @State private var showNaviSearch = false
-    @State private var showSplash = AppSettings.shared.splashEnabled
+    /// 【v2.18.10 崩溃修复 · iOS 15】开屏 SplashView 内部有数十个定时器 + withAnimation
+    /// 驱动进度条/透明度，持续触发视图树重算。iOS 15 上这与底层 UIViewRepresentable 的
+    /// environment 更新叠加会触发 swift_dynamicCast fatalError，故 iOS 15 直接跳过开屏。
+    @State private var showSplash: Bool = {
+        if #available(iOS 16, *) { return AppSettings.shared.splashEnabled }
+        else { return false }
+    }()
+
+    /// 【v2.18.10 崩溃修复 · iOS 15】首帧 AttributeGraph 求值时，
+    /// UIViewRepresentable（地图层 AMapMapRepresentable / DriveHost）的
+    /// PlatformViewHost.updateEnvironment 会触发 swift_dynamicCast → fatalError。
+    /// 延迟到视图层级稳定、开屏动画结束后再挂载地图，彻底避开启动崩溃窗口。
+    @State private var mapReady = false
 
     private let barHeight: CGFloat = 44
     private var navigating: Bool { navi.phase == .navigating }
@@ -46,18 +58,25 @@ struct RootView: View {
             ZStack {
                 // 底图：导航中显示高德导航视图（车头朝上/车道级/红绿灯），其余显示巡航地图。
                 // 导航视图嵌在底图这一层，表盘照常浮在上面 —— 导航画面就出现在车速表界面里。
-                if navigating, let dv = navi.driveViewObject {
-                    DriveHost(view: dv)
-                        .ignoresSafeArea()
+                // 【v2.18.10 崩溃修复 · iOS 15】mapReady 之前只放纯色底，不创建任何
+                // UIViewRepresentable，避开首帧 AttributeGraph 求值的强转崩溃。
+                if mapReady {
+                    if navigating, let dv = navi.driveViewObject {
+                        DriveHost(view: dv)
+                            .ignoresSafeArea()
+                    } else {
+                        MapSurface(bottomInset: landscape ? 0 : barHeight,
+                                   show3DBuildings: settings.show3DBuildings,
+                                   showTraffic: settings.showTraffic,
+                                   showScale: settings.showScale,
+                                   mapTypeMode: settings.mapTypeMode,
+                                   dynamicFollowView: settings.dynamicFollowView,
+                                   mapMode: tab == .map)
+                            .ignoresSafeArea()
+                    }
                 } else {
-                    MapSurface(bottomInset: landscape ? 0 : barHeight,
-                               show3DBuildings: settings.show3DBuildings,
-                               showTraffic: settings.showTraffic,
-                               showScale: settings.showScale,
-                               mapTypeMode: settings.mapTypeMode,
-                               dynamicFollowView: settings.dynamicFollowView,
-                               mapMode: tab == .map)
-                        .ignoresSafeArea()
+                    // 首帧占位：纯色底，零 UIViewRepresentable
+                    Color.black.ignoresSafeArea()
                 }
 
                 // 天气滤镜只铺地图区：导航中不叠加，避免遮挡车道/红绿灯；非导航时且非地图 tab 才铺
@@ -118,10 +137,16 @@ struct RootView: View {
             }
             .background(Color.black.ignoresSafeArea())
             // 【v2.1.6】诗词开屏画面：3 秒自动进入或点击跳过，可朗读
+            // 【v2.18.10 崩溃修复 · iOS 15】iOS 15 上不做 withAnimation/transition，
+            // 避免动画驱动 ZStack 重算时触发 UIViewRepresentable 的 environment 强转崩溃。
             .overlay {
                 if showSplash {
                     SplashView {
-                        withAnimation(.easeOut(duration: 0.5)) {
+                        if #available(iOS 16, *) {
+                            withAnimation(.easeOut(duration: 0.5)) {
+                                showSplash = false
+                            }
+                        } else {
                             showSplash = false
                         }
                     }
@@ -147,6 +172,14 @@ struct RootView: View {
                 location.start()
                 cruise.configureIfNeeded()
                 refreshWeatherIfPossible()
+
+                // 【v2.18.10 崩溃修复 · iOS 15】延迟 1 秒再挂载地图 UIViewRepresentable。
+                // 首帧 AttributeGraph 求值期间只放纯色底，避开 PlatformViewHost.updateEnvironment
+                // 的 swift_dynamicCast fatalError；1 秒后视图层级已稳定，再创建地图不会崩。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    Diagnostics.shared.write("root: mapReady")
+                    mapReady = true
+                }
 
                 // 音乐服务延后 2.5s 启动：不占用启动关键路径，
                 // 万一 MediaRemote 不受支持也只是少一块内容，不会整机崩。
