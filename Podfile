@@ -7,8 +7,9 @@ install! 'cocoapods', :deterministic_uuids => false
 target 'GPSTracker' do
   use_frameworks!
 
-  # 巡航（电子眼/限速/拥堵）核心 SDK
-  pod 'AMapNavi'
+  # 【LITE 简单版】不集成任何高德 SDK。
+  # 地图/导航/巡航电子狗为运行时反射接入，无 SDK 时自动不可用；
+  # 仪表盘、皮肤、歌词、四季特效、速度校准等全部照常工作。
 end
 
 post_install do |installer|
