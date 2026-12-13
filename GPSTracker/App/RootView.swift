@@ -44,21 +44,16 @@ struct RootView: View {
             // 横屏隐藏底部黑栏，把整屏视野让给导航/地图，突出横屏优势。
             let landscape = geo.size.width > geo.size.height
             ZStack {
-                // 底图：导航中显示高德导航视图（车头朝上/车道级/红绿灯），其余显示巡航地图。
-                // 导航视图嵌在底图这一层，表盘照常浮在上面 —— 导航画面就出现在车速表界面里。
-                if navigating, let dv = navi.driveViewObject {
-                    DriveHost(view: dv)
-                        .ignoresSafeArea()
-                } else {
-                    MapSurface(bottomInset: landscape ? 0 : barHeight,
-                               show3DBuildings: settings.show3DBuildings,
-                               showTraffic: settings.showTraffic,
-                               showScale: settings.showScale,
-                               mapTypeMode: settings.mapTypeMode,
-                               dynamicFollowView: settings.dynamicFollowView,
-                               mapMode: tab == .map)
-                        .ignoresSafeArea()
-                }
+                // 【LITE 简单版】不集成高德 SDK → 自动走 MapSurface 内的 Apple 地图(MKMapView)降级层。
+                // 底图用苹果原生地图（车头朝上/开窗雾化/方位尺照常），仅导航驱动视图去掉。
+                MapSurface(bottomInset: landscape ? 0 : barHeight,
+                           show3DBuildings: settings.show3DBuildings,
+                           showTraffic: settings.showTraffic,
+                           showScale: settings.showScale,
+                           mapTypeMode: settings.mapTypeMode,
+                           dynamicFollowView: settings.dynamicFollowView,
+                           mapMode: tab == .map)
+                    .ignoresSafeArea()
 
                 // 天气滤镜只铺地图区：导航中不叠加，避免遮挡车道/红绿灯；非导航时且非地图 tab 才铺
                 if !navigating, tab != .map {
@@ -70,15 +65,8 @@ struct RootView: View {
                     .ignoresSafeArea()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                // 导航 HUD：车道条 + 结束按钮，叠在表盘之上、tabBar 之上
-                if navigating {
-                    naviHud(landscape: landscape)
-                }
-
-                // 悬浮「导航」入口：非导航时、且在车速表/地图/指南针页显示（设置页不显示）
-                if !navigating, tab != .settings {
-                    naviEntryButton
-                }
+                // 【LITE 简单版】去掉导航 HUD 与悬浮导航入口（无高德 SDK，导航不可用）。
+                // 函数定义保留但不再调用，避免改动扩散。
 
                 // 【v2.14.1】横屏设置入口：横屏隐藏底部标签栏后无法进设置，
                 // 故在右下角加悬浮齿轮按钮，随时可进设置页（含导航中），不必再切回竖屏。
