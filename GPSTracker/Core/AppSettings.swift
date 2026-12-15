@@ -90,10 +90,43 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(speedCalOffset, forKey: "gpstracker.speedCalOffset") }
     }
 
-    /// 对源头速度应用校准：先乘倍率再加偏移；速度为 0 时不受偏移影响（静止不蹦数），上限 260
+    /// 【v2.18.20 优化③】分段校准开关：开启后用「低速/高速两锚点」分段线性曲线，
+    /// 可修正"低速准、高速偏"这类单一倍率无法覆盖的非线性系统偏差。
+    @Published var speedCalCurveEnabled: Bool {
+        didSet { UserDefaults.standard.set(speedCalCurveEnabled, forKey: "gpstracker.speedCalCurveEnabled") }
+    }
+    /// 表盘显示 40km/h 时的真实速度（锚点一），范围 30~50
+    @Published var speedCalLowReal: Double {
+        didSet { UserDefaults.standard.set(speedCalLowReal, forKey: "gpstracker.speedCalLowReal") }
+    }
+    /// 表盘显示 100km/h 时的真实速度（锚点二），范围 80~120
+    @Published var speedCalHighReal: Double {
+        didSet { UserDefaults.standard.set(speedCalHighReal, forKey: "gpstracker.speedCalHighReal") }
+    }
+
+    /// 对源头速度应用校准：速度为 0 时原样返回（静止不蹦数），上限 260。
+    /// - 分段模式：以 (0,0)、(40,lowReal)、(100,highReal) 三点分段线性插值，高速段按斜率延伸；
+    /// - 线性模式（原方案）：先乘倍率再加偏移。
     func calibratedSpeed(_ kmh: Double) -> Double {
         guard speedCalEnabled, kmh > 0 else { return kmh }
-        return min(260, max(0, kmh * speedCalFactor + speedCalOffset))
+        let out: Double
+        if speedCalCurveEnabled {
+            let a: Double = 40, b: Double = 100
+            let ra = speedCalLowReal, rb = speedCalHighReal
+            if kmh <= a {
+                // 0→40 段：按低速锚点比例缩放
+                out = kmh * (ra / a)
+            } else if kmh <= b {
+                // 40→100 段：两点线性插值
+                out = ra + (kmh - a) * ((rb - ra) / (b - a))
+            } else {
+                // >100 段：沿用 40-100 段斜率延伸
+                out = rb + (kmh - b) * ((rb - ra) / (b - a))
+            }
+        } else {
+            out = kmh * speedCalFactor + speedCalOffset
+        }
+        return min(260, max(0, out))
     }
 
     @Published var keepAwake: Bool {
@@ -393,6 +426,12 @@ final class AppSettings: ObservableObject {
         } else {
             speedCalOffset = 0
         }
+        // 【v2.18.20 优化③】分段校准读档（默认关；锚点默认 40→40、100→100 即不校准）
+        speedCalCurveEnabled = (UserDefaults.standard.object(forKey: "gpstracker.speedCalCurveEnabled") as? Bool) ?? false
+        let lowReal = UserDefaults.standard.double(forKey: "gpstracker.speedCalLowReal")
+        speedCalLowReal = lowReal > 0 ? lowReal : 40
+        let highReal = UserDefaults.standard.double(forKey: "gpstracker.speedCalHighReal")
+        speedCalHighReal = highReal > 0 ? highReal : 100
         keepAwake = UserDefaults.standard.bool(forKey: "gpstracker.keepAwake")
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic

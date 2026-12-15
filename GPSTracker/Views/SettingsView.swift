@@ -552,24 +552,56 @@ struct SettingsView: View {
                                 .tint(Theme.cyan)
                         }
                         if settings.speedCalEnabled {
-                            HStack(spacing: 8) {
-                                Text("倍率")
+                            // 【v2.18.20 优化③】分段校准开关：修"低速准高速偏"的非线性偏差
+                            HStack {
+                                Text("分段曲线校准")
                                     .font(.system(size: 11)).foregroundColor(Theme.textDim)
-                                Slider(value: $settings.speedCalFactor, in: 0.90...1.10, step: 0.01)
-                                Text(String(format: "%+.0f%%", (settings.speedCalFactor - 1) * 100))
-                                    .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
-                                    .frame(width: 44, alignment: .trailing)
+                                Spacer()
+                                Toggle("", isOn: $settings.speedCalCurveEnabled)
+                                    .labelsHidden()
+                                    .tint(Theme.cyan)
                             }
-                            HStack(spacing: 8) {
-                                Text("偏移")
-                                    .font(.system(size: 11)).foregroundColor(Theme.textDim)
-                                Slider(value: $settings.speedCalOffset, in: -10...10, step: 1)
-                                Text(String(format: "%+.0f", settings.speedCalOffset))
-                                    .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
-                                    .frame(width: 44, alignment: .trailing)
+                            if settings.speedCalCurveEnabled {
+                                HStack(spacing: 8) {
+                                    Text("40 时")
+                                        .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                        .frame(width: 38, alignment: .leading)
+                                    Slider(value: $settings.speedCalLowReal, in: 30...50, step: 0.5)
+                                    Text(String(format: "%.1f", settings.speedCalLowReal))
+                                        .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                        .frame(width: 34, alignment: .trailing)
+                                }
+                                HStack(spacing: 8) {
+                                    Text("100 时")
+                                        .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                        .frame(width: 38, alignment: .leading)
+                                    Slider(value: $settings.speedCalHighReal, in: 80...120, step: 0.5)
+                                    Text(String(format: "%.1f", settings.speedCalHighReal))
+                                        .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                        .frame(width: 34, alignment: .trailing)
+                                }
+                                Text("例：表盘 40 时车机 38、表盘 100 时车机 94 → 设 40 时=38、100 时=94，中间自动插值")
+                                    .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                            } else {
+                                HStack(spacing: 8) {
+                                    Text("倍率")
+                                        .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                    Slider(value: $settings.speedCalFactor, in: 0.90...1.10, step: 0.01)
+                                    Text(String(format: "%+.0f%%", (settings.speedCalFactor - 1) * 100))
+                                        .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                        .frame(width: 44, alignment: .trailing)
+                                }
+                                HStack(spacing: 8) {
+                                    Text("偏移")
+                                        .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                    Slider(value: $settings.speedCalOffset, in: -10...10, step: 1)
+                                    Text(String(format: "%+.0f", settings.speedCalOffset))
+                                        .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                        .frame(width: 44, alignment: .trailing)
+                                }
+                                Text("例：表盘 100、车机 95，设倍率 −5% 或偏移 −5 即可对齐；表盘/超速提醒/行程统计同步生效")
+                                    .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                             }
-                            Text("例：表盘 100、车机 95，设倍率 −5% 或偏移 −5 即可对齐；表盘/超速提醒/行程统计同步生效")
-                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                         }
                     }
 

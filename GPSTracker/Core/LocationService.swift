@@ -51,6 +51,23 @@ final class LocationService: NSObject, ObservableObject {
     private var isStationary: Bool = false
     private var stationaryAnchor: CLLocation?
 
+    // 【v2.18.20 精准度优化④】IMU 起步感知：deviceMotion 检测到持续水平加速度，
+    // 提前解冻静止锁定，消除红灯起步头 1~2 秒速度被压 0 的滞后。
+    private var launchAccelFrames: Int = 0
+    private var imuMoving: Bool = false
+    private var lastImuWrite: TimeInterval = 0
+
+    // 【v2.18.20 精准度优化②】气压计辅助海拔：CMAltimeter 给相对高度变化（快、稳），
+    // GPS 绝对高度只用于慢速校正基准偏移，抵消天气气压漂移。
+    private let altimeter = CMAltimeter()
+    private var baroReady = false
+    private var baroBaseAltitude: Double = 0   // 气压计启动瞬间的 GPS 绝对高度
+    private var baroBaseRelative: Double = 0   // 气压计启动瞬间的相对高度
+    private var baroAltitude: Double = 0       // 融合后的海拔
+
+    // 【v2.18.20 精准度优化④】隧道/丢星里程补偿：最后有效速度，用于 dt>5s 时速度积分补里程
+    private var lastValidSpeedKmh: Double = 0
+
     private override init() {
         super.init()
         manager.delegate = self
@@ -73,13 +90,41 @@ final class LocationService: NSObject, ObservableObject {
             manager.startUpdatingHeading()
         }
         startMotionHeading()
+        startBarometer()
     }
 
     func stop() {
         manager.stopUpdatingLocation()
         manager.stopUpdatingHeading()
         motionManager.stopDeviceMotionUpdates()
+        altimeter.stopRelativeAltitudeUpdates()
         motionHeadingActive = false
+        baroReady = false
+    }
+
+    /// 【v2.18.20 优化②】气压计：相对高度变化快且稳（不受 GPS 垂直噪声影响），
+    /// 用它跟踪上下坡的海拔变化；绝对基准由 GPS 高度在首次定位时确定，之后慢速校正漂移。
+    private func startBarometer() {
+        guard CMAltimeter.isRelativeAltitudeAvailable() else { return }
+        altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
+            guard let self = self, let data = data else { return }
+            let rel = data.relativeAltitude.doubleValue  // 米，相对启动时刻
+            if !self.baroReady {
+                self.baroBaseRelative = rel
+                self.baroBaseAltitude = self.altitudeInit ? self.smoothedAltitude : 0
+                self.baroReady = true
+            }
+            // 融合海拔 = GPS 绝对基准 + 气压计相对变化；轻度 EMA 抹平气压抖动
+            let target = self.baroBaseAltitude + (rel - self.baroBaseRelative)
+            if self.baroAltitude == 0 {
+                self.baroAltitude = target
+            } else {
+                self.baroAltitude = self.baroAltitude * 0.7 + target * 0.3
+            }
+            DispatchQueue.main.async {
+                self.altitude = self.baroAltitude
+            }
+        }
     }
 
     /// 【v2.11.7】CoreMotion 融合航向：deviceMotion.heading（0~360，真北）
@@ -101,6 +146,31 @@ final class LocationService: NSObject, ObservableObject {
                 let raw = sqrt(a.x * a.x + a.y * a.y + a.z * a.z) / 9.80665
                 let g = self.speedKmh < 2 ? 0 : min(2.0, raw)
                 MotionStats.shared.gForce = g
+
+                // 【v2.18.20 优化④】IMU 起步感知：静止中若连续多帧检测到明显水平加速度
+                // （起步/给油），提前解冻静止锁，消除 GPS 判定滞后造成的起步头几秒压 0。
+                // 用水平分量 sqrt(x²+y²) 并设较高阈值，避免手机被拿起/晃动误触发。
+                if now - self.lastImuWrite >= 0.1 {
+                    self.lastImuWrite = now
+                    let horizontal = sqrt(a.x * a.x + a.y * a.y) / 9.80665
+                    if self.isStationary {
+                        if horizontal > 0.12 {
+                            self.launchAccelFrames += 1
+                            if self.launchAccelFrames >= 4 {
+                                self.isStationary = false
+                                self.stillCounter = 0
+                                self.stationaryAnchor = nil
+                                self.imuMoving = true
+                                self.launchAccelFrames = 0
+                            }
+                        } else {
+                            self.launchAccelFrames = 0
+                        }
+                    } else {
+                        // 运动中：持续无加速度则清标记（配合 GPS 速度判定）
+                        self.imuMoving = horizontal > 0.05
+                    }
+                }
             }
 
             // 真北参考系下 heading∈[0,360]；负数/NaN/inf 表示无效（磁力计未校准）
@@ -117,10 +187,25 @@ final class LocationService: NSObject, ObservableObject {
         defer { lastLocation = current }
         guard let prev = lastLocation else { return 0 }
         let dist = current.distance(from: prev)
-        // 位移低于噪声地板（随精度放大）视为 0；时间跨度异常（>5s，丢星重连）也丢弃，
-        // 避免重新定位后把两次之间的直线距离错误累加。
         let dt = current.timestamp.timeIntervalSince(prev.timestamp)
         let noiseFloor = max(0.5, Double(current.horizontalAccuracy) * 0.2)
+
+        // 【v2.18.20 优化④】隧道/丢星补偿：GPS 丢失 >5s 时系统旧逻辑直接丢弃，
+        // 长隧道十几秒会少算里程。这里改用速度积分补：用丢星前后的平均速度 × 时长估算。
+        // 只在「两端都有较高可信速度」时补偿，避免静止/丢星来回跳跃虚增。
+        if dt > 5.0 && dt <= 30.0 {
+            let v0 = lastValidSpeedKmh
+            let v1 = current.speed >= 0 ? current.speed * 3.6 : -1
+            if v0 > 15, v1 > 15, current.horizontalAccuracy < 100 {
+                let avgKmh = (v0 + v1) / 2.0
+                let estimateKm = avgKmh * dt / 3600.0
+                return min(estimateKm, 1.2)  // 单段封顶 1.2km，防异常虚增
+            }
+            return 0
+        }
+
+        // 位移低于噪声地板（随精度放大）视为 0；时间跨度异常（>5s 已上面处理）丢弃，
+        // 避免重新定位后把两次之间的直线距离错误累加。
         guard dt > 0, dt <= 5.0, dist > noiseFloor else { return 0 }
         return (dist - noiseFloor) / 1000.0
     }
@@ -211,7 +296,10 @@ extension LocationService: CLLocationManagerDelegate {
             self.accuracy = self.smoothedAccuracy
             self.latitude = loc.coordinate.latitude
             self.longitude = loc.coordinate.longitude
-            // 【v2.18.15】海拔低通滤波：GPS 高度静态也 ±2~3m 抖动，EMA 平滑后稳如气压计
+            // 【v2.18.20 优化②】海拔融合：
+            //  - 气压计就绪：GPS 绝对高度只慢速校正气压计基准（抵消天气漂移），
+            //    海拔值由气压计回调写入（相对变化快、无 GPS 垂直噪声）。
+            //  - 气压计不可用：回退到原来的纯 GPS EMA 低通。
             if loc.verticalAccuracy >= 0 {
                 if !self.altitudeInit {
                     self.smoothedAltitude = loc.altitude
@@ -221,7 +309,12 @@ extension LocationService: CLLocationManagerDelegate {
                     let a = va < 5 ? 0.25 : (va < 15 ? 0.15 : 0.08)  // 垂直精度越好跟得越快
                     self.smoothedAltitude = self.smoothedAltitude * (1 - a) + loc.altitude * a
                 }
-                self.altitude = self.smoothedAltitude
+                if self.baroReady {
+                    // 慢速把气压计基准拉向 GPS 绝对高度（0.05 系数，避免 GPS 噪声带飞）
+                    self.baroBaseAltitude = self.baroBaseAltitude * 0.95 + self.smoothedAltitude * 0.05
+                } else {
+                    self.altitude = self.smoothedAltitude
+                }
             }
 
             // 【实时准确】优先用系统 Kalman 速度；系统速度不可用（-1）才用位移算速兜底。
@@ -230,8 +323,19 @@ extension LocationService: CLLocationManagerDelegate {
             var kmh: Double
             if gpsSpeed >= 0, accuracyOK {
                 if derivedSpeed >= 0 {
-                    // trust ∈ [0.55, 0.90]：精度 5m→0.90，精度 55m→0.55
-                    let trust = max(0.55, min(0.90, 0.95 - ha / 120.0))
+                    // 【v2.18.20 优化①】速度源权重优先用 speedAccuracy（速度专用精度，m/s）：
+                    // 它直接反映速度不确定度，比水平位置精度 ha 更贴合"该信哪个速度源"。
+                    // speedAccuracy 越小越可信 → 越信系统 Kalman；越大 → 越信位移算速。
+                    // iOS 15.4+ 才有该字段（本项目最低 iOS15，需 available 判断），
+                    // 老系统回退到原来的 ha 方案。
+                    let trust: Double
+                    if #available(iOS 15.4, *), loc.speedAccuracy >= 0 {
+                        let sa = loc.speedAccuracy
+                        // sa 0.3m/s→0.92，sa 2m/s→0.62，sa 4m/s→0.40
+                        trust = max(0.35, min(0.92, 0.98 - sa * 0.15))
+                    } else {
+                        trust = max(0.55, min(0.90, 0.95 - ha / 120.0))
+                    }
                     kmh = gpsSpeed * trust + derivedSpeed * (1 - trust)
                 } else {
                     kmh = gpsSpeed
@@ -263,6 +367,10 @@ extension LocationService: CLLocationManagerDelegate {
             }
             self.lastSpeedTick = nowT
             self.rawSpeedKmh = kmh
+            // 【v2.18.20 优化④】记录最近一次有效速度，供隧道丢星段做速度积分补里程
+            if !self.isStationary, kmh > 15 {
+                self.lastValidSpeedKmh = kmh
+            }
 
             // 自适应指数平滑：静止立即归零；加速快跟（0.8），减速稍缓（0.6）防止急停拖尾
             if kmh == 0 {
