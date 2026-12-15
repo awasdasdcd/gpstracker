@@ -22,12 +22,12 @@ struct SpeedComputerView: View {
         return h >= 18 || h < 6
     }
 
-    /// 毛玻璃卡片配色（日夜自适应）
+    /// 卡片配色（日夜自适应）——实色深色底，保证浅色地图上白字清晰
     private var cardFill: Color {
-        isNight ? Color.black.opacity(0.34) : Color.black.opacity(0.46)
+        isNight ? Color.black.opacity(0.55) : Color.black.opacity(0.62)
     }
     private var cardStroke: Color {
-        isNight ? Color.white.opacity(0.16) : Color.white.opacity(0.22)
+        isNight ? Color.white.opacity(0.22) : Color.white.opacity(0.28)
     }
     private var labelColor: Color { Color.white.opacity(0.62) }
     private var titleColor: Color { Color.white.opacity(0.92) }
@@ -258,7 +258,7 @@ struct SpeedComputerView: View {
         }
         .padding(.horizontal, compact ? 12 : 16)
         .padding(.vertical, compact ? 8 : 12)
-        .background(DataCard(fill: isNight ? Color.black.opacity(0.4) : Color.black.opacity(0.55), stroke: cardStroke))
+        .background(DataCard(fill: isNight ? Color.black.opacity(0.6) : Color.black.opacity(0.68), stroke: cardStroke))
     }
 
     private func groupLabel(_ text: String, compact: Bool, trailing: Bool = false) -> some View {
@@ -397,21 +397,24 @@ struct SpeedComputerView: View {
     }
 }
 
-// MARK: - 毛玻璃数据卡片（模糊底 + 描边 + 投影，日夜自适应）
+// MARK: - 数据卡片（实色深色磨砂底 + 描边 + 投影，日夜自适应）
+//
+// 【v2.18.16】修复"真机透明、没效果"：
+// 旧版用 .fill(.ultraThinMaterial) 打底，iOS15 真机上叠在地图(UIKit)视图上时材质渲染不可靠，
+// 深色 overlay 被冲淡成全透明，白字直接压在浅色地图上看不清。
+// 改为纯实色半透明深色底——不依赖任何系统材质，任何系统版本都 100% 可见。
 
 private struct DataCard: View {
     let fill: Color
     let stroke: Color
     var body: some View {
-        // iOS15 原生模糊材质打底（浅色地图上白字也清晰），再叠半透明色增强对比
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(.ultraThinMaterial)
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill))
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(fill)
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(stroke, lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(stroke, lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+            .shadow(color: .black.opacity(0.35), radius: 5, x: 0, y: 2)
     }
 }
 
