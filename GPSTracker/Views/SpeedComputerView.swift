@@ -40,8 +40,8 @@ struct SpeedComputerView: View {
             let st = geo.safeAreaInsets.top
             let sb = geo.safeAreaInsets.bottom
             // 横屏刘海在左右两侧，必须避让 leading/trailing
-            let sl = geo.safeAreaInsets.left
-            let sr = geo.safeAreaInsets.right
+            let sl = geo.safeAreaInsets.leading
+            let sr = geo.safeAreaInsets.trailing
 
             ZStack {
                 // 顶部状态条：靠左，避开刘海与右上角「导航」悬浮按钮
