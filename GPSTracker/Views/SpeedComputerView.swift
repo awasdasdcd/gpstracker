@@ -37,11 +37,26 @@ struct SpeedComputerView: View {
                     portraitLayout(W: W, H: H, top: st, bottom: sb)
                 }
 
-                // 底部巡航提示（电子眼/拥堵），避开左右数据列与底部控件
-                bottomInfo
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, sb + (landscape ? 10 : 52))
+                // 底部：当前道路 + 巡航提示（电子眼/超速/拥堵）
+                VStack(spacing: 6) {
+                    bottomInfo
+                    if cruise.currentRoad.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                        HStack(spacing: 5) {
+                            Image(systemName: "map.fill")
+                                .font(.system(size: 11))
+                            Text(roadText)
+                                .font(.system(size: 12, weight: .semibold))
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundColor(Color.white.opacity(0.92))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.5)))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.horizontal, 16)
+                .padding(.bottom, sb + (landscape ? 10 : 52))
             }
             // 【不遮挡】HUD 全部为展示信息，触摸透传给底层地图（拖动/缩放手势照常可用），
             // 且不与 RootView 的导航/设置悬浮按钮争抢触摸。
@@ -59,14 +74,41 @@ struct SpeedComputerView: View {
 
     private var durationText: String {
         let t = Int(max(0, stats.duration))
+        if t >= 3600 { return String(format: "%d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60) }
         return String(format: "%d:%02d", t / 60, t % 60)
     }
 
+    /// 航向：度数 + 八方位缩写，静止时锁零显示 --
     private var headingText: String {
         guard loc.speedKmh > 1 else { return "--" }
         let names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
         let h = ((loc.heading.truncatingRemainder(dividingBy: 360)) + 360).truncatingRemainder(dividingBy: 360)
-        return names[Int((h / 45).rounded()) % 8]
+        let dir = names[Int((h / 45).rounded()) % 8]
+        return String(format: "%.0f°", h) + " " + dir
+    }
+
+    /// 定位精度（水平误差半径，米）；无定位时 --
+    private var accuracyText: String {
+        guard loc.hasFix else { return "--" }
+        return String(format: "±%.0f m", min(999, max(0, loc.accuracy)))
+    }
+
+    /// 经纬度坐标（6 位小数约 0.1m，取 4 位约 11m 足够显示）
+    private var coordText: String {
+        guard loc.hasFix else { return "--" }
+        return String(format: "%.4f, %.4f", loc.latitude, loc.longitude)
+    }
+
+    /// 当前道路（巡航服务提供，未开启时为空）
+    private var roadText: String {
+        let r = cruise.currentRoad.trimmingCharacters(in: .whitespacesAndNewlines)
+        return r.isEmpty ? "--" : r
+    }
+
+    /// 限速值（巡航服务提供）
+    private var speedLimitText: String {
+        guard let l = cruise.speedLimit, l > 0 else { return "--" }
+        return "\(l)"
     }
 
     private enum GpsLevel { case weak, fair, good, strong }
@@ -133,35 +175,55 @@ struct SpeedComputerView: View {
     // MARK: - 数据列
 
     private func leftColumn(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 12 : 22) {
+        VStack(alignment: .leading, spacing: compact ? 12 : 14) {
             // 当前车速：去表盘后作为主数据显示，左上角醒目大号
             currentSpeed(compact: compact)
+            // 行车数据组
+            groupLabel("TRIP 行车", compact: compact)
             StatItem(title: "Avg 平均速度",
                      value: String(format: "%.0f", avgValue),
+                     unit: settings.unit.short, compact: compact)
+            StatItem(title: "Max 最高速度",
+                     value: String(format: "%.0f", maxValue),
                      unit: settings.unit.short, compact: compact)
             StatItem(title: "Distance 小计里程",
                      value: String(format: "%.1f", distValue),
                      unit: settings.unit.distanceUnit, compact: compact)
-            StatItem(title: "Altitude 海拔",
-                     value: String(format: "%.0f", loc.altitude),
-                     unit: "m", compact: compact)
-            gpsStat(compact: compact)
+            StatItem(title: "Duration 行驶时长",
+                     value: durationText, unit: "", compact: compact)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func rightColumn(compact: Bool) -> some View {
-        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 12 : 22) {
-            StatItem(title: "Max 最高速度",
-                     value: String(format: "%.0f", maxValue),
-                     unit: settings.unit.short, compact: compact)
-            StatItem(title: "Duration 时长",
-                     value: durationText, unit: "", compact: compact)
+        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 12 : 14) {
+            // 限速醒目（有数据时）
+            limitChip(compact: compact)
+            // 定位/环境数据组
+            groupLabel("GPS 定位 · 环境", compact: compact, trailing: true)
+            StatItem(title: "Altitude 海拔",
+                     value: String(format: "%.0f", loc.altitude),
+                     unit: "m", compact: compact)
+            StatItem(title: "Heading 航向",
+                     value: headingText, unit: "", compact: compact)
             StatItem(title: "G-Force 加速度",
                      value: String(format: "%.2f", stats.gForce),
                      unit: "g", compact: compact)
-            StatItem(title: "Heading 航向",
-                     value: headingText, unit: "", compact: compact)
+            gpsStat(compact: compact)
+            StatItem(title: "Accuracy 定位精度",
+                     value: accuracyText, unit: "", compact: compact)
+            // 经纬度小字：竖屏空间充足时显示，横屏隐藏避免溢出/贴底
+            if compact {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Coordinates 坐标")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.45))
+                    Text(coordText)
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundColor(Color.white.opacity(0.82))
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: compact ? .leading : .trailing)
     }
@@ -182,6 +244,33 @@ struct SpeedComputerView: View {
                 .foregroundColor(Color(red: 0.96, green: 0.65, blue: 0.14))
         }
         .shadow(color: .black.opacity(0.7), radius: 6, y: 2)
+    }
+
+    private func groupLabel(_ text: String, compact: Bool, trailing: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: compact ? 9 : 11, weight: .bold))
+            .foregroundColor(Color(red: 0.37, green: 0.82, blue: 0.65).opacity(0.9))
+            .kerning(1.2)
+            .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
+            .padding(.top, 2)
+    }
+
+    @ViewBuilder
+    private func limitChip(compact: Bool) -> some View {
+        if let l = cruise.speedLimit, l > 0 {
+            HStack(spacing: 8) {
+                Image(systemName: "speedometer")
+                    .font(.system(size: compact ? 16 : 20, weight: .bold))
+                Text("限速 \(speedLimitText)")
+                    .font(.system(size: compact ? 16 : 22, weight: .heavy))
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, compact ? 10 : 14)
+            .padding(.vertical, compact ? 6 : 9)
+            .background(RoundedRectangle(cornerRadius: 11).fill(Color.red.opacity(0.82)))
+        }
     }
 
     private func gpsStat(compact: Bool) -> some View {
@@ -300,17 +389,17 @@ private struct StatItem: View {
         VStack(alignment: .leading, spacing: compact ? 3 : 6) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: compact ? 22 : 33, weight: .semibold))
+                    .font(.system(size: compact ? 22 : 27, weight: .semibold))
                     .monospacedDigit()
                     .foregroundColor(.white)
                 if !unit.isEmpty {
                     Text(unit)
-                        .font(.system(size: compact ? 10 : 14, weight: .medium))
+                        .font(.system(size: compact ? 10 : 12, weight: .medium))
                         .foregroundColor(Color.white.opacity(0.58))
                 }
             }
             Text(title)
-                .font(.system(size: compact ? 10 : 12, weight: .medium))
+                .font(.system(size: compact ? 10 : 11, weight: .medium))
                 .foregroundColor(Color.white.opacity(0.45))
         }
         .shadow(color: .black.opacity(0.65), radius: 4, y: 1)
