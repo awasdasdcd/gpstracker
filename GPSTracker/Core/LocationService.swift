@@ -53,6 +53,12 @@ final class LocationService: NSObject, ObservableObject {
     /// 【v2.18.21】解冻连续确认：净位移需连续 N 帧超标才解冻，防随机漂移尖峰误解冻
     private var moveConfirm: Int = 0
 
+    // 【v2.18.23 根治"定位一直偏移、每次偏移表盘跳速度"】位置窗口判静止：
+    // 漂移 = 绕一点有界抖动；真实行驶 = 持续单向位移（越来越远离起点）。
+    // 用窗口离散度 + 直线运动度判"原地"，比瞬时速度鲁棒：漂移时 Kalman 速度噪声
+    // 常在 5~11km/h，旧的 sysLow<3 判据被尖峰反复清零，永远进不了静止 → 每次跳点都显速度。
+    private var posWindow: [(t: TimeInterval, loc: CLLocation)] = []
+
     // 【v2.18.20 精准度优化④】IMU 起步感知：deviceMotion 检测到持续水平加速度，
     // 提前解冻静止锁定，消除红灯起步头 1~2 秒速度被压 0 的滞后。
     private var launchAccelFrames: Int = 0
@@ -102,6 +108,8 @@ final class LocationService: NSObject, ObservableObject {
         altimeter.stopRelativeAltitudeUpdates()
         motionHeadingActive = false
         baroReady = false
+        posWindow.removeAll()
+        speedWindow.removeAll()
     }
 
     /// 【v2.18.20 优化②】气压计：相对高度变化快且稳（不受 GPS 垂直噪声影响），
@@ -257,24 +265,40 @@ extension LocationService: CLLocationManagerDelegate {
                 }
             }
         }
-        // —— 【v2.18.21 静止检测重构】根治"原地不动表盘仍跳速度" ——
-        // 旧逻辑两个缺陷：
-        //  ① 进入静止要求连续 4 帧「点间位移 <1.2m」，但 GPS 漂移点间距常 >1.2m，导致进不了静止；
-        //  ② 解冻看「单帧系统速度 >5km/h」，而漂移时 Kalman 速度噪声轻松冲破 5km/h，
-        //     静止锁被反复打破 → 表盘跟着噪声跳到 10+km/h。
-        // 新逻辑：用「系统速度的持续性」而非单帧——原地漂移时 Kalman 速度多数帧很低、
-        // 偶发尖峰；真实行驶时持续为正。用计数累加 + 衰减容忍偶发尖峰，不被单点噪声带飞。
-        // 完全不读高德定位/速度，只用本机 CLLocation。
-        let sysLow = gpsSpeed < 0 || gpsSpeed < 3.0
+        // —— 【v2.18.23 静止检测二次重构】根治"定位一直偏移、每次偏移表盘跳速度" ——
+        // v2.18.21 缺陷：进入静止用「瞬时系统速度 <3km/h」，而漂移时 Kalman 速度噪声
+        // 常在 5~11km/h，低速计数被尖峰反复 -2 清零 → 永远进不了静止 → 每次跳点都显速度。
+        // 新判据：看「位置是否原地抖动」而非瞬时速度——
+        //   漂移：6 秒窗口内首尾净位移≈0、点在小范围来回抖；
+        //   真实行驶：净位移持续增大、轨迹单向。用位置即可稳定区分，不受速度噪声污染。
+        // 完全不读高德定位/速度，只用本机 CLLocation + IMU。
+        let haNow = loc.horizontalAccuracy
+        let nowT = loc.timestamp.timeIntervalSince1970
+        posWindow.append((nowT, loc))
+        posWindow.removeAll { nowT - $0.t > 6.0 }
+
+        // 窗口首尾净位移 + 最大离散度
+        let posNet = posWindow.first.map { loc.distance(from: $0.loc) } ?? 0
+        let posSpread = posWindow.reduce(0.0) { m, p in max(m, loc.distance(from: p.loc)) }
+        // 原地位移上限：随精度放大（差精度漂移幅度更大），好精度 8m、最多 26m。
+        // 真实行驶 6 秒即使 5km/h 也有 8m+ 单向位移，不会被误判为原地。
+        let posStillLimit = min(26.0, max(8.0, haNow * 0.45))
+        // 窗口需攒够 ~2.5 秒、至少 3 个点才可信，避免刚启动误判。
+        let posStill = posWindow.count >= 3
+            && (nowT - (posWindow.first?.t ?? nowT)) >= 2.5
+            && posNet < posStillLimit
+            && posSpread < posStillLimit * 1.6
+
         let netDist = loc.distance(from: stationaryAnchor ?? loc)
-        // 解冻需净位移明显超出 + 系统速度持续偏高，双条件防漂移尖峰误解冻
-        let moveDist = max(10.0, loc.horizontalAccuracy * 0.5)
+        // 解冻门槛加严：净位移明显超出 + 系统速度持续偏高，防漂移尖峰误解冻。
+        // 真起步由 IMU 提前解冻，这里慢一点无妨。
+        let moveDist = max(20.0, haNow * 0.75)
 
         if isStationary {
             // 静止中：锚点固定不跟随漂移。只有净位移持续变大且系统速度持续偏高才解冻。
-            if netDist > moveDist && gpsSpeed > 5.0 {
+            if netDist > moveDist && gpsSpeed > 8.0 {
                 moveConfirm += 1
-                if moveConfirm >= 3 {
+                if moveConfirm >= 5 {
                     isStationary = false
                     moveConfirm = 0
                     stillCounter = 0
@@ -285,14 +309,13 @@ extension LocationService: CLLocationManagerDelegate {
                 moveConfirm = max(0, moveConfirm - 1)
             }
         } else {
-            // 运动中：低速帧累加、高速尖峰衰减（不清零），累计到阈值才判静止。
-            // 偶发漂移尖峰只减 2，不会让前面累计的低速帧前功尽弃。
-            if sysLow {
+            // 运动中：用「位置原地」累计，而非瞬时速度。偶发跳点只衰减 1、不清零。
+            if posStill {
                 stillCounter += 1
             } else {
-                stillCounter = max(0, stillCounter - 2)
+                stillCounter = max(0, stillCounter - 1)
             }
-            if stillCounter >= 6 {
+            if stillCounter >= 5 {
                 isStationary = true
                 stillCounter = 0
                 moveConfirm = 0
@@ -368,10 +391,14 @@ extension LocationService: CLLocationManagerDelegate {
             } else {
                 kmh = self.smoothed                 // 精度差且无有效速度：保持上一值，不乱跳
             }
-            // 【v2.18.21 第二道保险】动态死区 + 低速双源确认。
+            // 【v2.18.23 第二道保险】差精度放大死区 + 位置静止归零。
             // 漂移速度的幅度随 GPS 精度放大：精度越差，死区越大。
-            let deadZone = min(6.0, 2.0 + ha * 0.07)
+            // 旧上限仅 6km/h，挡不住 Fair 精度下 8~11km/h 的漂移尖峰；放大到 11。
+            let deadZone = min(11.0, 2.0 + ha * 0.13)
             if kmh < deadZone { kmh = 0 }
+            // 位置窗口判定"原地抖动"但还没进静止锁（计数未攒够）时，低速段直接归零——
+            // 这样刚停下、静止锁尚未建立的 2~3 秒内，漂移尖峰也不会显示成速度。
+            if posStill, kmh < 13.0 { kmh = 0 }
             // 低速段（<12km/h）若位移算速也证实"几乎没动"，说明是原地漂移，强制归零。
             // derivedSpeed<0 表示窗口数据不足（如刚起步），此时不误杀，交给静止锁处理。
             if kmh > 0, kmh < 12.0, derivedSpeed >= 0, derivedSpeed < 1.5 {
