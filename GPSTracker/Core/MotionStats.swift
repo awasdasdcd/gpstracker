@@ -20,26 +20,73 @@ final class MotionStats: ObservableObject {
     private var lastTick: Date?
     private var movingTime: TimeInterval = 0
     private var movingDistanceKm: Double = 0
+    /// 【v2.18.17】尖峰抑制：连续确认计数。单点噪点不写 max，需连续 2 帧都更高才认可
+    private var maxCandidate: Double = 0
+    private var maxConfirmCount: Int = 0
+    /// 上一次移动状态，用于检测"刚起步/刚停车"的边界
+    private var wasMoving = false
 
     private init() {}
 
+    /// 【v2.18.17 彻底消除静止数据漂移】
+    /// 根因：旧逻辑每帧 `maxSpeed = max(maxSpeed, speedKmh)` 把单点 GPS 噪点（停车瞬间
+    /// 系统 speed 残留的 4~12km/h）永久锁死为最高速；avg 在 movingTime<=1 时用瞬时速度覆盖，
+    /// 停车后最后一帧把 avg 写成跳变值；静止漂移还在累加里程。
+    /// 修法：
+    /// 1) 车速 ≤ 静止阈值(2km/h) 时，完全冻结统计——max/avg/duration/distance 一律不动；
+    /// 2) 最高速需连续 2 帧确认，抑制单点尖峰；
+    /// 3) 平均速度只在移动中按真实里程/时长算，停车保持最后有效值；
+    /// 4) 里程噪声地板收紧，静止微漂移不累加。
     func ingest(speedKmh: Double, deltaKm: Double) {
         let now = Date()
         let dt = lastTick.map { now.timeIntervalSince($0) } ?? 0
         lastTick = now
 
-        // 只统计真实位移，避免静止时里程虚增
-        if deltaKm > 0 && deltaKm < 2.0 {
+        let movingNow = speedKmh > 2.0
+        // —— 静止：冻结全部统计，彻底杜绝原地蹦数字 ——
+        guard movingNow else {
+            wasMoving = false
+            maxConfirmCount = 0
+            maxCandidate = 0
+            moving = false
+            return
+        }
+
+        // —— 移动中：才累加里程/时长/更新统计 ——
+        wasMoving = true
+        if deltaKm > 0.005 && deltaKm < 2.0 {
             distanceKm += deltaKm
+            movingDistanceKm += deltaKm
         }
-        if speedKmh > 2 {
-            movingTime += min(dt, 5)
-            movingDistanceKm += (deltaKm > 0 && deltaKm < 2.0) ? deltaKm : 0
-        }
+        movingTime += min(max(dt, 0), 5)
         duration = movingTime
-        maxSpeed = max(maxSpeed, speedKmh)
-        avgSpeed = movingTime > 1 ? (movingDistanceKm / (movingTime / 3600.0)) : speedKmh
-        moving = speedKmh > 2
+
+        // 平均速度：用真实移动里程 / 移动时长，停车时因 guard 已 return，保持最后值不跳
+        if movingTime > 0.5 {
+            avgSpeed = movingDistanceKm / (movingTime / 3600.0)
+        }
+
+        // 最高速：连续 2 帧超过当前 max 才写入，抑制单点尖峰
+        if speedKmh > maxSpeed {
+            if speedKmh > maxCandidate {
+                maxCandidate = speedKmh
+                maxConfirmCount = 1
+            } else if speedKmh >= maxCandidate - 0.5 {
+                maxConfirmCount += 1
+            } else {
+                maxCandidate = speedKmh
+                maxConfirmCount = 1
+            }
+            if maxConfirmCount >= 2 {
+                maxSpeed = maxCandidate
+            }
+        } else {
+            // 速度回落，清空候选，避免旧候选残留
+            maxCandidate = 0
+            maxConfirmCount = 0
+        }
+
+        moving = true
     }
 
     func reset() {
@@ -49,7 +96,11 @@ final class MotionStats: ObservableObject {
         duration = 0
         movingTime = 0
         movingDistanceKm = 0
+        maxCandidate = 0
+        maxConfirmCount = 0
+        wasMoving = false
         lastTick = nil
+        moving = false
     }
 }
 

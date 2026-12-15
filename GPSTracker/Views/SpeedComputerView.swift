@@ -14,6 +14,8 @@ struct SpeedComputerView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var cruise: CruiseService
     @ObservedObject private var battery = BatteryMonitor.shared
+    /// 一键清零后的短暂反馈
+    @State private var showCleared = false
 
     /// 是否夜间：跟随 App 地图同一套判断（强制夜间 或 本地时间 18-6 点）
     private var isNight: Bool {
@@ -49,6 +51,7 @@ struct SpeedComputerView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(.leading, max(sl, landscape ? 16 : 14) + 8)
                     .padding(.top, st + 6)
+                    .allowsHitTesting(false)
 
                 if landscape {
                     landscapeLayout(W: W, H: H, top: st, bottom: sb, left: sl, right: sr)
@@ -77,10 +80,42 @@ struct SpeedComputerView: View {
                 .padding(.leading, sl + 16)
                 .padding(.trailing, sr + 16)
                 .padding(.bottom, sb + (landscape ? 12 : 52))
+                .allowsHitTesting(false)
+
+                // 【v2.18.17】一键清零按钮：独立可点击，放在顶部状态条右侧、导航钮左边，
+                // 避开右上角「导航」胶囊按钮。点击重置本次行程统计。
+                clearButton
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.trailing, sr + (landscape ? 118 : 16))
+                    .padding(.top, st + 6)
             }
-            // 【不遮挡】HUD 全部为展示信息，触摸透传给底层地图
-            .allowsHitTesting(false)
+            // 注意：不在最外层统一关闭 hitTesting，否则清零按钮也无法点击。
+            // 改为各展示组件各自 .allowsHitTesting(false)，地图手势正常透传，仅按钮可点。
         }
+    }
+
+    // MARK: - 一键清零按钮（可点击，独立于 HUD 的触摸透传）
+
+    private var clearButton: some View {
+        Button {
+            stats.reset()
+            withAnimation(.easeOut(duration: 0.15)) { showCleared = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                withAnimation(.easeOut(duration: 0.2)) { showCleared = false }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: showCleared ? "checkmark.circle.fill" : "arrow.counterclockwise.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                Text(showCleared ? "已清零" : "清零")
+                    .font(.system(size: 12, weight: .bold))
+            }
+            .foregroundColor(showCleared ? Color(red: 0.35, green: 0.9, blue: 0.6) : .white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(DataCard(fill: cardFill, stroke: cardStroke))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 数据（均来自现有服务，无新增传感器副作用）
@@ -155,21 +190,22 @@ struct SpeedComputerView: View {
 
     @ViewBuilder
     private func landscapeLayout(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat, left: CGFloat, right: CGFloat) -> some View {
-        // 左右刘海都避开：内边距 = 安全区 + 固定余量；右侧底部仍给缩放/设置控件留位
-        let sidePad = max(left, 20) + 6
-        let sidePadR = max(right, 20) + 6
+        // 【v2.18.17】横屏高度有限（~500px），必须用紧凑档：compact=true 小字 + 隐藏次要项，
+        // 顶部给状态条留位，底部给标签栏留位；这样左右两列都能完整显示不被截断。
+        let sidePad = max(left, 16) + 6
+        let sidePadR = max(right, 16) + 6
         HStack(alignment: .top, spacing: 0) {
-            leftColumn(compact: false)
-                .frame(width: min(W * 0.30, 220), alignment: .leading)
+            leftColumn(compact: true, landscape: true)
+                .frame(width: min(W * 0.29, 200), alignment: .leading)
             Spacer(minLength: 0)
-            rightColumn(compact: false)
-                .frame(width: min(W * 0.30, 220), alignment: .trailing)
+            rightColumn(compact: true, landscape: true)
+                .frame(width: min(W * 0.29, 200), alignment: .trailing)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(.leading, sidePad)
         .padding(.trailing, sidePadR)
-        .padding(.top, top + 46)
-        .padding(.bottom, bottom + 10)
+        .padding(.top, top + 44)
+        .padding(.bottom, bottom + 8)
     }
 
     @ViewBuilder
@@ -177,10 +213,10 @@ struct SpeedComputerView: View {
         let sidePad = max(left, 12) + 4
         let sidePadR = max(right, 12) + 4
         HStack(alignment: .top, spacing: 0) {
-            leftColumn(compact: true)
+            leftColumn(compact: true, landscape: false)
                 .frame(width: (W - sidePad - sidePadR) * 0.47, alignment: .leading)
             Spacer(minLength: 0)
-            rightColumn(compact: true)
+            rightColumn(compact: true, landscape: false)
                 .frame(width: (W - sidePad - sidePadR) * 0.47, alignment: .trailing)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -192,9 +228,9 @@ struct SpeedComputerView: View {
 
     // MARK: - 数据列
 
-    private func leftColumn(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 10 : 12) {
-            currentSpeed(compact: compact)
+    private func leftColumn(compact: Bool, landscape: Bool) -> some View {
+        VStack(alignment: .leading, spacing: landscape ? 7 : (compact ? 10 : 12)) {
+            currentSpeed(compact: compact, landscape: landscape)
             groupLabel("TRIP 行车", compact: compact)
             StatItem(title: "Avg 平均速度", value: String(format: "%.0f", avgValue),
                      unit: settings.unit.short, compact: compact,
@@ -205,14 +241,18 @@ struct SpeedComputerView: View {
             StatItem(title: "Distance 小计里程", value: String(format: "%.1f", distValue),
                      unit: settings.unit.distanceUnit, compact: compact,
                      fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
-            StatItem(title: "Duration 行驶时长", value: durationText, unit: "", compact: compact,
-                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            // 行驶时长：横屏空间紧张时隐藏（次要项），竖屏保留
+            if !landscape {
+                StatItem(title: "Duration 行驶时长", value: durationText, unit: "", compact: compact,
+                         fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .allowsHitTesting(false)
     }
 
-    private func rightColumn(compact: Bool) -> some View {
-        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 10 : 12) {
+    private func rightColumn(compact: Bool, landscape: Bool) -> some View {
+        VStack(alignment: compact ? .leading : .trailing, spacing: landscape ? 7 : (compact ? 10 : 12)) {
             limitChip(compact: compact)
             groupLabel("GPS 定位 · 环境", compact: compact, trailing: true)
             StatItem(title: "Altitude 海拔", value: String(format: "%.0f", loc.altitude),
@@ -220,13 +260,17 @@ struct SpeedComputerView: View {
                      fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
             StatItem(title: "Heading 航向", value: headingText, unit: "", compact: compact, alignTrailing: !compact,
                      fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
-            StatItem(title: "G-Force 加速度", value: String(format: "%.2f", stats.gForce),
-                     unit: "g", compact: compact, alignTrailing: !compact,
-                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            // G-Force：横屏空间紧张时隐藏（次要项），竖屏保留
+            if !landscape {
+                StatItem(title: "G-Force 加速度", value: String(format: "%.2f", stats.gForce),
+                         unit: "g", compact: compact, alignTrailing: !compact,
+                         fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            }
             gpsStat(compact: compact)
             StatItem(title: "Accuracy 定位精度", value: accuracyText, unit: "", compact: compact, alignTrailing: !compact,
                      fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
-            if compact {
+            // 坐标：仅竖屏显示（横屏已隐藏，避免溢出）
+            if compact && !landscape {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Coordinates 坐标")
                         .font(.system(size: 9, weight: .medium)).foregroundColor(labelColor)
@@ -239,25 +283,26 @@ struct SpeedComputerView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: compact ? .leading : .trailing)
+        .allowsHitTesting(false)
     }
 
-    private func currentSpeed(compact: Bool) -> some View {
+    private func currentSpeed(compact: Bool, landscape: Bool) -> some View {
         VStack(alignment: .leading, spacing: compact ? 2 : 4) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(String(format: "%.0f", speedValue))
-                    .font(.system(size: compact ? 48 : 68, weight: .bold))
+                    .font(.system(size: landscape ? 40 : (compact ? 48 : 68), weight: .bold))
                     .monospacedDigit()
                     .foregroundColor(.white)
                 Text(settings.unit.short)
-                    .font(.system(size: compact ? 14 : 18, weight: .semibold))
+                    .font(.system(size: landscape ? 12 : (compact ? 14 : 18), weight: .semibold))
                     .foregroundColor(Color.white.opacity(0.72))
             }
             Text("SPEED 当前车速")
                 .font(.system(size: compact ? 10 : 12, weight: .semibold))
                 .foregroundColor(Color(red: 1.0, green: 0.78, blue: 0.28))
         }
-        .padding(.horizontal, compact ? 12 : 16)
-        .padding(.vertical, compact ? 8 : 12)
+        .padding(.horizontal, landscape ? 10 : (compact ? 12 : 16))
+        .padding(.vertical, landscape ? 6 : (compact ? 8 : 12))
         .background(DataCard(fill: isNight ? Color.black.opacity(0.6) : Color.black.opacity(0.68), stroke: cardStroke))
     }
 
