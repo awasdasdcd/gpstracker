@@ -26,6 +26,16 @@ final class LocationService: NSObject, ObservableObject {
     // 位移算速的滑动窗口：连续几点求平均，抑制单点抖动（隧道/高楼跳点）
     private var speedWindow: [(t: TimeInterval, d: Double)] = []
 
+    // 【v2.18.15 精度/稳定性优化】
+    /// 速度跳变抑制：最近一次有效速度的时间戳，用于计算物理上合理的加减速上限
+    private var lastSpeedTick: TimeInterval = 0
+    /// 海拔低通滤波状态（GPS 垂直精度噪声大，静态会 ±2~3m 乱跳）
+    private var smoothedAltitude: Double = 0
+    private var altitudeInit = false
+    /// 精度显示 EMA 平滑（避免行车电脑 ±3m/±10m 数字狂跳）
+    private var smoothedAccuracy: Double = 99
+    private var accuracyInit = false
+
     // 【v2.11.7 方向精度根治】CoreMotion 融合罗盘：陀螺仪+加速度计+磁力计，
     // 提供 60Hz 平滑航向，比单纯 didUpdateHeading 更跟手、抗车载金属干扰。
     private let motionManager = CMMotionManager()
@@ -102,10 +112,17 @@ final class LocationService: NSObject, ObservableObject {
     }
 
     /// 上次定位到现在的位移（公里），用于累计里程
+    /// 【v2.18.15】加噪声地板：静止时 GPS 每点 0.2~0.5m 漂移不再虚增里程
     func consumeDeltaKm(current: CLLocation) -> Double {
         defer { lastLocation = current }
         guard let prev = lastLocation else { return 0 }
-        return current.distance(from: prev) / 1000.0
+        let dist = current.distance(from: prev)
+        // 位移低于噪声地板（随精度放大）视为 0；时间跨度异常（>5s，丢星重连）也丢弃，
+        // 避免重新定位后把两次之间的直线距离错误累加。
+        let dt = current.timestamp.timeIntervalSince(prev.timestamp)
+        let noiseFloor = max(0.5, Double(current.horizontalAccuracy) * 0.2)
+        guard dt > 0, dt <= 5.0, dist > noiseFloor else { return 0 }
+        return (dist - noiseFloor) / 1000.0
     }
 }
 
@@ -182,17 +199,40 @@ extension LocationService: CLLocationManagerDelegate {
 
         DispatchQueue.main.async {
             self.hasFix = true
-            self.accuracy = loc.horizontalAccuracy
+            // 【v2.18.15】精度 EMA 平滑：精度好时跟得快、差时稳住，避免数字狂跳
+            let ha = loc.horizontalAccuracy
+            if !self.accuracyInit {
+                self.smoothedAccuracy = ha
+                self.accuracyInit = true
+            } else {
+                let a = ha < self.smoothedAccuracy ? 0.4 : 0.15  // 变好快速反映，变差缓慢跟随
+                self.smoothedAccuracy = self.smoothedAccuracy * (1 - a) + ha * a
+            }
+            self.accuracy = self.smoothedAccuracy
             self.latitude = loc.coordinate.latitude
             self.longitude = loc.coordinate.longitude
-            if loc.verticalAccuracy >= 0 { self.altitude = loc.altitude }
+            // 【v2.18.15】海拔低通滤波：GPS 高度静态也 ±2~3m 抖动，EMA 平滑后稳如气压计
+            if loc.verticalAccuracy >= 0 {
+                if !self.altitudeInit {
+                    self.smoothedAltitude = loc.altitude
+                    self.altitudeInit = true
+                } else {
+                    let va = loc.verticalAccuracy
+                    let a = va < 5 ? 0.25 : (va < 15 ? 0.15 : 0.08)  // 垂直精度越好跟得越快
+                    self.smoothedAltitude = self.smoothedAltitude * (1 - a) + loc.altitude * a
+                }
+                self.altitude = self.smoothedAltitude
+            }
 
             // 【实时准确】优先用系统 Kalman 速度；系统速度不可用（-1）才用位移算速兜底。
-            // 两者都可用时以系统为准，位移只做轻微修正，避免漂移累加带飞表盘。
+            // 【v2.18.15】速度源权重按精度动态分配：精度越好越信系统 Kalman（稳态准），
+            // 精度变差时逐步提高位移算速占比（位移受单点云污染更小），两者互补更稳。
             var kmh: Double
             if gpsSpeed >= 0, accuracyOK {
                 if derivedSpeed >= 0 {
-                    kmh = gpsSpeed * 0.85 + derivedSpeed * 0.15
+                    // trust ∈ [0.55, 0.90]：精度 5m→0.90，精度 55m→0.55
+                    let trust = max(0.55, min(0.90, 0.95 - ha / 120.0))
+                    kmh = gpsSpeed * trust + derivedSpeed * (1 - trust)
                 } else {
                     kmh = gpsSpeed
                 }
@@ -207,6 +247,21 @@ extension LocationService: CLLocationManagerDelegate {
             // 【v2.1.0】判定静止时无条件归零——即使系统 speed 有残余噪声也不显示
             if self.isStationary { kmh = 0 }
             if kmh > 260 { kmh = 260 }               // 异常跳点封顶
+
+            // 【v2.18.15 跳变抑制】限制相邻点的物理加减速：单点 GPS 跳变（隧道出口、多路径反射）
+            // 常被系统误报成瞬间 +40km/h，直接喂给平滑会带动表盘猛跳。按 dt 计算合理变化上限，
+            // 超出部分截断（加速 ≤ 12km/h/s、减速 ≤ 20km/h/s，留足急刹车余量）。
+            let nowT = loc.timestamp.timeIntervalSince1970
+            if !self.isStationary, kmh > 0, self.smoothed > 0, self.lastSpeedTick > 0 {
+                let dt = nowT - self.lastSpeedTick
+                if dt > 0 && dt < 2.0 {
+                    let riseCap = 12.0 * dt + 3.0    // 加速：普通车 + 余量
+                    let fallCap = 20.0 * dt + 5.0    // 减速：允许急刹
+                    if kmh > self.smoothed + riseCap { kmh = self.smoothed + riseCap }
+                    if kmh < self.smoothed - fallCap { kmh = max(0, self.smoothed - fallCap) }
+                }
+            }
+            self.lastSpeedTick = nowT
             self.rawSpeedKmh = kmh
 
             // 自适应指数平滑：静止立即归零；加速快跟（0.8），减速稍缓（0.6）防止急停拖尾
