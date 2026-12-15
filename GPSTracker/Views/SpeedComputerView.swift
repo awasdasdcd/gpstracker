@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// 【v2.18.11】Speed 行车电脑 HUD —— 用于地图页（tab == .map）
+/// 【v2.18.12】Speed 行车电脑 HUD —— 用于地图页（tab == .map）
 ///
-/// 参考用户截图还原：米白表盘 + 红针 + 左右数据分列 + 顶部状态条。
+/// 数据分散贴到地图四周边缘，中间完全留给地图（去掉了圆表盘）。
 /// 设计要点：
 /// 1) 全屏 GeometryReader，用 safeAreaInsets.top/bottom 避开刘海与底部 Home 区；
-/// 2) 横屏：表盘居中，左右数据列分列两侧，顶部留状态条、底部留电子眼与标签栏，互不遮挡；
-/// 3) 竖屏：表盘在上、数据两列紧凑在下，避开顶部导航悬浮钮与底部标签栏；
-/// 4) 纯 SwiftUI + Canvas 绘制，不引入 UIViewRepresentable，iOS 15 上不会触发
+/// 2) 当前车速放大置于左上，其余数据左右分列贴边，中间留空给地图；
+/// 3) 顶部状态条靠左、底部电子眼居中，避开导航悬浮钮/缩放控件/标签栏；
+/// 4) 纯 SwiftUI 绘制，不引入 UIViewRepresentable，iOS 15 上不会触发
 ///    PlatformViewHost.updateEnvironment 的 swift_dynamicCast 崩溃。
 struct SpeedComputerView: View {
     @EnvironmentObject var loc: LocationService
@@ -98,40 +98,44 @@ struct SpeedComputerView: View {
 
     @ViewBuilder
     private func landscapeLayout(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat) -> some View {
-        let dial = max(150, min(H - top - bottom - 56, W * 0.30, 380))
-        let colW = max(122, (W - dial - 100) / 2)
-        HStack(alignment: .center, spacing: 10) {
+        // 数据分散到左右边缘，中间完全留给地图；右侧底部给缩放/设置控件留位
+        HStack(alignment: .top, spacing: 0) {
             leftColumn(compact: false)
-                .frame(width: colW)
-            SpeedDialFace(speed: speedValue, maxScale: maxScale, unit: settings.unit.short, size: dial)
-                .frame(width: dial, height: dial)
+                .frame(width: min(W * 0.30, 210), alignment: .leading)
+            Spacer(minLength: 0)
             rightColumn(compact: false)
-                .frame(width: colW)
+                .frame(width: min(W * 0.30, 210), alignment: .trailing)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.leading, 18)
+        .padding(.trailing, 18)
+        .padding(.top, top + 48)
+        // 右侧数据贴右后下移，避免与右上角导航悬浮按钮重叠
+        .padding(.bottom, bottom + 8)
     }
 
     @ViewBuilder
     private func portraitLayout(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat) -> some View {
-        let dial = max(150, min(W * 0.70, (H - top - bottom - 210) * 0.62, 320))
-        VStack(spacing: 16) {
-            SpeedDialFace(speed: speedValue, maxScale: maxScale, unit: settings.unit.short, size: dial)
-                .frame(width: dial, height: dial)
-            HStack(alignment: .top, spacing: 12) {
-                leftColumn(compact: true)
-                rightColumn(compact: true)
-            }
-            .frame(maxWidth: min(W - 40, 460))
+        // 竖屏：数据贴左右两侧边缘，中间留给地图
+        HStack(alignment: .top, spacing: 0) {
+            leftColumn(compact: true)
+                .frame(width: (W - 36) * 0.46, alignment: .leading)
+            Spacer(minLength: 0)
+            rightColumn(compact: true)
+                .frame(width: (W - 36) * 0.46, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .padding(.top, top + 46)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, 18)
+        .padding(.top, top + 52)
         .padding(.bottom, bottom + 54)
     }
 
     // MARK: - 数据列
 
     private func leftColumn(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 12 : 20) {
+        VStack(alignment: .leading, spacing: compact ? 12 : 22) {
+            // 当前车速：去表盘后作为主数据显示，左上角醒目大号
+            currentSpeed(compact: compact)
             StatItem(title: "Avg 平均速度",
                      value: String(format: "%.0f", avgValue),
                      unit: settings.unit.short, compact: compact)
@@ -147,7 +151,7 @@ struct SpeedComputerView: View {
     }
 
     private func rightColumn(compact: Bool) -> some View {
-        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 12 : 20) {
+        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 12 : 22) {
             StatItem(title: "Max 最高速度",
                      value: String(format: "%.0f", maxValue),
                      unit: settings.unit.short, compact: compact)
@@ -160,6 +164,24 @@ struct SpeedComputerView: View {
                      value: headingText, unit: "", compact: compact)
         }
         .frame(maxWidth: .infinity, alignment: compact ? .leading : .trailing)
+    }
+
+    private func currentSpeed(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 2 : 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(String(format: "%.0f", speedValue))
+                    .font(.system(size: compact ? 52 : 76, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                Text(settings.unit.short)
+                    .font(.system(size: compact ? 15 : 20, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.7))
+            }
+            Text("SPEED 当前车速")
+                .font(.system(size: compact ? 11 : 13, weight: .medium))
+                .foregroundColor(Color(red: 0.96, green: 0.65, blue: 0.14))
+        }
+        .shadow(color: .black.opacity(0.7), radius: 6, y: 2)
     }
 
     private func gpsStat(compact: Bool) -> some View {
