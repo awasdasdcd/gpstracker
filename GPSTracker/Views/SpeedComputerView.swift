@@ -21,6 +21,16 @@ struct SpeedComputerView: View {
     /// 一键清零后的短暂反馈
     @State private var showCleared = false
 
+    /// 【v2.18.19】日夜判断：跟随 App 地图同一套（强制夜间 或 本地时间 18-6 点）
+    private var isNight: Bool {
+        if settings.forceNightMap { return true }
+        let h = Calendar.current.component(.hour, from: Date())
+        return h >= 18 || h < 6
+    }
+    /// 数据卡片：实色深底 + 白字，日间浅色地图上也清晰；夜间更透、描边更收敛
+    private var cardFill: Color { isNight ? Color.black.opacity(0.56) : Color.black.opacity(0.66) }
+    private var cardStroke: Color { isNight ? Color.white.opacity(0.18) : Color.white.opacity(0.28) }
+
     var body: some View {
         GeometryReader { geo in
             let W = geo.size.width
@@ -159,33 +169,40 @@ struct SpeedComputerView: View {
     // MARK: - 数据列
 
     private func leftColumn(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 12 : 20) {
+        VStack(alignment: .leading, spacing: compact ? 10 : 14) {
             StatItem(title: "Avg 平均速度",
                      value: String(format: "%.0f", avgValue),
-                     unit: settings.unit.short, compact: compact)
+                     unit: settings.unit.short, compact: compact,
+                     fill: cardFill, stroke: cardStroke)
             StatItem(title: "Distance 小计里程",
                      value: String(format: "%.1f", distValue),
-                     unit: settings.unit.distanceUnit, compact: compact)
+                     unit: settings.unit.distanceUnit, compact: compact,
+                     fill: cardFill, stroke: cardStroke)
             StatItem(title: "Altitude 海拔",
                      value: String(format: "%.0f", loc.altitude),
-                     unit: "m", compact: compact)
+                     unit: "m", compact: compact,
+                     fill: cardFill, stroke: cardStroke)
             gpsStat(compact: compact)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func rightColumn(compact: Bool) -> some View {
-        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 12 : 20) {
+        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 10 : 14) {
             StatItem(title: "Max 最高速度",
                      value: String(format: "%.0f", maxValue),
-                     unit: settings.unit.short, compact: compact)
+                     unit: settings.unit.short, compact: compact,
+                     fill: cardFill, stroke: cardStroke)
             StatItem(title: "Duration 时长",
-                     value: durationText, unit: "", compact: compact)
+                     value: durationText, unit: "", compact: compact,
+                     fill: cardFill, stroke: cardStroke)
             StatItem(title: "G-Force 加速度",
                      value: String(format: "%.2f", stats.gForce),
-                     unit: "g", compact: compact)
+                     unit: "g", compact: compact,
+                     fill: cardFill, stroke: cardStroke)
             StatItem(title: "Heading 航向",
-                     value: headingText, unit: "", compact: compact)
+                     value: headingText, unit: "", compact: compact,
+                     fill: cardFill, stroke: cardStroke)
         }
         .frame(maxWidth: .infinity, alignment: compact ? .leading : .trailing)
     }
@@ -200,8 +217,12 @@ struct SpeedComputerView: View {
             }
             Text("GPS 信号")
                 .font(.system(size: compact ? 10 : 12, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.45))
+                .foregroundColor(Color.white.opacity(0.5))
         }
+        .padding(.horizontal, compact ? 10 : 12)
+        .padding(.vertical, compact ? 6 : 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DataCard(fill: cardFill, stroke: cardStroke))
     }
 
     // MARK: - 顶部状态条
@@ -234,7 +255,9 @@ struct SpeedComputerView: View {
             }
             clearButton
         }
-        .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(DataCard(fill: cardFill, stroke: cardStroke))
     }
 
     private var timeText: String {
@@ -302,25 +325,45 @@ private struct StatItem: View {
     let value: String
     let unit: String
     let compact: Bool
+    let fill: Color
+    let stroke: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 3 : 6) {
+        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: compact ? 22 : 33, weight: .semibold))
+                    .font(.system(size: compact ? 22 : 30, weight: .semibold))
                     .monospacedDigit()
                     .foregroundColor(.white)
                 if !unit.isEmpty {
                     Text(unit)
-                        .font(.system(size: compact ? 10 : 14, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.58))
+                        .font(.system(size: compact ? 10 : 13, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.66))
                 }
             }
             Text(title)
-                .font(.system(size: compact ? 10 : 12, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.45))
+                .font(.system(size: compact ? 10 : 11, weight: .medium))
+                .foregroundColor(Color.white.opacity(0.62))
         }
-        .shadow(color: .black.opacity(0.65), radius: 4, y: 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, compact ? 10 : 12)
+        .padding(.vertical, compact ? 6 : 9)
+        .background(DataCard(fill: fill, stroke: stroke))
+    }
+}
+
+// MARK: - 数据卡片（实色深底 + 描边 + 阴影，日夜自适应；不依赖系统材质，iOS15 真机可靠）
+private struct DataCard: View {
+    let fill: Color
+    let stroke: Color
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(fill)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(stroke, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.32), radius: 5, x: 0, y: 2)
     }
 }
 

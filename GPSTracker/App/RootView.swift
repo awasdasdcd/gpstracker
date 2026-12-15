@@ -88,28 +88,6 @@ struct RootView: View {
                 content
                     .ignoresSafeArea()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // 【v2.18.18】横屏左右滑动切页：底栏隐藏后靠手势在 4 个 tab 间切换。
-                    // 触发条件收紧（明显横向位移为主 + 距离够大），避免与表盘拖动/地图平移冲突。
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 60)
-                            .onEnded { value in
-                                guard landscape else { return }
-                                let dx = value.translation.width
-                                let dy = value.translation.height
-                                guard abs(dx) > abs(dy) * 1.6, abs(dx) > 90 else { return }
-                                let all = MainTab.allCases
-                                guard let idx = all.firstIndex(of: tab) else { return }
-                                // 左滑（dx<0）→ 后一页；右滑（dx>0）→ 前一页
-                                let next = dx < 0
-                                    ? min(idx + 1, all.count - 1)
-                                    : max(idx - 1, 0)
-                                if #available(iOS 16, *) {
-                                    withAnimation(.easeOut(duration: 0.2)) { tab = all[next] }
-                                } else {
-                                    tab = all[next]
-                                }
-                            }
-                    )
 
                 // 导航 HUD：车道条 + 结束按钮，叠在表盘之上、tabBar 之上
                 if navigating {
@@ -121,8 +99,16 @@ struct RootView: View {
                     naviEntryButton
                 }
 
+                // 【v2.18.19】横屏翻页按钮：左下角「上一页」+ 右下角「下一页」，底栏隐藏后靠按钮切页
+                // （替代 v2.18.18 的滑动手势）。四页通用，含设置页也能切走；
+                // 导航中隐藏，避免与导航 HUD 的「结束导航」按钮重叠（导航为专注模式）。
+                if landscape, !navigating {
+                    pageSwitchButtons
+                }
+
                 // 【v2.14.1】横屏设置入口：横屏隐藏底部标签栏后无法进设置，
                 // 故在右下角加悬浮齿轮按钮，随时可进设置页（含导航中），不必再切回竖屏。
+                // 【v2.18.19】上移到右下角翻页按钮上方，避免重叠。
                 if landscape, tab != .settings {
                     settingsEntryButton
                 }
@@ -220,6 +206,18 @@ struct RootView: View {
     private func refreshWeatherIfPossible() {
         guard location.hasFix else { return }
         weather.updateIfNeeded(latitude: location.latitude, longitude: location.longitude)
+    }
+
+    /// 【v2.18.19】横屏翻页：底部左右角按钮，上一页/下一页在 4 个 tab 间移动（到边界不循环）
+    private func switchPage(_ dir: Int) {
+        let all = MainTab.allCases
+        guard let idx = all.firstIndex(of: tab) else { return }
+        let next = min(max(idx + dir, 0), all.count - 1)
+        if #available(iOS 16, *) {
+            withAnimation(.easeOut(duration: 0.2)) { tab = all[next] }
+        } else {
+            tab = all[next]
+        }
     }
 
     @ViewBuilder
@@ -611,10 +609,70 @@ struct RootView: View {
                 .buttonStyle(.plain)
                 .allowsHitTesting(true)
                 .padding(.trailing, 14)
-                .padding(.bottom, 12)
+                // 【v2.18.19】上移到右下角翻页按钮上方，避免重叠
+                .padding(.bottom, 70)
             }
         }
         // 透明容器 + Spacer 不拦截触摸，空白区仍透传地图/表盘手势。
+    }
+
+    /// 【v2.18.19】横屏翻页按钮：左下「上一页」、右下「下一页」，替代滑动手势。
+    /// 到边界（第一页/最后一页）按钮仍在但置灰不可点，避免无响应误触。
+    private var pageSwitchButtons: some View {
+        VStack {
+            Spacer(minLength: 0)
+            HStack {
+                prevPageButton
+                Spacer(minLength: 0)
+                nextPageButton
+            }
+        }
+    }
+
+    private var prevPageButton: some View {
+        let all = MainTab.allCases
+        let enabled = (all.firstIndex(of: tab) ?? 0) > 0
+        return Button { switchPage(-1) } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 15, weight: .bold))
+                Text("上一页")
+                    .font(.system(size: 12, weight: .bold))
+            }
+            .foregroundColor(enabled ? .white : .white.opacity(0.4))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(Color.black.opacity(0.5)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .padding(.leading, 16)
+        .padding(.bottom, 14)
+    }
+
+    private var nextPageButton: some View {
+        let all = MainTab.allCases
+        let enabled = (all.firstIndex(of: tab) ?? 0) < all.count - 1
+        return Button { switchPage(1) } label: {
+            HStack(spacing: 5) {
+                Text("下一页")
+                    .font(.system(size: 12, weight: .bold))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 15, weight: .bold))
+            }
+            .foregroundColor(enabled ? .white : .white.opacity(0.4))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(Color.black.opacity(0.5)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .padding(.trailing, 16)
+        .padding(.bottom, 14)
     }
 
     /// 本机 GPS 罗盘（v2.1.0）：小三角随本机 heading 实时转动，完全不依赖高德定位。
