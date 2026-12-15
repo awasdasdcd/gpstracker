@@ -201,6 +201,11 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(showNativeSpeedView, forKey: "gpstracker.showNativeSpeedView") }
     }
 
+    /// 【v2.18.11】地图页行车电脑 HUD：米白表盘 + 红针 + 左右数据分列，默认开
+    @Published var speedComputerEnabled: Bool {
+        didSet { UserDefaults.standard.set(speedComputerEnabled, forKey: "gpstracker.speedComputerEnabled") }
+    }
+
     /// 天气滤镜（雨/雪/雾/沙尘，按实时天气自动切换）
     @Published var weatherFilterEnabled: Bool {
         didSet {
@@ -433,6 +438,8 @@ final class AppSettings: ObservableObject {
         dynamicFollowView = (UserDefaults.standard.object(forKey: "gpstracker.dynamicFollowView") as? Bool) ?? false
         showCrossView = (UserDefaults.standard.object(forKey: "gpstracker.showCrossView") as? Bool) ?? true
         showNativeSpeedView = (UserDefaults.standard.object(forKey: "gpstracker.showNativeSpeedView") as? Bool) ?? false
+        // 【v2.18.11】行车电脑 HUD 默认开
+        speedComputerEnabled = (UserDefaults.standard.object(forKey: "gpstracker.speedComputerEnabled") as? Bool) ?? true
         if let w = UserDefaults.standard.object(forKey: "gpstracker.weatherFilter") as? Bool {
             weatherFilterEnabled = w
         } else {

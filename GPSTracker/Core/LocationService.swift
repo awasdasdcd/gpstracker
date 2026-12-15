@@ -31,6 +31,8 @@ final class LocationService: NSObject, ObservableObject {
     private let motionManager = CMMotionManager()
     private var lastHeadingUpdate: TimeInterval = 0
     private var lastHeading: Double = 0
+    /// 【v2.18.11】G-Force 写入节流时间戳
+    private var lastGForceWrite: TimeInterval = 0
     /// CoreMotion 融合航向已就绪时，忽略裸磁力计值（后者车内易跳变，会带飞箭头）
     private var motionHeadingActive = false
     // 【v2.1.0 静止锁定】连续 N 个 GPS 点位移低于阈值即判定静止，锁定速度为 0，
@@ -79,6 +81,18 @@ final class LocationService: NSObject, ObservableObject {
         motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
         motionManager.startDeviceMotionUpdates(using: .xTrueNorthZVertical, to: .main) { [weak self] motion, _ in
             guard let self = self, let motion = motion else { return }
+
+            // 【v2.18.11】行车电脑 G-Force：userAcceleration 已扣除重力，取三轴合成模长 / 9.81。
+            // 30Hz 回调用时间戳节流到 ~10Hz 写 UI；速度很低时归零，避免静止抖动。
+            let now = Date().timeIntervalSince1970
+            if now - self.lastGForceWrite >= 0.1 {
+                self.lastGForceWrite = now
+                let a = motion.userAcceleration
+                let raw = sqrt(a.x * a.x + a.y * a.y + a.z * a.z) / 9.80665
+                let g = self.speedKmh < 2 ? 0 : min(2.0, raw)
+                MotionStats.shared.gForce = g
+            }
+
             // 真北参考系下 heading∈[0,360]；负数/NaN/inf 表示无效（磁力计未校准）
             let h = motion.heading
             guard h >= 0, h < 360, h.isFinite else { return }

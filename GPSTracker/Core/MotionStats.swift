@@ -13,6 +13,10 @@ final class MotionStats: ObservableObject {
     @Published var duration: TimeInterval = 0
     @Published var moving = false
 
+    /// 【v2.18.11】行车电脑 G-Force：由 CoreMotion userAcceleration 合成的水平加速度（单位 g）
+    /// 由 LocationService 的 deviceMotion 回调写入，静止低速时归零避免抖动。
+    @Published var gForce: Double = 0
+
     private var lastTick: Date?
     private var movingTime: TimeInterval = 0
     private var movingDistanceKm: Double = 0

@@ -9,6 +9,28 @@ struct MapPageView: View {
     @ObservedObject private var road = RoadService.shared
 
     var body: some View {
+        Group {
+            // 【v2.18.11】行车电脑 HUD：米白表盘 + 红针 + 左右数据分列，默认开；
+            // 关闭后回退到原巡航 HUD（topBar / 电子眼 / 巡航统计）。
+            if settings.speedComputerEnabled {
+                SpeedComputerView()
+            } else {
+                legacyBody
+            }
+        }
+        .onAppear {
+            cruise.configureIfNeeded()
+            // 【v2.18.3】关闭自动巡航：进入地图页不再自动 start()。
+            // 巡航改由设置页「巡航电子狗 · 巡航开关」手动开启，避免后台常驻耗电与隐私顾虑。
+            cruise.currentSpeedKmh = loc.speedKmh
+        }
+        .onChange(of: loc.speedKmh) { newValue in
+            cruise.currentSpeedKmh = newValue
+        }
+    }
+
+    /// 原巡航 HUD（行车电脑关闭时的回退布局）
+    private var legacyBody: some View {
         VStack(spacing: 0) {
             topBar
             if cruise.isOverSpeed { overSpeedBanner }
@@ -26,15 +48,6 @@ struct MapPageView: View {
             MapZoomControls(compact: true)
                 .padding(.trailing, 6)
                 .padding(.bottom, 104)
-        }
-        .onAppear {
-            cruise.configureIfNeeded()
-            // 【v2.18.3】关闭自动巡航：进入地图页不再自动 start()。
-            // 巡航改由设置页「巡航电子狗 · 巡航开关」手动开启，避免后台常驻耗电与隐私顾虑。
-            cruise.currentSpeedKmh = loc.speedKmh
-        }
-        .onChange(of: loc.speedKmh) { newValue in
-            cruise.currentSpeedKmh = newValue
         }
     }
 
