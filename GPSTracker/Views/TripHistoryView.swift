@@ -180,6 +180,16 @@ struct TripHistoryView: View {
             Text(trips.summaryText())
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Theme.textDim)
+            // 【v2.18.24】累计油费/油耗
+            if let liters = settings.fuelLiters(forKm: trips.totalKm()),
+               let cost = settings.fuelCost(forKm: trips.totalKm()) {
+                HStack(spacing: 6) {
+                    Image(systemName: "fuelpump.fill").font(.system(size: 11))
+                    Text(String(format: "累计约 %.1f L · ¥%.2f", liters, cost))
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                .foregroundColor(Theme.cyan)
+            }
             Text("每段行程在停车后自动保存，重启 App 不丢失，最多保留 200 条")
                 .font(.system(size: 10))
                 .foregroundColor(Theme.textFaint)
@@ -219,6 +229,16 @@ struct TripHistoryView: View {
             }
             .font(.system(size: 10.5))
             .foregroundColor(Theme.textDim)
+            // 【v2.18.24】每段油费
+            if let cost = settings.fuelCost(forKm: trip.distanceKm) {
+                HStack(spacing: 4) {
+                    Image(systemName: "fuelpump.fill").font(.system(size: 10))
+                    Text(String(format: "%.2f L · ¥%.2f",
+                                settings.fuelLiters(forKm: trip.distanceKm) ?? 0, cost))
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundColor(Theme.cyan)
+            }
         }
         .padding(12)
         .panel(radius: 12)

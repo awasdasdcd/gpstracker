@@ -1439,6 +1439,58 @@ struct SettingsView: View {
                         .foregroundColor(Theme.red)
                     }
                     .buttonStyle(.plain)
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.18.24】后台定位续里程
+                    HStack {
+                        label("location.fill", "后台定位续里程")
+                        Spacer()
+                        Toggle("", isOn: $settings.backgroundLocationEnabled)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                            .onChange(of: settings.backgroundLocationEnabled) { _ in
+                                loc.refreshBackgroundLocation()
+                            }
+                    }
+                    Text("开启：锁屏/切 App 后继续记录里程（会弹出「始终允许」定位授权，更耗电）；关闭：仅前台记录，省电")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.18.24】油耗估算
+                    HStack {
+                        label("fuelpump.fill", "油耗估算")
+                        Spacer()
+                        Toggle("", isOn: $settings.fuelCalcEnabled)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+                    if settings.fuelCalcEnabled {
+                        HStack(spacing: 8) {
+                            Text("油耗").font(.system(size: 11)).foregroundColor(Theme.textDim)
+                            Slider(value: $settings.fuelConsumption, in: 3...20, step: 0.1)
+                            Text(String(format: "%.1f L", settings.fuelConsumption))
+                                .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                .frame(width: 52, alignment: .trailing)
+                        }
+                        HStack(spacing: 8) {
+                            Text("油价").font(.system(size: 11)).foregroundColor(Theme.textDim)
+                            Slider(value: $settings.fuelPrice, in: 5...12, step: 0.05)
+                            Text(String(format: "¥%.2f", settings.fuelPrice))
+                                .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                .frame(width: 52, alignment: .trailing)
+                        }
+                        if let cost = settings.fuelCost(forKm: stats.distanceKm) {
+                            Text("本次行程约 \(String(format: "%.2f", settings.fuelLiters(forKm: stats.distanceKm) ?? 0)) L · ¥\(String(format: "%.2f", cost))")
+                                .font(.system(size: 10.5, weight: .medium)).foregroundColor(Theme.cyan)
+                        } else {
+                            Text("请调整油耗与油价（当前值未生效）")
+                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                        }
+                    }
+                    Text("按行驶里程 × 百公里油耗 × 油价估算，油费显示在本页与「行程」tab")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                 }
 
                 section("关于") {

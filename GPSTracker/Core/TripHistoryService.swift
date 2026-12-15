@@ -131,9 +131,11 @@ final class TripHistoryService: ObservableObject {
     func exportCSV() -> URL? {
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd HH:mm"
-        var lines = ["开始时间,结束时间,里程(km),时长(分钟),平均(km/h),最高(km/h),起点纬度,起点经度,终点纬度,终点经度"]
+        let cfg = AppSettings.shared
+        let fuelOn = cfg.fuelCalcEnabled && cfg.fuelConsumption > 0 && cfg.fuelPrice > 0
+        var lines = ["开始时间,结束时间,里程(km),时长(分钟),平均(km/h),最高(km/h),起点纬度,起点经度,终点纬度,终点经度" + (fuelOn ? ",油耗(L),油费(元)" : "")]
         for t in trips {
-            lines.append([
+            var row = [
                 fmt.string(from: t.start), fmt.string(from: t.end),
                 String(format: "%.2f", t.distanceKm),
                 String(format: "%.1f", t.durationSec / 60.0),
@@ -141,7 +143,12 @@ final class TripHistoryService: ObservableObject {
                 String(format: "%.1f", t.maxKmh),
                 String(format: "%.6f", t.startLat), String(format: "%.6f", t.startLng),
                 String(format: "%.6f", t.endLat), String(format: "%.6f", t.endLng)
-            ].joined(separator: ","))
+            ]
+            if fuelOn {
+                row.append(String(format: "%.2f", cfg.fuelLiters(forKm: t.distanceKm) ?? 0))
+                row.append(String(format: "%.2f", cfg.fuelCost(forKm: t.distanceKm) ?? 0))
+            }
+            lines.append(row.joined(separator: ","))
         }
         let csv = lines.joined(separator: "\n")
         let url = FileManager.default.temporaryDirectory
@@ -150,6 +157,11 @@ final class TripHistoryService: ObservableObject {
         let content = "\u{FEFF}" + csv
         try? content.write(to: url, atomically: true, encoding: .utf8)
         return url
+    }
+
+    /// 累计里程（供油耗估算）
+    func totalKm() -> Double {
+        trips.reduce(0) { $0 + $1.distanceKm }
     }
 
     /// 汇总文本（分享面板正文）

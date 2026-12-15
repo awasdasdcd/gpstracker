@@ -92,13 +92,34 @@ final class LocationService: NSObject, ObservableObject {
     }
 
     func start() {
-        manager.requestWhenInUseAuthorization()
+        // 【v2.18.24】后台定位续里程：开关打开时请求 Always 权限并允许后台更新，
+        // 锁屏/切 App 后继续记录里程；关闭时维持 WhenInUse，不耗后台电。
+        applyBackgroundLocation()
         manager.startUpdatingLocation()
         if CLLocationManager.headingAvailable() {
             manager.startUpdatingHeading()
         }
         startMotionHeading()
         startBarometer()
+    }
+
+    /// 【v2.18.24】后台定位开关：开→请求 Always + 允许后台更新；关→保持前台定位。
+    /// 注意 Info.plist 已声明 UIBackgroundModes=location 与 Always 权限描述。
+    private func applyBackgroundLocation() {
+        let enabled = AppSettings.shared.backgroundLocationEnabled
+        if enabled {
+            manager.requestAlwaysAuthorization()
+            manager.allowsBackgroundLocationUpdates = true
+            manager.pausesLocationUpdatesAutomatically = false
+        } else {
+            manager.requestWhenInUseAuthorization()
+            manager.allowsBackgroundLocationUpdates = false
+        }
+    }
+
+    /// 供设置页切换后台定位开关后即时生效（无需重启 App）。
+    func refreshBackgroundLocation() {
+        applyBackgroundLocation()
     }
 
     func stop() {

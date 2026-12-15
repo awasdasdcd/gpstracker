@@ -136,6 +136,36 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 【v2.18.24】后台定位续里程开关（默认关，因后台持续定位耗电）。
+    /// 开启后请求 Always 权限并在锁屏/切 App 后继续记录里程；巨魔环境需保活配合。
+    @Published var backgroundLocationEnabled: Bool {
+        didSet { UserDefaults.standard.set(backgroundLocationEnabled, forKey: "gpstracker.bgLocation") }
+    }
+
+    /// 【v2.18.24】油耗估算：百公里油耗 (L/100km)，0 表示未设置。
+    @Published var fuelConsumption: Double {
+        didSet { UserDefaults.standard.set(fuelConsumption, forKey: "gpstracker.fuelConsumption") }
+    }
+    /// 油价 (元/升)，0 表示未设置。
+    @Published var fuelPrice: Double {
+        didSet { UserDefaults.standard.set(fuelPrice, forKey: "gpstracker.fuelPrice") }
+    }
+    /// 油耗估算总开关（默认关，需先填好油耗与油价）。
+    @Published var fuelCalcEnabled: Bool {
+        didSet { UserDefaults.standard.set(fuelCalcEnabled, forKey: "gpstracker.fuelCalcEnabled") }
+    }
+
+    /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
+    func fuelCost(forKm km: Double) -> Double? {
+        guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
+        return km / 100.0 * fuelConsumption * fuelPrice
+    }
+    /// 根据里程计算油耗量（升）。
+    func fuelLiters(forKm km: Double) -> Double? {
+        guard fuelCalcEnabled, fuelConsumption > 0, km > 0 else { return nil }
+        return km / 100.0 * fuelConsumption
+    }
+
     /// 仪表盘皮肤（持久化）
     @Published var skin: DialSkin {
         didSet {
@@ -433,6 +463,13 @@ final class AppSettings: ObservableObject {
         let highReal = UserDefaults.standard.double(forKey: "gpstracker.speedCalHighReal")
         speedCalHighReal = highReal > 0 ? highReal : 100
         keepAwake = UserDefaults.standard.bool(forKey: "gpstracker.keepAwake")
+        // 【v2.18.24】后台定位默认关（耗电），油耗估算默认关
+        backgroundLocationEnabled = (UserDefaults.standard.object(forKey: "gpstracker.bgLocation") as? Bool) ?? false
+        let fc = UserDefaults.standard.double(forKey: "gpstracker.fuelConsumption")
+        fuelConsumption = fc > 0 ? fc : 0
+        let fp = UserDefaults.standard.double(forKey: "gpstracker.fuelPrice")
+        fuelPrice = fp > 0 ? fp : 0
+        fuelCalcEnabled = (UserDefaults.standard.object(forKey: "gpstracker.fuelCalcEnabled") as? Bool) ?? false
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
