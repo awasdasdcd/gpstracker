@@ -1,20 +1,36 @@
 import SwiftUI
 
-/// 【v2.18.12】Speed 行车电脑 HUD —— 用于地图页（tab == .map）
+/// 【v2.18.14】Speed 行车电脑 HUD —— 用于地图页（tab == .map）
 ///
-/// 数据分散贴到地图四周边缘，中间完全留给地图（去掉了圆表盘）。
-/// 设计要点：
-/// 1) 全屏 GeometryReader，用 safeAreaInsets.top/bottom 避开刘海与底部 Home 区；
-/// 2) 当前车速放大置于左上，其余数据左右分列贴边，中间留空给地图；
-/// 3) 顶部状态条靠左、底部电子眼居中，避开导航悬浮钮/缩放控件/标签栏；
-/// 4) 纯 SwiftUI 绘制，不引入 UIViewRepresentable，iOS 15 上不会触发
-///    PlatformViewHost.updateEnvironment 的 swift_dynamicCast 崩溃。
+/// 数据分散贴到地图四周边缘，中间完全留给地图（去掉圆表盘）。
+/// v2.18.14 改进（基于实机截图反馈）：
+/// 1) 每个数据块套「毛玻璃卡片」——模糊底 + 细描边 + 投影，浅色地图上白字也清晰；
+/// 2) 日夜模式：跟随 App 地图的日夜判断（本地时间/强制夜间），日间深色磨砂、夜间更透；
+/// 3) 完整避让四边安全区，横屏刘海在左右两侧也避开（leading/trailing inset）；
+/// 4) 纯 SwiftUI + Canvas，不引入 UIViewRepresentable，iOS 15 首帧不触发 swift_dynamicCast 崩溃。
 struct SpeedComputerView: View {
     @EnvironmentObject var loc: LocationService
     @EnvironmentObject var stats: MotionStats
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var cruise: CruiseService
     @ObservedObject private var battery = BatteryMonitor.shared
+
+    /// 是否夜间：跟随 App 地图同一套判断（强制夜间 或 本地时间 18-6 点）
+    private var isNight: Bool {
+        if settings.forceNightMap { return true }
+        let h = Calendar.current.component(.hour, from: Date())
+        return h >= 18 || h < 6
+    }
+
+    /// 毛玻璃卡片配色（日夜自适应）
+    private var cardFill: Color {
+        isNight ? Color.black.opacity(0.34) : Color.black.opacity(0.46)
+    }
+    private var cardStroke: Color {
+        isNight ? Color.white.opacity(0.16) : Color.white.opacity(0.22)
+    }
+    private var labelColor: Color { Color.white.opacity(0.62) }
+    private var titleColor: Color { Color.white.opacity(0.92) }
 
     var body: some View {
         GeometryReader { geo in
@@ -23,18 +39,21 @@ struct SpeedComputerView: View {
             let landscape = W > H
             let st = geo.safeAreaInsets.top
             let sb = geo.safeAreaInsets.bottom
+            // 横屏刘海在左右两侧，必须避让 leading/trailing
+            let sl = geo.safeAreaInsets.left
+            let sr = geo.safeAreaInsets.right
 
             ZStack {
-                // 顶部状态条：靠左，避开 RootView 右上角的「导航」悬浮按钮
+                // 顶部状态条：靠左，避开刘海与右上角「导航」悬浮按钮
                 statusBar
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.leading, landscape ? 20 : 16)
-                    .padding(.top, st + 4)
+                    .padding(.leading, max(sl, landscape ? 16 : 14) + 8)
+                    .padding(.top, st + 6)
 
                 if landscape {
-                    landscapeLayout(W: W, H: H, top: st, bottom: sb)
+                    landscapeLayout(W: W, H: H, top: st, bottom: sb, left: sl, right: sr)
                 } else {
-                    portraitLayout(W: W, H: H, top: st, bottom: sb)
+                    portraitLayout(W: W, H: H, top: st, bottom: sb, left: sl, right: sr)
                 }
 
                 // 底部：当前道路 + 巡航提示（电子眼/超速/拥堵）
@@ -48,18 +67,18 @@ struct SpeedComputerView: View {
                                 .font(.system(size: 12, weight: .semibold))
                             Spacer(minLength: 0)
                         }
-                        .foregroundColor(Color.white.opacity(0.92))
+                        .foregroundColor(titleColor)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.5)))
+                        .padding(.vertical, 6)
+                        .background(DataCard(fill: cardFill, stroke: cardStroke))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.horizontal, 16)
-                .padding(.bottom, sb + (landscape ? 10 : 52))
+                .padding(.leading, sl + 16)
+                .padding(.trailing, sr + 16)
+                .padding(.bottom, sb + (landscape ? 12 : 52))
             }
-            // 【不遮挡】HUD 全部为展示信息，触摸透传给底层地图（拖动/缩放手势照常可用），
-            // 且不与 RootView 的导航/设置悬浮按钮争抢触摸。
+            // 【不遮挡】HUD 全部为展示信息，触摸透传给底层地图
             .allowsHitTesting(false)
         }
     }
@@ -87,25 +106,21 @@ struct SpeedComputerView: View {
         return String(format: "%.0f°", h) + " " + dir
     }
 
-    /// 定位精度（水平误差半径，米）；无定位时 --
     private var accuracyText: String {
         guard loc.hasFix else { return "--" }
         return String(format: "±%.0f m", min(999, max(0, loc.accuracy)))
     }
 
-    /// 经纬度坐标（6 位小数约 0.1m，取 4 位约 11m 足够显示）
     private var coordText: String {
         guard loc.hasFix else { return "--" }
         return String(format: "%.4f, %.4f", loc.latitude, loc.longitude)
     }
 
-    /// 当前道路（巡航服务提供，未开启时为空）
     private var roadText: String {
         let r = cruise.currentRoad.trimmingCharacters(in: .whitespacesAndNewlines)
         return r.isEmpty ? "--" : r
     }
 
-    /// 限速值（巡航服务提供）
     private var speedLimitText: String {
         guard let l = cruise.speedLimit, l > 0 else { return "--" }
         return "\(l)"
@@ -136,93 +151,91 @@ struct SpeedComputerView: View {
         }
     }
 
-    // MARK: - 布局
+    // MARK: - 布局（四边安全区全避让）
 
     @ViewBuilder
-    private func landscapeLayout(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat) -> some View {
-        // 数据分散到左右边缘，中间完全留给地图；右侧底部给缩放/设置控件留位
+    private func landscapeLayout(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat, left: CGFloat, right: CGFloat) -> some View {
+        // 左右刘海都避开：内边距 = 安全区 + 固定余量；右侧底部仍给缩放/设置控件留位
+        let sidePad = max(left, 20) + 6
+        let sidePadR = max(right, 20) + 6
         HStack(alignment: .top, spacing: 0) {
             leftColumn(compact: false)
-                .frame(width: min(W * 0.30, 210), alignment: .leading)
+                .frame(width: min(W * 0.30, 220), alignment: .leading)
             Spacer(minLength: 0)
             rightColumn(compact: false)
-                .frame(width: min(W * 0.30, 210), alignment: .trailing)
+                .frame(width: min(W * 0.30, 220), alignment: .trailing)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(.leading, 18)
-        .padding(.trailing, 18)
-        .padding(.top, top + 48)
-        // 右侧数据贴右后下移，避免与右上角导航悬浮按钮重叠
-        .padding(.bottom, bottom + 8)
+        .padding(.leading, sidePad)
+        .padding(.trailing, sidePadR)
+        .padding(.top, top + 46)
+        .padding(.bottom, bottom + 10)
     }
 
     @ViewBuilder
-    private func portraitLayout(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat) -> some View {
-        // 竖屏：数据贴左右两侧边缘，中间留给地图
+    private func portraitLayout(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat, left: CGFloat, right: CGFloat) -> some View {
+        let sidePad = max(left, 12) + 4
+        let sidePadR = max(right, 12) + 4
         HStack(alignment: .top, spacing: 0) {
             leftColumn(compact: true)
-                .frame(width: (W - 36) * 0.46, alignment: .leading)
+                .frame(width: (W - sidePad - sidePadR) * 0.47, alignment: .leading)
             Spacer(minLength: 0)
             rightColumn(compact: true)
-                .frame(width: (W - 36) * 0.46, alignment: .trailing)
+                .frame(width: (W - sidePad - sidePadR) * 0.47, alignment: .trailing)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(.horizontal, 18)
-        .padding(.top, top + 52)
+        .padding(.leading, sidePad)
+        .padding(.trailing, sidePadR)
+        .padding(.top, top + 50)
         .padding(.bottom, bottom + 54)
     }
 
     // MARK: - 数据列
 
     private func leftColumn(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 12 : 14) {
-            // 当前车速：去表盘后作为主数据显示，左上角醒目大号
+        VStack(alignment: .leading, spacing: compact ? 10 : 12) {
             currentSpeed(compact: compact)
-            // 行车数据组
             groupLabel("TRIP 行车", compact: compact)
-            StatItem(title: "Avg 平均速度",
-                     value: String(format: "%.0f", avgValue),
-                     unit: settings.unit.short, compact: compact)
-            StatItem(title: "Max 最高速度",
-                     value: String(format: "%.0f", maxValue),
-                     unit: settings.unit.short, compact: compact)
-            StatItem(title: "Distance 小计里程",
-                     value: String(format: "%.1f", distValue),
-                     unit: settings.unit.distanceUnit, compact: compact)
-            StatItem(title: "Duration 行驶时长",
-                     value: durationText, unit: "", compact: compact)
+            StatItem(title: "Avg 平均速度", value: String(format: "%.0f", avgValue),
+                     unit: settings.unit.short, compact: compact,
+                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            StatItem(title: "Max 最高速度", value: String(format: "%.0f", maxValue),
+                     unit: settings.unit.short, compact: compact,
+                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            StatItem(title: "Distance 小计里程", value: String(format: "%.1f", distValue),
+                     unit: settings.unit.distanceUnit, compact: compact,
+                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            StatItem(title: "Duration 行驶时长", value: durationText, unit: "", compact: compact,
+                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func rightColumn(compact: Bool) -> some View {
-        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 12 : 14) {
-            // 限速醒目（有数据时）
+        VStack(alignment: compact ? .leading : .trailing, spacing: compact ? 10 : 12) {
             limitChip(compact: compact)
-            // 定位/环境数据组
             groupLabel("GPS 定位 · 环境", compact: compact, trailing: true)
-            StatItem(title: "Altitude 海拔",
-                     value: String(format: "%.0f", loc.altitude),
-                     unit: "m", compact: compact)
-            StatItem(title: "Heading 航向",
-                     value: headingText, unit: "", compact: compact)
-            StatItem(title: "G-Force 加速度",
-                     value: String(format: "%.2f", stats.gForce),
-                     unit: "g", compact: compact)
+            StatItem(title: "Altitude 海拔", value: String(format: "%.0f", loc.altitude),
+                     unit: "m", compact: compact, alignTrailing: !compact,
+                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            StatItem(title: "Heading 航向", value: headingText, unit: "", compact: compact, alignTrailing: !compact,
+                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
+            StatItem(title: "G-Force 加速度", value: String(format: "%.2f", stats.gForce),
+                     unit: "g", compact: compact, alignTrailing: !compact,
+                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
             gpsStat(compact: compact)
-            StatItem(title: "Accuracy 定位精度",
-                     value: accuracyText, unit: "", compact: compact)
-            // 经纬度小字：竖屏空间充足时显示，横屏隐藏避免溢出/贴底
+            StatItem(title: "Accuracy 定位精度", value: accuracyText, unit: "", compact: compact, alignTrailing: !compact,
+                     fill: cardFill, stroke: cardStroke, titleColor: titleColor, labelColor: labelColor)
             if compact {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Coordinates 坐标")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.45))
+                        .font(.system(size: 9, weight: .medium)).foregroundColor(labelColor)
                     Text(coordText)
-                        .font(.system(size: 11, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundColor(Color.white.opacity(0.82))
+                        .font(.system(size: 11, weight: .medium)).monospacedDigit()
+                        .foregroundColor(titleColor)
                 }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(DataCard(fill: cardFill, stroke: cardStroke))
             }
         }
         .frame(maxWidth: .infinity, alignment: compact ? .leading : .trailing)
@@ -232,27 +245,31 @@ struct SpeedComputerView: View {
         VStack(alignment: .leading, spacing: compact ? 2 : 4) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(String(format: "%.0f", speedValue))
-                    .font(.system(size: compact ? 52 : 76, weight: .bold))
+                    .font(.system(size: compact ? 48 : 68, weight: .bold))
                     .monospacedDigit()
                     .foregroundColor(.white)
                 Text(settings.unit.short)
-                    .font(.system(size: compact ? 15 : 20, weight: .semibold))
-                    .foregroundColor(Color.white.opacity(0.7))
+                    .font(.system(size: compact ? 14 : 18, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.72))
             }
             Text("SPEED 当前车速")
-                .font(.system(size: compact ? 11 : 13, weight: .medium))
-                .foregroundColor(Color(red: 0.96, green: 0.65, blue: 0.14))
+                .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                .foregroundColor(Color(red: 1.0, green: 0.78, blue: 0.28))
         }
-        .shadow(color: .black.opacity(0.7), radius: 6, y: 2)
+        .padding(.horizontal, compact ? 12 : 16)
+        .padding(.vertical, compact ? 8 : 12)
+        .background(DataCard(fill: isNight ? Color.black.opacity(0.4) : Color.black.opacity(0.55), stroke: cardStroke))
     }
 
     private func groupLabel(_ text: String, compact: Bool, trailing: Bool = false) -> some View {
         Text(text)
             .font(.system(size: compact ? 9 : 11, weight: .bold))
-            .foregroundColor(Color(red: 0.37, green: 0.82, blue: 0.65).opacity(0.9))
+            .foregroundColor(Color(red: 0.45, green: 0.92, blue: 0.72))
             .kerning(1.2)
             .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
-            .padding(.top, 2)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 3)
+            .background(DataCard(fill: cardFill, stroke: cardStroke))
     }
 
     @ViewBuilder
@@ -269,7 +286,8 @@ struct SpeedComputerView: View {
             .foregroundColor(.white)
             .padding(.horizontal, compact ? 10 : 14)
             .padding(.vertical, compact ? 6 : 9)
-            .background(RoundedRectangle(cornerRadius: 11).fill(Color.red.opacity(0.82)))
+            .background(RoundedRectangle(cornerRadius: 11).fill(Color.red.opacity(0.86)))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.25), lineWidth: 0.8))
         }
     }
 
@@ -277,20 +295,23 @@ struct SpeedComputerView: View {
         VStack(alignment: .leading, spacing: compact ? 3 : 6) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(gpsText)
-                    .font(.system(size: compact ? 20 : 27, weight: .semibold))
+                    .font(.system(size: compact ? 20 : 25, weight: .semibold))
                     .foregroundColor(.white)
-                SignalBars(level: gpsBars, color: Color(red: 0.37, green: 0.82, blue: 0.65))
+                SignalBars(level: gpsBars, color: Color(red: 0.45, green: 0.92, blue: 0.72))
             }
             Text("GPS 信号")
-                .font(.system(size: compact ? 10 : 12, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.45))
+                .font(.system(size: compact ? 10 : 11, weight: .medium))
+                .foregroundColor(labelColor)
         }
+        .padding(.horizontal, compact ? 10 : 12)
+        .padding(.vertical, compact ? 6 : 8)
+        .background(DataCard(fill: cardFill, stroke: cardStroke))
     }
 
     // MARK: - 顶部状态条
 
     private var statusBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(timeText)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundColor(Color(red: 0.10, green: 0.07, blue: 0.02))
@@ -316,7 +337,9 @@ struct SpeedComputerView: View {
                 }
             }
         }
-        .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(DataCard(fill: cardFill, stroke: cardStroke))
     }
 
     private var timeText: String {
@@ -344,9 +367,8 @@ struct SpeedComputerView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 13).fill(Color.black.opacity(0.55)))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(DataCard(fill: cardFill, stroke: cardStroke))
         } else if cruise.isOverSpeed {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -355,9 +377,8 @@ struct SpeedComputerView: View {
                 Spacer(minLength: 0)
             }
             .foregroundColor(.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 13).fill(Color.red.opacity(0.88)))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 13).fill(Color.red.opacity(0.9)))
         } else if let congestion = cruise.congestionText {
             HStack(spacing: 8) {
                 Image(systemName: "car.fill")
@@ -366,14 +387,31 @@ struct SpeedComputerView: View {
                 Spacer(minLength: 0)
             }
             .foregroundColor(.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 13).fill(Color.black.opacity(0.55)))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(DataCard(fill: cardFill, stroke: cardStroke))
         }
     }
 
     private func camDistance(_ m: Int) -> String {
         m < 1000 ? "\(m) 米" : String(format: "%.1f 公里", Double(m) / 1000.0)
+    }
+}
+
+// MARK: - 毛玻璃数据卡片（模糊底 + 描边 + 投影，日夜自适应）
+
+private struct DataCard: View {
+    let fill: Color
+    let stroke: Color
+    var body: some View {
+        // iOS15 原生模糊材质打底（浅色地图上白字也清晰），再叠半透明色增强对比
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(stroke, lineWidth: 0.8)
+            )
+            .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
     }
 }
 
@@ -384,25 +422,33 @@ private struct StatItem: View {
     let value: String
     let unit: String
     let compact: Bool
+    var alignTrailing: Bool = false
+    let fill: Color
+    let stroke: Color
+    let titleColor: Color
+    let labelColor: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 3 : 6) {
+        VStack(alignment: alignTrailing ? .trailing : .leading, spacing: compact ? 2 : 4) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: compact ? 22 : 27, weight: .semibold))
+                    .font(.system(size: compact ? 21 : 25, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundColor(.white)
+                    .foregroundColor(titleColor)
                 if !unit.isEmpty {
                     Text(unit)
                         .font(.system(size: compact ? 10 : 12, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.58))
+                        .foregroundColor(labelColor)
                 }
             }
             Text(title)
                 .font(.system(size: compact ? 10 : 11, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.45))
+                .foregroundColor(labelColor)
         }
-        .shadow(color: .black.opacity(0.65), radius: 4, y: 1)
+        .frame(maxWidth: .infinity, alignment: alignTrailing ? .trailing : .leading)
+        .padding(.horizontal, compact ? 10 : 12)
+        .padding(.vertical, compact ? 6 : 8)
+        .background(DataCard(fill: fill, stroke: stroke))
     }
 }
 
@@ -415,114 +461,10 @@ private struct SignalBars: View {
         HStack(alignment: .bottom, spacing: 2) {
             ForEach(0..<4) { i in
                 RoundedRectangle(cornerRadius: 1)
-                    .fill(i < level ? color : Color.white.opacity(0.22))
+                    .fill(i < level ? color : Color.white.opacity(0.28))
                     .frame(width: 3, height: 5 + CGFloat(i) * 3.5)
             }
         }
         .frame(height: 16, alignment: .bottom)
-    }
-}
-
-// MARK: - 米白表盘 + 红针（Canvas 绘制，0–240 对应 135°~405°）
-
-private struct SpeedDialFace: View {
-    let speed: Double
-    let maxScale: Double
-    let unit: String
-    let size: CGFloat
-
-    private let startDeg: Double = 135
-    private let sweepDeg: Double = 270
-
-    private let faceLight = Color(red: 0.985, green: 0.972, blue: 0.945)
-    private let faceDark  = Color(red: 0.900, green: 0.874, blue: 0.816)
-    private let ringLight = Color(red: 0.812, green: 0.780, blue: 0.714)
-    private let ringDark  = Color(red: 0.659, green: 0.624, blue: 0.549)
-    private let tickMajor = Color(red: 0.290, green: 0.267, blue: 0.231)
-    private let tickMinor = Color(red: 0.725, green: 0.690, blue: 0.627)
-    private let needleRed = Color(red: 0.839, green: 0.157, blue: 0.157)
-
-    var body: some View {
-        ZStack {
-            // 外金属环 + 米白盘面：用稳定的 SwiftUI Shape fill，规避 Canvas gradient 签名差异（iOS 15）
-            Circle()
-                .fill(LinearGradient(gradient: Gradient(colors: [ringLight, ringDark]),
-                                     startPoint: .top, endPoint: .bottom))
-                .frame(width: size * 0.96, height: size * 0.96)
-            Circle()
-                .fill(RadialGradient(gradient: Gradient(colors: [faceLight, faceDark]),
-                                     center: .init(x: 0.5, y: 0.42),
-                                     startRadius: 0, endRadius: size * 0.52))
-                .frame(width: size * 0.925, height: size * 0.925)
-                .overlay(Circle().stroke(Color.white.opacity(0.55), lineWidth: size * 0.005)
-                            .frame(width: size * 0.925, height: size * 0.925))
-
-            Canvas { ctx, sz in
-                let s = min(sz.width, sz.height)
-                let k = s / 400
-                let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
-
-                // 刻度：每 10 一细线，每 40 一粗线（纯色描边）
-                for i in 0...24 {
-                    let v = Double(i) * 10
-                    let ang = startDeg + v / max(1, maxScale) * sweepDeg
-                    let major = i % 4 == 0
-                    let ro: CGFloat = major ? 92.5*k : 98*k
-                    let ri: CGFloat = major ? 81.2*k : 90*k
-                    var seg = Path()
-                    seg.move(to: polar(c, ro, ang))
-                    seg.addLine(to: polar(c, ri, ang))
-                    ctx.stroke(seg,
-                               with: .color(major ? tickMajor : tickMinor),
-                               style: StrokeStyle(lineWidth: (major ? 3.2 : 1.7) * k, lineCap: .round))
-                }
-
-                // 指针（带轻微阴影）
-                let frac = max(0, min(1, speed / max(1, maxScale)))
-                let ang = startDeg + frac * sweepDeg
-                var needle = Path()
-                needle.move(to: polar(c, -14*k, ang))
-                needle.addLine(to: polar(c, 150*k, ang))
-                ctx.stroke(needle, with: .color(Color.black.opacity(0.22)),
-                           style: StrokeStyle(lineWidth: 6*k, lineCap: .round))
-                ctx.stroke(needle, with: .color(needleRed),
-                           style: StrokeStyle(lineWidth: 3.6*k, lineCap: .round))
-
-                // 中心轴帽
-                let hubO = Path(ellipseIn: CGRect(x: c.x - 9*k, y: c.y - 9*k, width: 18*k, height: 18*k))
-                ctx.fill(hubO, with: .color(needleRed))
-                let hubI = Path(ellipseIn: CGRect(x: c.x - 4*k, y: c.y - 4*k, width: 8*k, height: 8*k))
-                ctx.fill(hubI, with: .color(faceLight))
-            }
-
-            // 刻度数字（0/40/…/240 依 maxScale 比例）
-            ForEach(0...6, id: \.self) { i in
-                let ang = startDeg + Double(i) / 6 * sweepDeg
-                let r = 128 * (size / 400)
-                Text("\(Int(maxScale * Double(i) / 6))")
-                    .font(.system(size: max(9, size * 0.055), weight: .semibold))
-                    .foregroundColor(tickMajor)
-                    .position(polar(CGPoint(x: size/2, y: size/2), r, ang))
-            }
-
-            // 中央大数字 + 单位（偏下，避开指针轴帽）
-            VStack(spacing: 0) {
-                Text(String(format: "%.0f", speed))
-                    .font(.system(size: size * 0.205, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundColor(Color(red: 0.086, green: 0.082, blue: 0.075))
-                Text(unit)
-                    .font(.system(size: max(8, size * 0.036), weight: .semibold))
-                    .foregroundColor(Color(red: 0.54, green: 0.51, blue: 0.46))
-            }
-            .position(x: size / 2, y: size * 0.60)
-        }
-        .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
-    }
-
-    private func polar(_ c: CGPoint, _ r: CGFloat, _ deg: Double) -> CGPoint {
-        let a = deg * .pi / 180
-        return CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
     }
 }
