@@ -848,19 +848,7 @@ struct SettingsView: View {
                 }
 
                 section("地图") {
-                    // 【v2.18.11】行车电脑 HUD（地图页）：米白表盘 + 红针 + 左右数据分列
-                    HStack {
-                        label("speedometer", "地图页行车电脑")
-                        Spacer()
-                        Toggle("", isOn: $settings.speedComputerEnabled)
-                            .labelsHidden()
-                            .tint(Theme.cyan)
-                    }
-                    Text("开启：地图页显示米白表盘 + 左右数据（平均/最高速度、里程、海拔、G值、航向）；关闭：回到原巡航 HUD")
-                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-
-                    Divider().background(Theme.stroke)
-
+                    // 【v2.18.18】地图恢复原状；行车电脑已移到「时速表」tab（原指南针位），此开关废弃。
                     HStack {
                         label("building.2", "3D 建筑（高楼）")
                         Spacer()

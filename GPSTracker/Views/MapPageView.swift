@@ -9,15 +9,9 @@ struct MapPageView: View {
     @ObservedObject private var road = RoadService.shared
 
     var body: some View {
-        Group {
-            // 【v2.18.11】行车电脑 HUD：米白表盘 + 红针 + 左右数据分列，默认开；
-            // 关闭后回退到原巡航 HUD（topBar / 电子眼 / 巡航统计）。
-            if settings.speedComputerEnabled {
-                SpeedComputerView()
-            } else {
-                legacyBody
-            }
-        }
+        // 【v2.18.18】地图恢复原状：不再叠加速行电脑数据卡，保持原巡航 HUD，
+        // 视野干净、防止开车分心。行车电脑已移到「时速表」tab（原指南针位）。
+        legacyBody
         .onAppear {
             cruise.configureIfNeeded()
             // 【v2.18.3】关闭自动巡航：进入地图页不再自动 start()。

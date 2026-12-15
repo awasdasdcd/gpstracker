@@ -6,7 +6,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .compass: return "指南针"
+        case .compass: return "时速表"
         case .map: return "地图"
         case .speedometer: return "车速表"
         case .settings: return "设置"
@@ -15,7 +15,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .compass: return "location.north.fill"
+        case .compass: return "speedometer"
         case .map: return "map.fill"
         case .speedometer: return "speedometer"
         case .settings: return "gearshape.fill"
@@ -88,6 +88,28 @@ struct RootView: View {
                 content
                     .ignoresSafeArea()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // 【v2.18.18】横屏左右滑动切页：底栏隐藏后靠手势在 4 个 tab 间切换。
+                    // 触发条件收紧（明显横向位移为主 + 距离够大），避免与表盘拖动/地图平移冲突。
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 60)
+                            .onEnded { value in
+                                guard landscape else { return }
+                                let dx = value.translation.width
+                                let dy = value.translation.height
+                                guard abs(dx) > abs(dy) * 1.6, abs(dx) > 90 else { return }
+                                let all = MainTab.allCases
+                                guard let idx = all.firstIndex(of: tab) else { return }
+                                // 左滑（dx<0）→ 后一页；右滑（dx>0）→ 前一页
+                                let next = dx < 0
+                                    ? min(idx + 1, all.count - 1)
+                                    : max(idx - 1, 0)
+                                if #available(iOS 16, *) {
+                                    withAnimation(.easeOut(duration: 0.2)) { tab = all[next] }
+                                } else {
+                                    tab = all[next]
+                                }
+                            }
+                    )
 
                 // 导航 HUD：车道条 + 结束按钮，叠在表盘之上、tabBar 之上
                 if navigating {
@@ -203,7 +225,8 @@ struct RootView: View {
     @ViewBuilder
     private var content: some View {
         switch tab {
-        case .compass:     CompassView()
+        // 【v2.18.18】原「指南针」tab 改为「时速表」：行车电脑初版米白表盘+红针+左右数据列
+        case .compass:     SpeedComputerView()
         case .map:         MapPageView()
         case .speedometer: SpeedometerView(navigationActive: navigating)
         case .settings:    SettingsView()
