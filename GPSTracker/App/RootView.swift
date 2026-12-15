@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum MainTab: Int, CaseIterable, Identifiable {
-    case compass, map, speedometer, settings
+    case compass, map, speedometer, trips, settings
     var id: Int { rawValue }
 
     var title: String {
@@ -9,6 +9,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .compass: return "时速表"
         case .map: return "地图"
         case .speedometer: return "车速表"
+        case .trips: return "行程"
         case .settings: return "设置"
         }
     }
@@ -18,6 +19,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .compass: return "speedometer"
         case .map: return "map.fill"
         case .speedometer: return "speedometer"
+        case .trips: return "clock.arrow.circlepath"
         case .settings: return "gearshape.fill"
         }
     }
@@ -29,8 +31,13 @@ struct RootView: View {
     @EnvironmentObject var cruise: CruiseService
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var weather: WeatherService
+    @EnvironmentObject var stats: MotionStats
     @ObservedObject private var navi = NavigationService.shared
     @ObservedObject private var skinMgr = CustomSkinManager.shared
+    // 【v2.18.22】停车找车 / 超速提醒 / 行程记录 三个新服务
+    @ObservedObject private var parking = ParkingService.shared
+    @ObservedObject private var overSpeed = OverSpeedAlertService.shared
+    @ObservedObject private var trips = TripHistoryService.shared
     @State private var tab: MainTab = .speedometer
     @State private var showNaviSearch = false
     /// 【v2.18.10 崩溃修复 · iOS 15】开屏 SplashView 内部有数十个定时器 + withAnimation
@@ -49,6 +56,9 @@ struct RootView: View {
 
     private let barHeight: CGFloat = 44
     private var navigating: Bool { navi.phase == .navigating }
+    /// 【v2.18.22】停车静止计时需要稳定心跳推进（原地不动时速度 onChange 不再触发），
+    /// 每秒驱动一次停车/行程判定，确保静止满阈值后能落盘。
+    private let driveTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { geo in
@@ -180,6 +190,8 @@ struct RootView: View {
                 location.start()
                 cruise.configureIfNeeded()
                 refreshWeatherIfPossible()
+                // 【v2.18.22】首次同步一次驾驶功能状态
+                syncDrivingFeatures()
 
                 // 【v2.18.10 崩溃修复 · iOS 15】延迟 1 秒再挂载地图 UIViewRepresentable。
                 // 首帧 AttributeGraph 求值期间只放纯色底，避开 PlatformViewHost.updateEnvironment
@@ -200,12 +212,53 @@ struct RootView: View {
             .onChange(of: location.latitude) { _ in
                 refreshWeatherIfPossible()
             }
+            // 【v2.18.22】速度变化：全局注入超速判断 + 超速提醒 + 行程快照 + 停车计时刷新
+            .onChange(of: location.speedKmh) { _ in
+                syncDrivingFeatures()
+            }
+            // 移动/静止翻转：静止瞬间落盘行程、开始停车静止计时
+            .onChange(of: stats.moving) { _ in
+                syncDrivingFeatures()
+            }
+            // 每秒心跳：推进停车静止计时（原地静止时无速度变化，靠它累计到阈值）
+            .onReceive(driveTimer) { _ in
+                guard location.hasFix else { return }
+                parking.onMotionState(stats.moving, lat: location.latitude, lng: location.longitude,
+                                      accuracy: location.accuracy, address: cruise.currentRoad)
+                // 行程被杀前兜底：移动中每秒刷新快照
+                if stats.moving {
+                    trips.update(distanceKm: stats.distanceKm, durationSec: stats.duration,
+                                 avgKmh: stats.avgSpeed, maxKmh: stats.maxSpeed,
+                                 lat: location.latitude, lng: location.longitude)
+                }
+            }
         }
     }
 
     private func refreshWeatherIfPossible() {
         guard location.hasFix else { return }
         weather.updateIfNeeded(latitude: location.latitude, longitude: location.longitude)
+    }
+
+    /// 【v2.18.22】统一驱动三个新功能：全局速度注入（修地图页外超速判断失效）、
+    /// 超速声光震动提醒、停车记录、行程历史落盘。挂在速度/moving 变化上，四个 tab 通用。
+    private func syncDrivingFeatures() {
+        // 1) 实时速度注入巡航服务（原逻辑只在地图页注入，其他 tab 超速判断拿到的是旧值）
+        cruise.currentSpeedKmh = location.speedKmh
+        // 2) 超速提醒（CruiseService 内部已含限速+5 容差判断）
+        let spd = Int(location.speedKmh.rounded())
+        overSpeed.update(overSpeed: cruise.isOverSpeed, speed: spd, limit: cruise.speedLimit ?? 0)
+        // 3) 行程记录：移动中持续写快照；静止时落盘一段
+        if stats.moving {
+            trips.update(distanceKm: stats.distanceKm, durationSec: stats.duration,
+                         avgKmh: stats.avgSpeed, maxKmh: stats.maxSpeed,
+                         lat: location.latitude, lng: location.longitude)
+        } else {
+            trips.finishIfNeeded()
+        }
+        // 4) 停车记录：由 moving 翻转驱动，静止累计到阈值才记
+        parking.onMotionState(stats.moving, lat: location.latitude, lng: location.longitude,
+                              accuracy: location.accuracy, address: cruise.currentRoad)
     }
 
     /// 【v2.18.19】横屏翻页：底部左右角按钮，上一页/下一页在 4 个 tab 间移动（到边界不循环）
@@ -227,6 +280,7 @@ struct RootView: View {
         case .compass:     SpeedComputerView()
         case .map:         MapPageView()
         case .speedometer: SpeedometerView(navigationActive: navigating)
+        case .trips:       TripHistoryView()
         case .settings:    SettingsView()
         }
     }

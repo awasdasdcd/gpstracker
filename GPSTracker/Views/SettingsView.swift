@@ -19,6 +19,8 @@ struct SettingsView: View {
     @State private var pickedWallpaper: UIImage? = nil
     // 【v2.15.0】定位点图标：玩家上传自定义贴图
     @ObservedObject private var puck = PuckIconManager.shared
+    // 【v2.18.22】超速提醒配置
+    @ObservedObject private var overSpeed = OverSpeedAlertService.shared
     @State private var showPuckPicker = false
     @State private var pickedPuck: UIImage? = nil
     @State private var puckMessage: String = ""
@@ -1176,6 +1178,54 @@ struct SettingsView: View {
                             .onChange(of: settings.showNativeSpeedView) { _ in NavigationService.shared.applyMapFigureToggles() }
                     }
                     Text("关闭原生速度浮层时用自绘表盘显示车速；路口放大图可看复杂路口特写")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.18.22】超速声光震动提醒
+                    HStack {
+                        label("bell.badge.fill", "超速提醒")
+                        Spacer()
+                        Toggle("", isOn: $overSpeed.enabled)
+                            .labelsHidden()
+                            .tint(Theme.red)
+                    }
+                    if overSpeed.enabled {
+                        HStack {
+                            label("speaker.wave.2.fill", "语音播报")
+                            Spacer()
+                            Toggle("", isOn: $overSpeed.voiceEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        HStack {
+                            label("waveform.path.ecg", "震动提醒")
+                            Spacer()
+                            Toggle("", isOn: $overSpeed.vibrateEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        HStack(spacing: 8) {
+                            Text("提醒间隔")
+                                .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                            Slider(value: $overSpeed.cooldown, in: 10...60, step: 5)
+                            Text("\(Int(overSpeed.cooldown))秒")
+                                .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.cyan)
+                                .frame(width: 42, alignment: .trailing)
+                        }
+                        Button {
+                            overSpeed.testAlert()
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "speaker.wave.3.fill")
+                                Text("测试提醒")
+                            }
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Theme.cyan)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("超速（限速+5）持续约 1.5 秒后播报「超速请减速」并震动；间隔内不重复。需巡航开启并识别到限速。")
                         .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                 }
 
