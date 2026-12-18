@@ -24,6 +24,11 @@ struct SettingsView: View {
     @State private var showPuckPicker = false
     @State private var pickedPuck: UIImage? = nil
     @State private var puckMessage: String = ""
+    // 【v2.18.25】速度校准向导
+    @State private var showCalGuide = false
+    @State private var calGuideCarSpeed: String = ""
+    @State private var calGuideCapturedGPS: Double = 0
+    @State private var calGuideMessage: String = ""
     // 网址换肤
     @State private var skinURLText: String = ""
     @State private var skinLoading = false
@@ -99,6 +104,104 @@ struct SettingsView: View {
                 puckMessage = "定位点贴图已设置，立即生效"
             }
         }
+        // 【v2.18.25】速度校准向导：对照车机一键算倍率
+        .sheet(isPresented: $showCalGuide) {
+            calGuideSheet
+        }
+    }
+
+    /// 【v2.18.25】校准向导：匀速时记录 GPS 速度 → 对照车机实际值 → 自动算倍率
+    private var calGuideSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: "wand.and.stars").foregroundColor(Theme.cyan)
+                Text("速度校准向导").font(.system(size: 17, weight: .bold))
+                Spacer()
+                Button("关闭") { showCalGuide = false }.foregroundColor(Theme.cyan)
+            }
+            Text("在平直路上保持匀速，按下面步骤操作，App 会自动算好倍率。")
+                .font(.system(size: 12)).foregroundColor(Theme.textDim)
+
+            // 实时 GPS 速度（校准前）
+            VStack(alignment: .leading, spacing: 4) {
+                Text("当前 GPS 速度（校准前）")
+                    .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                HStack {
+                    Text(String(format: "%.1f km/h", loc.uncalibratedSpeedKmh))
+                        .font(.system(size: 26, weight: .bold, design: .monospaced))
+                        .foregroundColor(loc.signalLevel == .good ? Theme.cyan : Theme.orange)
+                    Spacer()
+                    Button {
+                        calGuideCapturedGPS = loc.uncalibratedSpeedKmh
+                        calGuideMessage = calGuideCapturedGPS >= 20
+                            ? "已记录 \(String(format: "%.1f", calGuideCapturedGPS)) km/h，请填车机速度"
+                            : "速度偏低或信号弱，请在匀速 40km/h 以上时再记录"
+                    } label: {
+                        Text("记录当前速度")
+                            .font(.system(size: 12, weight: .semibold))
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(Capsule().fill(Theme.cyan.opacity(0.18)))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("信号：\(loc.signalLevel.label)")
+                    .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+            }
+            .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.cardBg))
+
+            // 车机速度输入
+            HStack {
+                Text("车机显示").font(.system(size: 12)).foregroundColor(Theme.textDim)
+                TextField("例如 95", text: $calGuideCarSpeed)
+                    .keyboardType(.decimalPad)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 100)
+                Text("km/h").font(.system(size: 12)).foregroundColor(Theme.textDim)
+            }
+
+            if !calGuideMessage.isEmpty {
+                Text(calGuideMessage).font(.system(size: 11)).foregroundColor(Theme.textDim)
+            }
+
+            // 应用
+            Button {
+                applyCalibrationGuide()
+            } label: {
+                HStack {
+                    Spacer()
+                    Text("计算并应用").font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                }
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.cyan.opacity(0.85)))
+                .foregroundColor(.white)
+            }
+            .buttonStyle(.plain)
+            .disabled(calGuideCapturedGPS < 20)
+
+            Text("原理：倍率 = 车机速度 ÷ 记录时的 GPS 速度。校准后表盘/超速提醒/行程统计同步生效；可再用下方滑杆微调。")
+                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .background(Theme.bg)
+    }
+
+    /// 执行向导计算：倍率 = 车机 / GPS，限制在 0.90~1.10
+    private func applyCalibrationGuide() {
+        guard let car = Double(calGuideCarSpeed), car > 0, calGuideCapturedGPS >= 20 else {
+            calGuideMessage = "请先记录 GPS 速度并填写有效的车机速度"
+            return
+        }
+        var factor = car / calGuideCapturedGPS
+        factor = min(1.10, max(0.90, factor))
+        settings.speedCalCurveEnabled = false   // 向导用线性倍率，关掉分段避免冲突
+        settings.speedCalFactor = factor
+        settings.speedCalOffset = 0
+        settings.speedCalEnabled = true
+        calGuideMessage = String(format: "已应用倍率 %+.1f%%（%.1f→%.1f）。如仍有偏差可用滑杆微调。",
+                                 (factor - 1) * 100, calGuideCapturedGPS, car)
     }
 
     @ViewBuilder
@@ -553,6 +656,24 @@ struct SettingsView: View {
                                 .labelsHidden()
                                 .tint(Theme.cyan)
                         }
+                        // 【v2.18.25】傻瓜式校准向导：对照车机一键算倍率
+                        Button {
+                            showCalGuide = true
+                            calGuideCarSpeed = ""
+                            calGuideCapturedGPS = 0
+                            calGuideMessage = ""
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "wand.and.stars")
+                                Text("校准向导（对照车机一键校准）")
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 11))
+                            }
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Theme.cyan)
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
                         if settings.speedCalEnabled {
                             // 【v2.18.20 优化③】分段校准开关：修"低速准高速偏"的非线性偏差
                             HStack {
@@ -1454,6 +1575,32 @@ struct SettingsView: View {
                             }
                     }
                     Text("开启：锁屏/切 App 后继续记录里程（会弹出「始终允许」定位授权，更耗电）；关闭：仅前台记录，省电")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.18.25 省电】静止时降功耗
+                    HStack {
+                        label("battery.charge", "静止省电")
+                        Spacer()
+                        Toggle("", isOn: $settings.lowPowerWhenStill)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+                    Text("停车约20秒后自动降低定位精度、关闭罗盘；起步/移动立即恢复全速。不影响测速与静止判定（默认开）")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.18.25】GPS 信号弱提示
+                    HStack {
+                        label("location.slash", "信号弱提示")
+                        Spacer()
+                        Toggle("", isOn: $settings.signalWarnEnabled)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+                    Text("GPS 信号差导致速度卡住/归零时，表盘顶部主动提示信号弱，不再让你猜是不是坏了（默认开）")
                         .font(.system(size: 10)).foregroundColor(Theme.textFaint)
 
                     Divider().background(Theme.stroke)

@@ -3,13 +3,45 @@ import CoreLocation
 import Combine
 import CoreMotion
 
+/// 【v2.18.25】GPS 信号等级：按水平精度(米)分级，供界面主动提示"信号弱"
+enum GPSSignalLevel: String {
+    case good    // 精度好
+    case fair    // 一般
+    case weak    // 弱
+    case none    // 无定位/未授权
+    case denied  // 权限被拒
+
+    var label: String {
+        switch self {
+        case .good: return "GPS 良好"
+        case .fair: return "GPS 一般"
+        case .weak: return "GPS 弱"
+        case .none: return "定位中…"
+        case .denied: return "未授权定位"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .good: return "location.fill"
+        case .fair: return "location"
+        case .weak: return "location.slash"
+        case .none: return "location.slash"
+        case .denied: return "location.slash"
+        }
+    }
+    /// 是否需要提醒用户（弱/无/拒绝）
+    var warns: Bool { self == .weak || self == .none || self == .denied }
+}
+
 /// 统一的定位服务：速度 / 航向 / 海拔 / 坐标
 final class LocationService: NSObject, ObservableObject {
 
     static let shared = LocationService()
 
-    @Published var speedKmh: Double = 0          // 平滑后的速度
+    @Published var speedKmh: Double = 0          // 平滑后的速度（已校准）
     @Published var rawSpeedKmh: Double = 0
+    /// 【v2.18.25】校准前平滑速度，供校准向导对照车机自动算倍率
+    @Published var uncalibratedSpeedKmh: Double = 0
     @Published var heading: Double = 0           // 0-360
     @Published var altitude: Double = 0
     @Published var latitude: Double = 0
@@ -18,6 +50,8 @@ final class LocationService: NSObject, ObservableObject {
     @Published var hasFix = false
     @Published var authorized = false
     @Published var denied = false
+    /// 【v2.18.25】GPS 信号等级（界面据此主动提示信号弱，解决"速度卡住不知为何"的困惑）
+    @Published var signalLevel: GPSSignalLevel = .none
 
     private let manager = CLLocationManager()
     private var lastLocation: CLLocation?
@@ -131,6 +165,10 @@ final class LocationService: NSObject, ObservableObject {
         baroReady = false
         posWindow.removeAll()
         speedWindow.removeAll()
+        // 【v2.18.25 省电】停止时复位功耗档，下次 start 从全速开始
+        lowPowerActive = false
+        stationaryTicks = 0
+        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
     }
 
     /// 【v2.18.20 优化②】气压计：相对高度变化快且稳（不受 GPS 垂直噪声影响），
@@ -197,6 +235,8 @@ final class LocationService: NSObject, ObservableObject {
                                 self.stationaryAnchor = nil
                                 self.imuMoving = true
                                 self.launchAccelFrames = 0
+                                // 【v2.18.25 省电】IMU 提前解冻时立即恢复全速定位/罗盘
+                                self.restoreFullPower()
                             }
                         } else {
                             self.launchAccelFrames = 0
@@ -244,6 +284,85 @@ final class LocationService: NSObject, ObservableObject {
         guard dt > 0, dt <= 5.0, dist > noiseFloor else { return 0 }
         return (dist - noiseFloor) / 1000.0
     }
+
+    /// 【v2.18.25 省电】低功耗档开关状态（防止每帧重复设置）
+    private var lowPowerActive = false
+    /// 静止后进入低功耗的延迟计数：需连续静止约 20 秒（GPS 约 1Hz）才降档，
+    /// 避免红灯短暂停车反复切换精度造成首次起步定位慢。
+    private var stationaryTicks = 0
+
+    /// 【v2.18.25 省电】根据静止状态切换定位功耗档。
+    /// 静止持续 ~20s → 降 desiredAccuracy + 停 heading；移动/解冻 → 立即恢复全速。
+    /// 不动 location updates、不动 deviceMotion（起步解冻）、不动速度/静止判定逻辑。
+    private func applyPowerMode(isStationary stationary: Bool) {
+        guard AppSettings.shared.lowPowerWhenStill else {
+            // 开关关闭：确保在全速档
+            if lowPowerActive { restoreFullPower() }
+            stationaryTicks = 0
+            return
+        }
+        if stationary {
+            stationaryTicks += 1
+            if stationaryTicks >= 20 && !lowPowerActive {
+                lowPowerActive = true
+                manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+                manager.stopUpdatingHeading()
+            }
+        } else {
+            stationaryTicks = 0
+            if lowPowerActive { restoreFullPower() }
+        }
+    }
+
+    /// 恢复全速档（解冻/开关关闭时调用）。可从任意线程调用，统一切主线程操作 manager。
+    private func restoreFullPower() {
+        lowPowerActive = false
+        stationaryTicks = 0
+        let apply = { [weak self] in
+            guard let self = self else { return }
+            self.manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+            if CLLocationManager.headingAvailable() { self.manager.startUpdatingHeading() }
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
+    /// 【v2.18.25】更新 GPS 信号等级。轻度 EMA 平滑 + 升档需连续 2 帧，避免临界抖动频繁切换。
+    private var signalAccuracyEMA: Double = 99
+    private var signalGoodFrames: Int = 0
+    private func updateSignalLevel(accuracy: Double, fix: Bool) {
+        if self.denied {
+            if self.signalLevel != .denied { self.signalLevel = .denied }
+            return
+        }
+        guard fix, accuracy >= 0 else {
+            self.signalGoodFrames = 0
+            if self.signalLevel != .none { self.signalLevel = .none }
+            return
+        }
+        // EMA 抹平单点精度跳变
+        if signalAccuracyEMA >= 99 { signalAccuracyEMA = accuracy }
+        else { signalAccuracyEMA = signalAccuracyEMA * 0.7 + accuracy * 0.3 }
+
+        // 升档（变好）需连续 2 帧稳定，降档（变差）立即生效——保守提示
+        let raw: GPSSignalLevel
+        if signalAccuracyEMA < 20 { raw = .good }
+        else if signalAccuracyEMA < 50 { raw = .fair }
+        else { raw = .weak }
+
+        let order: [GPSSignalLevel] = [.none, .weak, .fair, .good]
+        let rawIdx = order.firstIndex(of: raw) ?? 0
+        let curIdx = order.firstIndex(of: self.signalLevel) ?? 0
+        if rawIdx > curIdx {
+            signalGoodFrames += 1
+            if signalGoodFrames >= 2 {
+                self.signalLevel = raw
+                signalGoodFrames = 0
+            }
+        } else {
+            signalGoodFrames = 0
+            if rawIdx != curIdx { self.signalLevel = raw }
+        }
+    }
 }
 
 extension LocationService: CLLocationManagerDelegate {
@@ -253,8 +372,13 @@ extension LocationService: CLLocationManagerDelegate {
         guard let loc = locations.max(by: { $0.timestamp < $1.timestamp }) else { return }
         // 精度过滤分级：精度越差越不可信。>150m 直接丢；>60m 只更新位置不更新速度，
         // 避免高楼/隧道里跳点把速度带飞，但定位仍保住。
-        guard loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 150 else { return }
+        guard loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 150 else {
+            // 精度 >150m 的点仍告诉界面"信号弱"，但不用它更新任何数据
+            self.updateSignalLevel(accuracy: loc.horizontalAccuracy, fix: false)
+            return
+        }
         let accuracyOK = loc.horizontalAccuracy < 60
+        self.updateSignalLevel(accuracy: loc.horizontalAccuracy, fix: true)
 
         // 系统速度：iOS 内部已用 Kalman 滤波，静止最稳、加速也跟手，作为首选速度源。
         // CLLocation.speed 在低速/高楼区常返回 -1，那时才用下面的位移算速兜底。
@@ -346,6 +470,12 @@ extension LocationService: CLLocationManagerDelegate {
         }
 
         speedSample = loc
+
+        // 【v2.18.25 省电】静止判定完成后，按需切换低功耗/全速档。
+        // 关键：绝不停止 location updates（否则没有回调无法解冻，速度永久冻结）；
+        // 只降 desiredAccuracy、停 heading（静止不需要罗盘高频），保留 deviceMotion
+        // （起步 IMU 解冻）与气压计回调（极省电）。解冻立即恢复全速，不影响精准度。
+        self.applyPowerMode(isStationary: self.isStationary)
 
         DispatchQueue.main.async {
             self.hasFix = true
@@ -464,6 +594,8 @@ extension LocationService: CLLocationManagerDelegate {
             // 用户可调倍率+偏移补偿 GPS 地速与车机轮速的系统性偏差；未开启时原样透传。
             let displaySpeed = AppSettings.shared.calibratedSpeed(self.smoothed)
             self.speedKmh = displaySpeed
+            // 【v2.18.25】向导用：校准前的平滑速度，用于"对照车机自动算倍率"
+            self.uncalibratedSpeedKmh = self.smoothed
 
             let delta = self.consumeDeltaKm(current: loc)
             MotionStats.shared.ingest(speedKmh: displaySpeed, deltaKm: delta)
@@ -528,8 +660,10 @@ extension LocationService: CLLocationManagerDelegate {
             case .denied, .restricted:
                 self.authorized = false
                 self.denied = true
+                self.signalLevel = .denied
             default:
                 self.authorized = false
+                self.signalLevel = .none
             }
         }
     }

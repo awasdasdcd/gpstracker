@@ -265,7 +265,8 @@ struct SpeedometerView: View {
                              distanceText: String(format: "%.3f公里", settings.unit.distance(fromKm: stats.distanceKm)),
                              avgText: String(format: "%.2f%@", settings.unit.value(fromKmh: stats.avgSpeed), settings.unit.short),
                              curText: String(format: "%.2f%@", settings.unit.value(fromKmh: loc.speedKmh), settings.unit.short),
-                             altitude: loc.altitude)
+                             altitude: loc.altitude,
+                             signalLevel: settings.signalWarnEnabled ? loc.signalLevel : nil)
                     .padding(.top, 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
@@ -404,9 +405,27 @@ struct TopStatusBar: View {
     var avgText: String
     var curText: String
     var altitude: Double
+    /// 【v2.18.25】信号等级；nil=不显示提示（开关关闭）。信号弱时在左上角主动提示。
+    var signalLevel: GPSSignalLevel? = nil
 
     var body: some View {
         ZStack {
+            // 【v2.18.25】信号角标：仅在信号弱/无/未授权时显示，解决"速度卡住不知为何"
+            if let sig = signalLevel, sig.warns {
+                HStack(spacing: 4) {
+                    Image(systemName: sig.symbol)
+                    Text(sig.label)
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .background(Capsule().fill(Color.orange.opacity(0.82)))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 18)
+                .padding(.top, 2)
+            }
+
             VStack(spacing: 3) {
                 Text(dateText)
                     .font(.system(size: 13, weight: .semibold))

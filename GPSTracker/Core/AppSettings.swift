@@ -155,6 +155,16 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(fuelCalcEnabled, forKey: "gpstracker.fuelCalcEnabled") }
     }
 
+    /// 【v2.18.25 省电】静止时降定位功耗（默认开）。静止约20秒后降精度+停罗盘，
+    /// 移动/起步立即恢复全速，不影响速度与静止判定。
+    @Published var lowPowerWhenStill: Bool {
+        didSet { UserDefaults.standard.set(lowPowerWhenStill, forKey: "gpstracker.lowPowerStill") }
+    }
+    /// 【v2.18.25】GPS 信号弱提示开关（默认开）。信号差时表盘顶部主动提示。
+    @Published var signalWarnEnabled: Bool {
+        didSet { UserDefaults.standard.set(signalWarnEnabled, forKey: "gpstracker.signalWarn") }
+    }
+
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
         guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
@@ -470,6 +480,9 @@ final class AppSettings: ObservableObject {
         let fp = UserDefaults.standard.double(forKey: "gpstracker.fuelPrice")
         fuelPrice = fp > 0 ? fp : 0
         fuelCalcEnabled = (UserDefaults.standard.object(forKey: "gpstracker.fuelCalcEnabled") as? Bool) ?? false
+        // 【v2.18.25】省电与信号提示开关，均默认开（object(forKey:) 区分"未设置"与 false）
+        lowPowerWhenStill = (UserDefaults.standard.object(forKey: "gpstracker.lowPowerStill") as? Bool) ?? true
+        signalWarnEnabled = (UserDefaults.standard.object(forKey: "gpstracker.signalWarn") as? Bool) ?? true
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
