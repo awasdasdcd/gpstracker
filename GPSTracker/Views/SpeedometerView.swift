@@ -40,17 +40,20 @@ struct SpeedometerView: View {
         let s = CustomSkinManager.shared.skin?.triggerFx ?? ""
         return !(s == "0" || s == "off" || s == "false")
     }
-    /// 【v2.18.27】桌面宠物表情样式：空/0/off = 关闭；"1"=robot；"cat"/"robot" 对应样式。
+    /// 【v2.18.27】桌面宠物表情样式（内置优先于皮肤字段）：
+    /// 皮肤 petFace 显式写 0/off = 强制关闭；写样式名 = 用皮肤样式；
+    /// 留空 = 回退到 App 内置开关（默认开）。
     private var currentPetStyle: String? {
-        guard let s = CustomSkinManager.shared.skin?.petFace else { return nil }
-        if s.isEmpty || s == "0" || s == "off" || s == "false" { return nil }
-        return (s == "1" || s == "true") ? "robot" : s
+        let s = CustomSkinManager.shared.skin?.petFace ?? ""
+        if s == "0" || s == "off" || s == "false" { return nil }   // 皮肤强制关闭
+        if !s.isEmpty { return (s == "1" || s == "true") ? "robot" : s }  // 皮肤指定样式
+        return settings.petFaceEnabled ? settings.petFaceStyle : nil      // 内置开关
     }
-    /// 宠物表情边长（表盘半径 × 比例，默认 0.52）
+    /// 宠物表情边长：皮肤 petSize > 0 用皮肤值，否则用内置设置值。
     private func petSize(faceR: CGFloat) -> CGFloat {
-        let ratio = CustomSkinManager.shared.skin?.petSize ?? 0
-        let r = ratio > 0 ? ratio : 0.52
-        return faceR * 2 * min(0.85, max(0.25, r))
+        let skinRatio = CustomSkinManager.shared.skin?.petSize ?? 0
+        let r = skinRatio > 0 ? skinRatio : settings.petFaceSize
+        return faceR * 2 * min(0.85, max(0.25, r > 0 ? r : 0.52))
     }
     /// 宠物主题色：跟随皮肤 accent（十六进制字符串解析，容错回退青色）
     private var petAccent: Color {

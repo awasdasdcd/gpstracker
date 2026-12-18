@@ -165,6 +165,19 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(signalWarnEnabled, forKey: "gpstracker.signalWarn") }
     }
 
+    /// 【v2.18.27】内置桌面宠物总开关（默认开，不用导皮肤包即显示）。
+    @Published var petFaceEnabled: Bool {
+        didSet { UserDefaults.standard.set(petFaceEnabled, forKey: "gpstracker.petFace") }
+    }
+    /// 宠物样式：robot 蓝眼 / cat 猫耳。
+    @Published var petFaceStyle: String {
+        didSet { UserDefaults.standard.set(petFaceStyle, forKey: "gpstracker.petStyle") }
+    }
+    /// 宠物大小占表盘直径比例（0.3~0.8，默认 0.52）。
+    @Published var petFaceSize: Double {
+        didSet { UserDefaults.standard.set(petFaceSize, forKey: "gpstracker.petSize") }
+    }
+
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
         guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
@@ -483,6 +496,12 @@ final class AppSettings: ObservableObject {
         // 【v2.18.25】省电与信号提示开关，均默认开（object(forKey:) 区分"未设置"与 false）
         lowPowerWhenStill = (UserDefaults.standard.object(forKey: "gpstracker.lowPowerStill") as? Bool) ?? true
         signalWarnEnabled = (UserDefaults.standard.object(forKey: "gpstracker.signalWarn") as? Bool) ?? true
+        // 【v2.18.27】内置桌面宠物：默认开、robot 样式、0.52 大小
+        petFaceEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petFace") as? Bool) ?? true
+        let pstyle = UserDefaults.standard.string(forKey: "gpstracker.petStyle") ?? "robot"
+        petFaceStyle = (pstyle == "cat") ? "cat" : "robot"
+        let psize = UserDefaults.standard.double(forKey: "gpstracker.petSize")
+        petFaceSize = psize > 0 ? psize : 0.52
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {

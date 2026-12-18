@@ -647,6 +647,45 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
+                    // 【v2.18.27】内置桌面宠物：不用导皮肤包，装了就有
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            label("face.smiling", "桌面宠物")
+                            Spacer()
+                            Toggle("", isOn: $settings.petFaceEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        Text("车速盘中心显示会动的宠物表情：静止打盹、起步睁眼、加速发光、超速惊讶、急刹惊吓")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                        if settings.petFaceEnabled {
+                            HStack {
+                                Text("样式").font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                Spacer()
+                                Picker("", selection: $settings.petFaceStyle) {
+                                    Text("蓝眼机器人").tag("robot")
+                                    Text("橘猫").tag("cat")
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(width: 200)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text("大小").font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                    Spacer()
+                                    Text(String(format: "%.0f%%", settings.petFaceSize * 100))
+                                        .font(.system(size: 11)).foregroundColor(Theme.cyan)
+                                }
+                                Slider(value: $settings.petFaceSize, in: 0.3...0.8, step: 0.01)
+                                    .tint(Theme.cyan)
+                            }
+                            Text("注：若当前皮肤包自带宠物字段，则以皮肤设定为准")
+                                .font(.system(size: 9)).foregroundColor(Theme.textFaint)
+                        }
+                    }
+
+                    Divider().background(Theme.stroke)
+
                     // 【v2.18.5】速度校准：补偿 GPS 地速与车机轮速的系统性偏差
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
