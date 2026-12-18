@@ -15,6 +15,31 @@ struct SpeedometerView: View {
     @ObservedObject private var road = RoadService.shared
     @ObservedObject private var wallpaper = WallpaperManager.shared
     @ObservedObject private var navi = NavigationService.shared
+    /// 【v2.18.26】统一动态特效事件源（只读速度/事件，不改速度逻辑）
+    @ObservedObject private var dynFx = DynamicFxService.shared
+
+    /// 当前皮肤的粒子参数（皮肤包可覆盖，0=用默认）
+    private var currentParticleCount: Int {
+        CustomSkinManager.shared.skin?.particleCount ?? 0
+    }
+    private var currentParticleSpeed: Double {
+        CustomSkinManager.shared.skin?.particleSpeed ?? 0
+    }
+    /// 车速联动强度：皮肤开关 speedReactive 关闭时为 0（不联动）
+    private var currentSpeedIntensity: Double {
+        if !currentSpeedReactiveEnabled { return 0 }
+        return dynFx.speedIntensity
+    }
+    /// 皮肤 speedReactive 开关（空/1/on = 开）
+    private var currentSpeedReactiveEnabled: Bool {
+        let s = CustomSkinManager.shared.skin?.speedReactive ?? ""
+        return !(s == "0" || s == "off" || s == "false")
+    }
+    /// 皮肤 triggerFx 开关（空/1/on = 开）
+    private var currentTriggerEnabled: Bool {
+        let s = CustomSkinManager.shared.skin?.triggerFx ?? ""
+        return !(s == "0" || s == "off" || s == "false")
+    }
 
     @State private var gestureScale: Double = 1.0
     @State private var lastStoredScale: Double = 1.0
@@ -250,7 +275,20 @@ struct SpeedometerView: View {
                                      rightCenter: CGPoint(x: musicX, y: musicY),
                                      radius: faceR,
                                      frameSide: faceR * 2.12,
-                                     windowRect: approximateWindowRect(geo.size))
+                                     windowRect: approximateWindowRect(geo.size),
+                                     particleCount: currentParticleCount,
+                                     particleSpeed: currentParticleSpeed,
+                                     speedIntensity: currentSpeedIntensity)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+
+                // 【v2.18.26 A+E】动态特效叠加层：车速流光 + 起步/急刹/超速反馈
+                if !navigationActive {
+                    DynamicFxOverlay(fx: dynFx,
+                                     center: CGPoint(x: speedX, y: speedY),
+                                     radius: faceR,
+                                     triggerEnabled: currentTriggerEnabled,
+                                     speedReactiveEnabled: currentSpeedReactiveEnabled)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 

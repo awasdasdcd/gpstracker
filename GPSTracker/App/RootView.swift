@@ -38,6 +38,8 @@ struct RootView: View {
     @ObservedObject private var parking = ParkingService.shared
     @ObservedObject private var overSpeed = OverSpeedAlertService.shared
     @ObservedObject private var trips = TripHistoryService.shared
+    /// 【v2.18.26】动态特效事件源（只读速度/事件，驱动纯视觉叠加层）
+    @ObservedObject private var dynFx = DynamicFxService.shared
     @State private var tab: MainTab = .speedometer
     @State private var showNaviSearch = false
     /// 【v2.18.10 崩溃修复 · iOS 15】开屏 SplashView 内部有数十个定时器 + withAnimation
@@ -248,6 +250,8 @@ struct RootView: View {
         // 2) 超速提醒（CruiseService 内部已含限速+5 容差判断）
         let spd = Int(location.speedKmh.rounded())
         overSpeed.update(overSpeed: cruise.isOverSpeed, speed: spd, limit: cruise.speedLimit ?? 0)
+        // 2.5) 【v2.18.26】动态特效事件源（纯视觉，只读速度与事件）
+        dynFx.update(speed: location.speedKmh, isOverSpeed: cruise.isOverSpeed, moving: stats.moving)
         // 3) 行程记录：移动中持续写快照；静止时落盘一段
         if stats.moving {
             trips.update(distanceKm: stats.distanceKm, durationSec: stats.duration,

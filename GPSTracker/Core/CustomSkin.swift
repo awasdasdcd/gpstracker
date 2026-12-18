@@ -60,6 +60,19 @@ struct CustomSkin: Equatable {
     /// 为空表示该皮肤无声明式装饰（走传统 wash / motion 分支）。
     var decorJSON: String? = nil
 
+    /// 【v2.18.26 动态特效】网页四季场景的粒子类型显式声明：petal/sun/leaf/snow。
+    /// 打通断链：以前网页写了 particle 但皮肤包不解析，导入 App 后靠名称关键词猜，
+    /// 现在显式读取，四季粒子皮肤导入即精确生效。空=沿用关键词自动匹配。
+    var particle: String = ""
+    /// 【v2.18.26】粒子数量覆盖（0=用各场景默认：雪54/雨58/花叶24）。皮肤作者可调。
+    var particleCount: Int = 0
+    /// 【v2.18.26】粒子速度倍率（0=用默认1.0；如 1.5 表示粒子飘落快 50%）。
+    var particleSpeed: Double = 0
+    /// 【v2.18.26】车速联动开关：动效强度随实时车速变化（低速安静、高速燃烧）。空/1=开。
+    var speedReactive: String = ""
+    /// 【v2.18.26】触发动效开关：起步扫描加速、急刹涟漪、超速红边。空/1=开。
+    var triggerFx: String = ""
+
     /// 解码后的装饰文档（供渲染层直接消费）。
     /// 【v2.12.2】运行时兜底：旧存档/已导入皮肤可能没存 decorJSON（网页动态字靠 HTML 覆盖层读不到），
     /// 这里按皮肤名或壁纸名关键词命中内置装饰，这样老用户无需重新导入即可显示装饰字。
@@ -288,7 +301,11 @@ final class CustomSkinManager: ObservableObject {
             "rhythm": s.rhythm, "needleFx": s.needleFx, "bezelStyle": s.bezelStyle,
             "fx": s.fx, "motion": s.motion,
             "dialStyle": s.dialStyle, "needleStyle": s.needleStyle,
-            "facePackKey": s.facePackKey, "decorFont": s.decorFont
+            "facePackKey": s.facePackKey, "decorFont": s.decorFont,
+            // 【v2.18.26】动态特效字段
+            "particle": s.particle, "particleCount": s.particleCount,
+            "particleSpeed": s.particleSpeed, "speedReactive": s.speedReactive,
+            "triggerFx": s.triggerFx
         ]
         if let dj = s.decorJSON { dict["decorJSON"] = dj }
         return dict
@@ -323,6 +340,14 @@ final class CustomSkinManager: ObservableObject {
         s.facePackKey = d["facePackKey"] as? String ?? ""
         // 【v2.18.2】装饰层字体名（皮肤包声明；导入器会把实际注册到的名字回填）
         s.decorFont = d["decorFont"] as? String ?? ""
+        // 【v2.18.26】动态特效字段（打通网页 particle 断链 + 参数化）
+        s.particle = d["particle"] as? String ?? ""
+        if let pc = d["particleCount"] as? Int { s.particleCount = pc }
+        else if let pcd = d["particleCount"] as? Double { s.particleCount = Int(pcd) }
+        if let ps = d["particleSpeed"] as? Double { s.particleSpeed = ps }
+        else if let psi = d["particleSpeed"] as? Int { s.particleSpeed = Double(psi) }
+        s.speedReactive = d["speedReactive"] as? String ?? ""
+        s.triggerFx = d["triggerFx"] as? String ?? ""
         // 兼容两种命名：needleStyle / needleShape（皮肤作者可能用后者）
         if s.needleStyle.isEmpty { s.needleStyle = d["needleShape"] as? String ?? "" }
         if s.dialStyle.isEmpty { s.dialStyle = d["dialShape"] as? String ?? "" }
@@ -620,6 +645,14 @@ final class CustomSkinManager: ObservableObject {
         // 【v2.2.6】盘内特效 fx / 背景动态 motion：通用字段，新皮肤自动带全元素特效
         s.fx = SkinJSParser.string(d, key: "fx") ?? ""
         s.motion = SkinJSParser.string(m, key: "motion") ?? ""
+        // 【v2.18.26】动态特效：从 mask/dial 对象体读 particle 等字段（打通网页断链）
+        s.particle = SkinJSParser.string(m, key: "particle") ?? SkinJSParser.string(d, key: "particle") ?? ""
+        // 四季皮肤对象里的 weather 也能反推粒子（snow→snow 等），仅当 particle 缺省时
+        if s.particle.isEmpty {
+            let w = SkinJSParser.string(m, key: "weather") ?? ""
+            if w.contains("snow") { s.particle = "snow" }
+            else if w.contains("rain") { s.particle = "rain" }
+        }
         // 【v2.10.0 B方案】从 mask 皮肤的完整对象体里抠 decor:{...} 原文字面量。
         // 网页实际把 decor 挂在 MASK_SKINS[maskKey]（如 paper），用完整对象体避免 600 字符截断。
         let maskFull = fullObject(maskBody, key: maskKey)

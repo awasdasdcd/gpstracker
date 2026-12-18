@@ -61,6 +61,18 @@ enum SeasonEffect: String, CaseIterable, Identifiable, Codable {
     ]
     // END_SEASON_CONFIG
 
+    /// 【v2.18.26 B】把网页 particle 字段显式映射为季节特效（petal/sun/leaf/snow/rain）。
+    /// 网页 SEASON_SKINS 用这些名字，以前 App 不解析只能靠关键词猜，现在精确命中。
+    static func from(particle: String) -> SeasonEffect? {
+        let p = particle.lowercased()
+        if p.contains("snow") { return .snow }
+        if p.contains("petal") || p.contains("blossom") || p.contains("flower") || p.contains("花") { return .blossom }
+        if p.contains("leaf") || p.contains("autumn") || p.contains("枫") { return .leaf }
+        if p.contains("rain") { return .rain }
+        if p.contains("sun") { return .blossom }  // 夏日阳光粒子用飞花近似
+        return nil
+    }
+
     /// 默认档按皮肤名称/壁纸/主题关键词自动匹配季节特效；无法匹配返回 nil（不渲染）。
     /// 词表与优先级来自上面的 matchKeywords / matchPriority（由配置表生成）。
     static func autoMatch(name: String, wallpaper: String = "", motion: String = "") -> SeasonEffect? {
@@ -85,19 +97,41 @@ struct SeasonEffectView: View {
     var frameSide: CGFloat = 0
     /// 开窗矩形（屏幕坐标），雪檐贴在开窗顶边；nil 表示无开窗
     var windowRect: CGRect? = nil
+    /// 【v2.18.26 D】粒子数量覆盖（0=各场景默认）
+    var particleCount: Int = 0
+    /// 【v2.18.26 D】粒子速度倍率（0=默认1.0）
+    var particleSpeed: Double = 0
+    /// 【v2.18.26 A】车速强度 0...1，高速时粒子飘落加快（低速不干扰）
+    var speedIntensity: Double = 0
+
+    /// 数量：皮肤覆盖优先，否则默认；再叠加车速联动（最多 +40%）
+    private func resolvedCount(_ base: Int) -> Int {
+        let c = particleCount > 0 ? particleCount : base
+        let boost = speedIntensity > 0 ? 1.0 + speedIntensity * 0.4 : 1.0
+        return max(4, Int(Double(c) * boost))
+    }
+    /// 速度倍率：皮肤覆盖优先，否则 1.0；再叠加车速联动（最多 +35%）
+    private var resolvedSpeed: Double {
+        let base = particleSpeed > 0 ? particleSpeed : 1.0
+        return base * (speedIntensity > 0 ? 1.0 + speedIntensity * 0.35 : 1.0)
+    }
 
     var body: some View {
         Group {
             switch kind {
             case .snow:
                 SnowScene(left: leftCenter, right: rightCenter, r: radius,
-                          frameSide: frameSide, windowRect: windowRect)
+                          frameSide: frameSide, windowRect: windowRect,
+                          count: resolvedCount(54), speedScale: resolvedSpeed)
             case .rain:
-                RainScene(left: leftCenter, right: rightCenter, r: radius)
+                RainScene(left: leftCenter, right: rightCenter, r: radius,
+                          count: resolvedCount(58), speedScale: resolvedSpeed)
             case .leaf:
-                FallingScene(left: leftCenter, right: rightCenter, r: radius, style: .leaf)
+                FallingScene(left: leftCenter, right: rightCenter, r: radius,
+                             style: .leaf, count: resolvedCount(24), speedScale: resolvedSpeed)
             case .blossom:
-                FallingScene(left: leftCenter, right: rightCenter, r: radius, style: .blossom)
+                FallingScene(left: leftCenter, right: rightCenter, r: radius,
+                             style: .blossom, count: resolvedCount(24), speedScale: resolvedSpeed)
             case .auto, .off:
                 EmptyView()
             }
@@ -114,11 +148,24 @@ private struct SnowScene: View {
     let r: CGFloat
     let frameSide: CGFloat
     let windowRect: CGRect?
+    /// 【v2.18.26】粒子数量 / 速度倍率（由 SeasonEffectView 参数化 + 车速联动解析后传入）
+    var count: Int = 54
+    var speedScale: Double = 1.0
 
-    private let flakes = (0..<54).map { _ in
-        (x: Double.random(in: 0...1), y: Double.random(in: 0...1),
-         r: Double.random(in: 1.0...2.6), speed: Double.random(in: 0.10...0.30),
-         sway: Double.random(in: 0...6.28), swaySpeed: Double.random(in: 0.6...1.4))
+    /// 确定性伪随机：同一粒子索引位置恒定，避免车速联动导致 body 重算时粒子乱跳。
+    private static func rnd(_ seed: Double) -> Double {
+        let x = sin(seed * 12.9898 + 78.233) * 43758.5453
+        return x - x.rounded(.down)
+    }
+    private var flakes: [(x: Double, y: Double, r: Double, speed: Double, sway: Double, swaySpeed: Double)] {
+        (0..<count).map { i in
+            let k = Double(i) + 1
+            return (x: Self.rnd(k * 1.7), y: Self.rnd(k * 2.3 + 5),
+                    r: 1.0 + Self.rnd(k * 3.1) * 1.6,
+                    speed: (0.10 + Self.rnd(k * 4.7) * 0.20) * speedScale,
+                    sway: Self.rnd(k * 5.9) * 6.28,
+                    swaySpeed: 0.6 + Self.rnd(k * 6.6) * 0.8)
+        }
     }
     /// 雪檐毛边用的固定随机种子（每个边框一条，避免每帧抖动）
     private let seed: Double = Double.random(in: 0...100)
@@ -436,11 +483,22 @@ private struct RainScene: View {
     let left: CGPoint
     let right: CGPoint
     let r: CGFloat
+    /// 【v2.18.26】粒子数量 / 速度倍率（参数化 + 车速联动）
+    var count: Int = 58
+    var speedScale: Double = 1.0
 
-    private let drops = (0..<58).map { _ in
-        (x: Double.random(in: 0...1), y: Double.random(in: 0...1),
-         len: Double.random(in: 10...24), speed: Double.random(in: 0.65...1.25),
-         alpha: Double.random(in: 0.10...0.28))
+    private static func rnd(_ seed: Double) -> Double {
+        let x = sin(seed * 12.9898 + 78.233) * 43758.5453
+        return x - x.rounded(.down)
+    }
+    private var drops: [(x: Double, y: Double, len: Double, speed: Double, alpha: Double)] {
+        (0..<count).map { i in
+            let k = Double(i) + 1
+            return (x: Self.rnd(k * 1.7), y: Self.rnd(k * 2.3 + 5),
+                    len: 10 + Self.rnd(k * 3.1) * 14,
+                    speed: (0.65 + Self.rnd(k * 4.7) * 0.60) * speedScale,
+                    alpha: 0.10 + Self.rnd(k * 5.9) * 0.18)
+        }
     }
     private let beads = (0..<12).map { i in
         (start: i % 2 == 0 ? -72.0 : -108.0,        // 起始极角：盘顶偏右 / 偏左
@@ -517,12 +575,24 @@ private struct FallingScene: View {
     let right: CGPoint
     let r: CGFloat
     let style: FallStyle
+    /// 【v2.18.26】粒子数量 / 速度倍率（参数化 + 车速联动）
+    var count: Int = 24
+    var speedScale: Double = 1.0
 
-    private let items = (0..<24).map { i in
-        (x: Double.random(in: 0...1), y: Double.random(in: 0...1),
-         size: Double.random(in: 9...15), speed: Double.random(in: 0.06...0.16),
-         sway: Double.random(in: 0...6.28), spin: Double.random(in: 0.5...1.6),
-         warm: Double.random(in: 0...1), phase: Double(i) * 0.37)
+    private static func rnd(_ seed: Double) -> Double {
+        let x = sin(seed * 12.9898 + 78.233) * 43758.5453
+        return x - x.rounded(.down)
+    }
+    private var items: [(x: Double, y: Double, size: Double, speed: Double, sway: Double, spin: Double, warm: Double, phase: Double)] {
+        (0..<count).map { i in
+            let k = Double(i) + 1
+            return (x: Self.rnd(k * 1.7), y: Self.rnd(k * 2.3 + 5),
+                    size: 9 + Self.rnd(k * 3.1) * 6,
+                    speed: (0.06 + Self.rnd(k * 4.7) * 0.10) * speedScale,
+                    sway: Self.rnd(k * 5.9) * 6.28,
+                    spin: 0.5 + Self.rnd(k * 6.6) * 1.1,
+                    warm: Self.rnd(k * 7.3), phase: Double(i) * 0.37)
+        }
     }
 
     var body: some View {

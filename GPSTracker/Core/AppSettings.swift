@@ -681,6 +681,11 @@ final class AppSettings: ObservableObject {
         switch seasonEffect {
         case .auto:
             let s = CustomSkinManager.shared.skin
+            // 【v2.18.26 B】优先用皮肤显式声明的 particle 字段（网页四季皮肤精确映射），
+            // 打通"网页写了 particle 但导入后靠关键词猜"的断链。
+            if let p = s?.particle, !p.isEmpty {
+                if let mapped = SeasonEffect.from(particle: p) { return mapped }
+            }
             let probe = [
                 s?.name ?? "", s?.wallpaper ?? "", s?.motion ?? "",
                 s?.fx ?? "", self.skin.name, self.skin.rawValue
