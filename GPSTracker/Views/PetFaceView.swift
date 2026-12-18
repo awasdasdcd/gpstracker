@@ -110,8 +110,8 @@ struct PetFaceView: View {
 
     private var catEars: some View {
         HStack(spacing: size * 0.5) {
-            Triangle().fill(accent.opacity(0.5)).frame(width: size * 0.22, height: size * 0.20)
-            Triangle().fill(accent.opacity(0.5)).frame(width: size * 0.22, height: size * 0.20)
+            PetEar().fill(accent.opacity(0.5)).frame(width: size * 0.22, height: size * 0.20)
+            PetEar().fill(accent.opacity(0.5)).frame(width: size * 0.22, height: size * 0.20)
         }
         .offset(y: -size * 0.46)
     }
@@ -187,8 +187,8 @@ struct PetFaceView: View {
     }
 }
 
-/// 猫耳用的三角
-private struct Triangle: Shape {
+/// 猫耳用的三角（避免与 CompassView 里的 Triangle 重名）
+private struct PetEar: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: rect.midX, y: rect.minY))
