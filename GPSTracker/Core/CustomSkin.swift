@@ -73,6 +73,12 @@ struct CustomSkin: Equatable {
     /// 【v2.18.26】触发动效开关：起步扫描加速、急刹涟漪、超速红边。空/1=开。
     var triggerFx: String = ""
 
+    /// 【v2.18.27】桌面宠物表情：空/0=关闭（老皮肤完全不变）；
+    /// "robot"=蓝眼机器人（默认样式），"cat"=猫耳宠物。也接受 "1"=robot。
+    var petFace: String = ""
+    /// 【v2.18.27】宠物表情大小占表盘半径比例（0=默认0.52；范围建议 0.3~0.8）。
+    var petSize: Double = 0
+
     /// 解码后的装饰文档（供渲染层直接消费）。
     /// 【v2.12.2】运行时兜底：旧存档/已导入皮肤可能没存 decorJSON（网页动态字靠 HTML 覆盖层读不到），
     /// 这里按皮肤名或壁纸名关键词命中内置装饰，这样老用户无需重新导入即可显示装饰字。
@@ -305,7 +311,7 @@ final class CustomSkinManager: ObservableObject {
             // 【v2.18.26】动态特效字段
             "particle": s.particle, "particleCount": s.particleCount,
             "particleSpeed": s.particleSpeed, "speedReactive": s.speedReactive,
-            "triggerFx": s.triggerFx
+            "triggerFx": s.triggerFx, "petFace": s.petFace, "petSize": s.petSize
         ]
         if let dj = s.decorJSON { dict["decorJSON"] = dj }
         return dict
@@ -346,6 +352,11 @@ final class CustomSkinManager: ObservableObject {
         else if let pcd = d["particleCount"] as? Double { s.particleCount = Int(pcd) }
         if let ps = d["particleSpeed"] as? Double { s.particleSpeed = ps }
         else if let psi = d["particleSpeed"] as? Int { s.particleSpeed = Double(psi) }
+        // 【v2.18.27】桌面宠物字段
+        s.petFace = d["petFace"] as? String ?? ""
+        if let pf = d["petFace"] as? Bool, pf { s.petFace = "robot" }
+        if let pz = d["petSize"] as? Double { s.petSize = pz }
+        else if let pzi = d["petSize"] as? Int { s.petSize = Double(pzi) }
         s.speedReactive = d["speedReactive"] as? String ?? ""
         s.triggerFx = d["triggerFx"] as? String ?? ""
         // 兼容两种命名：needleStyle / needleShape（皮肤作者可能用后者）
@@ -647,6 +658,12 @@ final class CustomSkinManager: ObservableObject {
         s.motion = SkinJSParser.string(m, key: "motion") ?? ""
         // 【v2.18.26】动态特效：从 mask/dial 对象体读 particle 等字段（打通网页断链）
         s.particle = SkinJSParser.string(m, key: "particle") ?? SkinJSParser.string(d, key: "particle") ?? ""
+        // 【v2.18.27】桌面宠物：从 mask/dial 对象体读 petFace / petSize
+        if let pf = SkinJSParser.string(m, key: "petFace") ?? SkinJSParser.string(d, key: "petFace") {
+            s.petFace = pf
+        }
+        if let pzs = SkinJSParser.string(m, key: "petSize") ?? SkinJSParser.string(d, key: "petSize"),
+           let pz = Double(pzs) { s.petSize = pz }
         // 四季皮肤对象里的 weather 也能反推粒子（snow→snow 等），仅当 particle 缺省时
         if s.particle.isEmpty {
             let w = SkinJSParser.string(m, key: "weather") ?? ""

@@ -40,6 +40,31 @@ struct SpeedometerView: View {
         let s = CustomSkinManager.shared.skin?.triggerFx ?? ""
         return !(s == "0" || s == "off" || s == "false")
     }
+    /// 【v2.18.27】桌面宠物表情样式：空/0/off = 关闭；"1"=robot；"cat"/"robot" 对应样式。
+    private var currentPetStyle: String? {
+        guard let s = CustomSkinManager.shared.skin?.petFace else { return nil }
+        if s.isEmpty || s == "0" || s == "off" || s == "false" { return nil }
+        return (s == "1" || s == "true") ? "robot" : s
+    }
+    /// 宠物表情边长（表盘半径 × 比例，默认 0.52）
+    private func petSize(faceR: CGFloat) -> CGFloat {
+        let ratio = CustomSkinManager.shared.skin?.petSize ?? 0
+        let r = ratio > 0 ? ratio : 0.52
+        return faceR * 2 * min(0.85, max(0.25, r))
+    }
+    /// 宠物主题色：跟随皮肤 accent（十六进制字符串解析，容错回退青色）
+    private var petAccent: Color {
+        Self.petColor(hex: CustomSkinManager.shared.skin?.accent ?? "")
+    }
+    private static func petColor(hex: String) -> Color {
+        let fallback = Color(red: 0.13, green: 0.78, blue: 0.84)
+        var h = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if h.hasPrefix("#") { h.removeFirst() }
+        guard h.count == 6, let v = UInt32(h, radix: 16) else { return fallback }
+        return Color(red: Double((v >> 16) & 0xff) / 255,
+                     green: Double((v >> 8) & 0xff) / 255,
+                     blue: Double(v & 0xff) / 255)
+    }
 
     @State private var gestureScale: Double = 1.0
     @State private var lastStoredScale: Double = 1.0
@@ -290,6 +315,17 @@ struct SpeedometerView: View {
                                      triggerEnabled: currentTriggerEnabled,
                                      speedReactiveEnabled: currentSpeedReactiveEnabled)
                         .frame(width: geo.size.width, height: geo.size.height)
+                }
+
+                // 【v2.18.27】桌面宠物表情：叠在车速盘中心，情绪随车速/驾驶事件变化。
+                // 皮肤 petFace 为空/0 时不渲染（老皮肤完全不变）；导航时隐藏避免遮挡引导。
+                if !navigationActive, let petStyle = currentPetStyle {
+                    PetFaceView(fx: dynFx,
+                                speed: loc.speedKmh,
+                                size: petSize(faceR: faceR),
+                                accent: petAccent,
+                                style: petStyle)
+                        .position(x: speedX, y: speedY)
                 }
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
