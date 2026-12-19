@@ -2,13 +2,17 @@
 //  AppleCarDashboardView.swift
 //  GPSTracker
 //
-//  【v2.18.34】苹果车机风·全面复刻视图（纯视觉层，不碰测速/静止判定）。
+//  【v2.18.35】苹果车机风·全面复刻视图（纯视觉层，不碰测速/静止判定）。
 //  参考坦克车机实拍：胶囊超宽屏 / 左侧简洁速度卡 / 中间大面积浅色苹果地图 /
-//  右侧氛围环音乐播放器 / 顶部时间温度 / 底部黑色状态栏 / 屏幕边缘警告灯 / 卡通宠物。
-//  地图由 RootView 的 MapSurface 铺在底层，本视图透明浮在其上：
-//   - 卡片/播放器/方向钮各自控制命中，地图中间大片区域触摸透传给高德底图。
-//   - 几何基准随屏幕短边自适应并封顶，横竖屏/不同分辨率都不变形、不挤占地图。
-//  v2.18.34 优化：① 地图随屏幕自适应 ② 音乐播放器可交互 ③ 方向按钮可点击回中。
+//  原生音乐盘 / 顶部时间温度 / 底部黑色状态栏 / 屏幕边缘警告灯。
+//  地图由 RootView 的 MapSurface 铺在底层，本视图透明浮在其上。
+//
+//  v2.18.35 改动（按用户反馈）：
+//   ① 音乐盘：换回 App 原生 MusicDialView，支持拖拽 + 双指缩放 + 位置/缩放记忆。
+//   ② 地图指向：换回原生 LocalHeadingPuck（随 heading 转），点击回中。
+//   ③ 顶部时间：毛玻璃胶囊底衬 + 加大细体字，浅色地图上也清晰。
+//   ④ 左侧速度卡：支持拖拽 + 位置记忆。
+//   ⑤ 删除宠物：彻底移除宠物渲染与相关服务引用。
 //
 
 import SwiftUI
@@ -19,34 +23,58 @@ struct AppleCarDashboardView: View {
     @EnvironmentObject var stats: MotionStats
     @EnvironmentObject var settings: AppSettings
 
-    @ObservedObject private var nowPlaying = NowPlayingService.shared
+    @ObservedObject private var battery = BatteryMonitor.shared
     @ObservedObject private var weather = WeatherService.shared
-    @ObservedObject private var dynFx = DynamicFxService.shared
-    @ObservedObject private var petBehavior = PetBehaviorService.shared
     @ObservedObject private var cruise = CruiseService.shared
     @ObservedObject private var trips = TripHistoryService.shared
-    /// 【v2.18.34】地图控制：方向按钮点击回中
+    /// 地图控制：方向按钮点击回中
     @ObservedObject private var mapCtl = MapController.shared
 
-    @State private var ambient: Color = Color(red: 1.0, green: 0.42, blue: 0.20)
     @State private var showClockTick = false
-    /// 【v2.18.34】方向按钮点击脉冲
-    @State private var puckPulse = false
     private let clockTimer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+
+    /// 方向按钮点击脉冲
+    @State private var puckPulse = false
+
+    // MARK: 可拖动/缩放的布局状态（归一化坐标，-1 = 用默认位置）
+    @State private var musicPX: Double = -1
+    @State private var musicPY: Double = -1
+    @State private var musicScale: CGFloat = 1.0
+    @State private var magBase: CGFloat = 1.0
+    @State private var speedPX: Double = -1
+    @State private var speedPY: Double = -1
+
+    // UserDefaults 键
+    private let kMusicX = "carv2.music.x"
+    private let kMusicY = "carv2.music.y"
+    private let kMusicS = "carv2.music.scale"
+    private let kSpeedX = "carv2.speed.x"
+    private let kSpeedY = "carv2.speed.y"
 
     var body: some View {
         GeometryReader { geo in
             let W = geo.size.width
             let H = geo.size.height
-            // 【v2.18.34】自适应基准：横屏以短边(高)为基准、竖屏以短边(宽)为基准，
-            // 封顶 620 防止大屏/平板元素过大挤占地图。所有元素尺寸随 base 线性缩放。
+            // 自适应基准：横屏以短边(高)为基准、竖屏以短边(宽)为基准，封顶 620。
             let shortSide = min(W, H)
             let base = min(shortSide, 620)
-            let discR = base * 0.255              // 音乐盘半径（较上一版收小，地图更通透）
-            let topY = base * 0.072                // 顶部时间基线
+            let discR = base * 0.255              // 音乐盘半径
+            let topY = base * 0.075                // 顶部时间基线
             let botH = base * 0.105                 // 底部状态条高
 
-            // 地图可视区中心（左右卡片之间）：方向按钮落这里，随屏幕动态计算
+            // 默认锚点
+            let defMusicX = W - discR * 1.16
+            let defMusicY = (H - discR * 0.105) * 0.47
+            let defSpeedX = W * 0.098
+            let defSpeedY = (H - base * 0.105) * 0.47
+
+            // 实际位置（用户自定义优先）
+            let mcx = musicPX >= 0 ? W * CGFloat(musicPX) : defMusicX
+            let mcy = musicPY >= 0 ? H * CGFloat(musicPY) : defMusicY
+            let scx = speedPX >= 0 ? W * CGFloat(speedPX) : defSpeedX
+            let scy = speedPY >= 0 ? H * CGFloat(speedPY) : defSpeedY
+
+            // 地图可视区中心：方向车标落这里，随屏幕动态计算
             let leftEdge = W * 0.098 + base * 0.135
             let rightEdge = W - discR * 1.18
             let puckX = (leftEdge + rightEdge) * 0.5
@@ -57,17 +85,44 @@ struct AppleCarDashboardView: View {
                 topBar(W: W, base: base, y: topY)
                     .allowsHitTesting(false)
 
-                // ===== 左侧简洁速度卡 =====
-                speedCard(W: W, H: H, base: base)
-                    .allowsHitTesting(false)
+                // ===== 左侧简洁速度卡（可拖拽）=====
+                speedCard(base: base, limit: cruise.speedLimit)
+                    .position(x: scx, y: scy)
+                    .gesture(
+                        DragGesture(coordinateSpace: .named("carSpace"))
+                            .onChanged { g in
+                                speedPX = Double(max(0.07, min(0.93, g.location.x / W)))
+                                speedPY = Double(max(0.14, min(0.86, g.location.y / H)))
+                            }
+                            .onEnded { _ in saveSpeedPos() }
+                    )
 
-                // ===== 中间地图方向按钮（苹果地图风格·可点击回中）=====
-                directionButton(x: puckX, y: puckY, size: base * 0.115)
+                // ===== 中间地图方向车标（原生 LocalHeadingPuck，点击回中）=====
+                directionPuck(x: puckX, y: puckY, size: base * 0.125)
                     .allowsHitTesting(true)
 
-                // ===== 右侧氛围环音乐播放器（可交互）=====
-                musicPlayer(W: W, H: H, radius: discR)
-                    .allowsHitTesting(true)
+                // ===== 右侧原生音乐盘（可拖拽 + 双指缩放）=====
+                musicDisc(base: base, radius: discR)
+                    .scaleEffect(musicScale)
+                    .position(x: mcx, y: mcy)
+                    .simultaneousGesture(
+                        DragGesture(coordinateSpace: .named("carSpace"), minimumDistance: 6)
+                            .onChanged { g in
+                                musicPX = Double(max(0.10, min(0.92, g.location.x / W)))
+                                musicPY = Double(max(0.14, min(0.86, g.location.y / H)))
+                            }
+                            .onEnded { _ in saveMusicPos() }
+                    )
+                    .simultaneousGesture(
+                        MagnificationGesture()
+                            .onChanged { v in
+                                musicScale = min(1.35, max(0.62, magBase * v))
+                            }
+                            .onEnded { _ in
+                                magBase = musicScale
+                                UserDefaults.standard.set(Double(musicScale), forKey: kMusicS)
+                            }
+                    )
 
                 // ===== 底部黑色状态栏 =====
                 bottomBar(W: W, H: H, height: botH)
@@ -76,20 +131,36 @@ struct AppleCarDashboardView: View {
                 // ===== 屏幕左右边缘警告灯 =====
                 edgeWarnings(W: W, H: H)
                     .allowsHitTesting(false)
-
-                // ===== 卡通宠物（可拖动，其余层穿透）=====
-                petView(W: W, H: H, base: base)
             }
             .coordinateSpace(name: "carSpace")
-            .onAppear {
-                syncPet()
-                refreshAmbient()
-            }
-            .onReceive(nowPlaying.$artwork) { _ in refreshAmbient() }
+            .onAppear { restoreLayout() }
             .onReceive(clockTimer) { _ in showClockTick.toggle() }
-            .onChange(of: settings.skinVersion) { _ in syncPet() }
-            .onReceive(dynFx.$speedIntensity) { _ in petBehavior.update(speed: loc.speedKmh) }
         }
+    }
+
+    // MARK: - 布局记忆
+
+    private func restoreLayout() {
+        let ud = UserDefaults.standard
+        if ud.object(forKey: kMusicX) != nil { musicPX = ud.double(forKey: kMusicX) }
+        if ud.object(forKey: kMusicY) != nil { musicPY = ud.double(forKey: kMusicY) }
+        if ud.object(forKey: kMusicS) != nil {
+            let s = ud.double(forKey: kMusicS)
+            musicScale = CGFloat(min(1.35, max(0.62, s)))
+            magBase = musicScale
+        }
+        if ud.object(forKey: kSpeedX) != nil { speedPX = ud.double(forKey: kSpeedX) }
+        if ud.object(forKey: kSpeedY) != nil { speedPY = ud.double(forKey: kSpeedY) }
+    }
+    private func saveMusicPos() {
+        let ud = UserDefaults.standard
+        ud.set(musicPX, forKey: kMusicX)
+        ud.set(musicPY, forKey: kMusicY)
+    }
+    private func saveSpeedPos() {
+        let ud = UserDefaults.standard
+        ud.set(speedPX, forKey: kSpeedX)
+        ud.set(speedPY, forKey: kSpeedY)
     }
 
     // MARK: - 顶部状态条
@@ -103,16 +174,20 @@ struct AppleCarDashboardView: View {
             }
             .font(.system(size: max(9, base * 0.030), weight: .semibold))
             .foregroundColor(.white.opacity(0.92))
-            .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            .shadow(color: .black.opacity(0.75), radius: 3, y: 1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, W * 0.03)
 
-            // 居中：时间
+            // 居中：时间（毛玻璃胶囊底衬 + 加大细体，浅底也清晰）
             Text(Self.timeText())
-                .font(.system(size: max(16, base * 0.075), weight: .semibold, design: .rounded))
+                .font(.system(size: max(20, base * 0.090), weight: .light, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.white)
-                .shadow(color: .black.opacity(0.85), radius: 4, y: 1)
+                .padding(.horizontal, base * 0.030)
+                .padding(.vertical, base * 0.006)
+                .background(Capsule().fill(.ultraThinMaterial).opacity(0.92))
+                .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 0.8))
+                .shadow(color: .black.opacity(0.40), radius: 6, y: 2)
 
             // 右上：环境温度
             HStack(spacing: 3) {
@@ -121,22 +196,19 @@ struct AppleCarDashboardView: View {
             }
             .font(.system(size: max(10, base * 0.036), weight: .semibold))
             .foregroundColor(.white.opacity(0.95))
-            .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            .shadow(color: .black.opacity(0.75), radius: 3, y: 1)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, W * 0.03)
         }
-        .frame(width: W, height: base * 0.12)
+        .frame(width: W, height: base * 0.13)
         .position(x: W * 0.5, y: y)
     }
 
-    // MARK: - 左侧简洁速度卡
+    // MARK: - 左侧简洁速度卡（内容；位置由外部 position 控制以便拖拽）
 
-    private func speedCard(W: CGFloat, H: CGFloat, base: CGFloat) -> some View {
-        let cx = W * 0.098
-        let cy = (H - base * 0.105) * 0.47
+    private func speedCard(base: CGFloat, limit: Int?) -> some View {
         let spd = settings.unit.value(fromKmh: loc.speedKmh)
         let rpm = Self.rpmText(speedKmh: loc.speedKmh)
-        let limit = cruise.speedLimit
         return ZStack(alignment: .top) {
             VStack(spacing: base * 0.012) {
                 // 顶部圆角方框图标
@@ -200,226 +272,56 @@ struct AppleCarDashboardView: View {
                 .offset(x: -base * 0.082, y: -base * 0.052)
             }
         }
-        .position(x: cx, y: cy)
     }
 
-    // MARK: - 中间地图方向按钮（苹果地图风格·可点击回中）
+    // MARK: - 中间地图方向车标（原生 LocalHeadingPuck + 点击回中）
 
-    /// 白底玻璃圆 + 蓝色导航箭头（随 heading 旋转）+ 方位读数。
-    /// 点击调用 MapController.recenter() 让底图回到本车位置，并有一次脉冲反馈。
-    private func directionButton(x: CGFloat, y: CGFloat, size: CGFloat) -> some View {
-        let angle = Self.normAngle(loc.heading)
-        let arrow = Self.cardinal(loc.heading)
-        return VStack(spacing: size * 0.10) {
-            Button {
-                mapCtl.recenter()
-                withAnimation(.easeOut(duration: 0.32)) { puckPulse = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
-                    withAnimation(.easeInOut(duration: 0.25)) { puckPulse = false }
-                }
-            } label: {
-                ZStack {
-                    // 外脉冲圈
-                    Circle()
-                        .stroke(Color(red: 0.13, green: 0.52, blue: 0.95).opacity(puckPulse ? 0.55 : 0.0),
-                                lineWidth: max(1.5, size * 0.03))
-                        .frame(width: size * (puckPulse ? 1.5 : 1.0),
-                               height: size * (puckPulse ? 1.5 : 1.0))
-                    // 白色毛玻璃底盘
-                    Circle()
-                        .fill(.ultraThinMaterial)
-                        .frame(width: size, height: size)
-                    Circle()
-                        .stroke(Color.white.opacity(0.85), lineWidth: max(1, size * 0.018))
-                        .frame(width: size, height: size)
-                    // 蓝色导航箭头（随车头转）
-                    ArrowShape()
-                        .fill(LinearGradient(colors: [Color(red: 0.32, green: 0.72, blue: 1.0),
-                                                      Color(red: 0.08, green: 0.40, blue: 0.92)],
-                                             startPoint: .top, endPoint: .bottom))
-                        .frame(width: size * 0.44, height: size * 0.52)
-                        .rotationEffect(.degrees(angle))
-                        .shadow(color: .black.opacity(0.25), radius: 2)
-                }
-                .frame(width: size, height: size)
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
-                .scaleEffect(puckPulse ? 0.92 : 1.0)
-                .contentShape(Circle())
+    private func directionPuck(x: CGFloat, y: CGFloat, size: CGFloat) -> some View {
+        Button {
+            mapCtl.recenter()
+            withAnimation(.easeOut(duration: 0.30)) { puckPulse = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
+                withAnimation(.easeInOut(duration: 0.25)) { puckPulse = false }
             }
-            .buttonStyle(.plain)
-
-            // 方位读数胶囊
-            Text("\(Int(angle.rounded()))° \(arrow)")
-                .font(.system(size: max(8, size * 0.17), weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundColor(.white)
-                .padding(.horizontal, size * 0.16)
-                .padding(.vertical, size * 0.05)
-                .background(Capsule().fill(Color.black.opacity(0.45)))
-                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+        } label: {
+            ZStack {
+                // 点击回中脉冲
+                Circle()
+                    .stroke(Color(red: 0.13, green: 0.52, blue: 0.95).opacity(puckPulse ? 0.6 : 0),
+                            lineWidth: max(1.5, size * 0.04))
+                    .frame(width: size * (puckPulse ? 1.7 : 1.0),
+                           height: size * (puckPulse ? 1.7 : 1.0))
+                // 原生车标：火箭/自定义图标随 heading 转，无图回退蓝色三角
+                LocalHeadingPuck(heading: loc.heading, size: size * 0.84)
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle())
         }
+        .buttonStyle(.plain)
         .position(x: x, y: y)
-        .accessibilityLabel("地图回中，当前朝向 \(Int(angle)) 度 \(arrow)")
+        .accessibilityLabel("地图回中，当前朝向 \(Int(Self.normAngle(loc.heading))) 度")
     }
 
-    // MARK: - 右侧氛围环音乐播放器（可交互）
+    // MARK: - 右侧原生音乐盘（可拖拽 + 双指缩放，位置由外部控制）
 
-    /// 圆形氛围环 + 圆角方形封面（可点击播放/暂停）+ 歌名歌手 + 进度条 + 播放控制。
-    private func musicPlayer(W: CGFloat, H: CGFloat, radius: CGFloat) -> some View {
-        let cx = W - radius * 1.16
-        let cy = (H - radius * 0.105) * 0.47
-        let playing = nowPlaying.available && nowPlaying.playing
-        let prog = nowPlaying.duration > 0
-            ? max(0, min(1, nowPlaying.elapsed / nowPlaying.duration)) : 0
-        let ctlSize = radius * 0.30
-
-        return VStack(spacing: radius * 0.10) {
-            // 氛围环 + 封面
-            ZStack {
-                // 外圈氛围光环
-                Circle()
-                    .stroke(
-                        AngularGradient(gradient: Gradient(colors: [
-                            ambient, ambient.opacity(0.25),
-                            Color(red: 0.20, green: 0.48, blue: 0.95), ambient
-                        ]), center: .center),
-                        lineWidth: max(3, radius * 0.075)
-                    )
-                    .frame(width: radius * 2.02, height: radius * 2.02)
-                    .shadow(color: ambient.opacity(playing ? 0.85 : 0.4), radius: 14)
-
-                // 黑色盘体
-                Circle()
-                    .fill(RadialGradient(gradient: Gradient(colors: [
-                        Color(white: 0.16), Color(white: 0.05)
-                    ]), center: .center, startRadius: radius * 0.2, endRadius: radius))
-                    .frame(width: radius * 1.82, height: radius * 1.82)
-                    .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 1))
-
-                // 方形专辑封面（圆角），点击播放/暂停
-                Button {
-                    nowPlaying.playPause()
-                } label: {
-                    ZStack {
-                        if let art = nowPlaying.artwork {
-                            Image(uiImage: art).resizable().scaledToFill()
-                        } else {
-                            placeholderCover
-                        }
-                        // 播放状态角标
-                        if nowPlaying.available {
-                            Image(systemName: playing ? "pause.fill" : "play.fill")
-                                .font(.system(size: radius * 0.20, weight: .bold))
-                                .foregroundColor(.white)
-                                .shadow(color: .black.opacity(0.7), radius: 4)
-                                .opacity(playing ? 0 : 0.9)
-                        }
-                    }
-                    .frame(width: radius * 0.96, height: radius * 0.96)
-                    .clipShape(RoundedRectangle(cornerRadius: radius * 0.07, style: .continuous))
-                    .shadow(color: .black.opacity(0.5), radius: 6, y: 2)
-                    .contentShape(RoundedRectangle(cornerRadius: radius * 0.07, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-            .frame(width: radius * 2.05, height: radius * 2.05)
-
-            // 歌名 + 歌手
-            VStack(spacing: radius * 0.03) {
-                Text(nowPlaying.available && !nowPlaying.title.isEmpty ? nowPlaying.title : "暂无播放")
-                    .font(.system(size: max(9, radius * 0.13), weight: .semibold))
-                    .foregroundColor(.white.opacity(0.92))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                if nowPlaying.available && !nowPlaying.artist.isEmpty {
-                    Text(nowPlaying.artist)
-                        .font(.system(size: max(8, radius * 0.105), weight: .medium))
-                        .foregroundColor(.white.opacity(0.6))
-                        .lineLimit(1)
-                }
-            }
-            .frame(width: radius * 1.9)
-
-            // 进度条
-            VStack(spacing: radius * 0.03) {
-                GeometryReader { pg in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.22))
-                        Capsule().fill(ambient)
-                            .frame(width: pg.size.width * CGFloat(prog))
-                    }
-                    .frame(height: max(2.5, radius * 0.035))
-                }
-                .frame(height: max(2.5, radius * 0.035))
-                HStack {
-                    Text(Self.timeStr(nowPlaying.elapsed))
-                    Spacer()
-                    Text(Self.timeStr(nowPlaying.duration))
-                }
-                .font(.system(size: max(7, radius * 0.085), weight: .medium))
-                .monospacedDigit()
-                .foregroundColor(.white.opacity(0.55))
-            }
-            .frame(width: radius * 1.9)
-
-            // 播放控制：上一首 / 播放暂停 / 下一首
-            HStack(spacing: radius * 0.22) {
-                Button { nowPlaying.previous() } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.system(size: ctlSize * 0.42, weight: .bold))
-                        .foregroundColor(.white.opacity(0.85))
-                }
-                .buttonStyle(.plain)
-
-                Button { nowPlaying.playPause() } label: {
-                    ZStack {
-                        Circle().fill(ambient.opacity(0.95))
-                        Image(systemName: playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: ctlSize * 0.40, weight: .bold))
-                            .foregroundColor(.black.opacity(0.85))
-                    }
-                    .frame(width: ctlSize, height: ctlSize)
-                    .shadow(color: ambient.opacity(0.55), radius: 7)
-                }
-                .buttonStyle(.plain)
-
-                Button { nowPlaying.next() } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: ctlSize * 0.42, weight: .bold))
-                        .foregroundColor(.white.opacity(0.85))
-                }
-                .buttonStyle(.plain)
-            }
-            .frame(width: radius * 1.9)
-        }
-        .position(x: cx, y: cy)
-    }
-
-    /// 无封面时的黑白山水占位（参考图封面风格）
-    private var placeholderCover: some View {
-        GeometryReader { g in
-            let w = g.size.width
-            let h = g.size.height
-            ZStack {
-                LinearGradient(gradient: Gradient(colors: [
-                    Color(white: 0.92), Color(white: 0.72)
-                ]), startPoint: .top, endPoint: .bottom)
-                Path { p in
-                    p.move(to: CGPoint(x: 0, y: h))
-                    p.addLine(to: CGPoint(x: w * 0.30, y: h * 0.45))
-                    p.addLine(to: CGPoint(x: w * 0.58, y: h * 0.80))
-                    p.addLine(to: CGPoint(x: w * 0.82, y: h * 0.52))
-                    p.addLine(to: CGPoint(x: w, y: h * 0.74))
-                    p.addLine(to: CGPoint(x: w, y: h))
-                    p.closeSubpath()
-                }
-                .fill(Color(white: 0.34).opacity(0.55))
-                Circle()
-                    .fill(Color(white: 0.97).opacity(0.85))
-                    .frame(width: w * 0.20, height: w * 0.20)
-                    .position(x: w * 0.72, y: h * 0.28)
-            }
-        }
+    private func musicDisc(base: CGFloat, radius: CGFloat) -> some View {
+        // 原生音乐盘用浅色车机配色，封面保持清晰（solid）
+        let pal = settings.effectivePalette
+        let diameter = radius * 2
+        return MusicDialView(size: diameter,
+                             batteryLevel: battery.level,
+                             charging: battery.charging,
+                             palette: pal,
+                             lightFace: false,
+                             skin: settings.skin,
+                             lyricsEnabled: settings.lyricsEnabled,
+                             face: settings.musicFace,
+                             lyricSizeStep: settings.lyricSizeStep,
+                             lyricRainbow: settings.lyricRainbow,
+                             lyricMarquee: settings.lyricMarquee,
+                             lyricDelayStep: settings.lyricDelayStep,
+                             haloStyle: settings.currentSkinFx,
+                             transparency: .solid)
     }
 
     // MARK: - 底部黑色状态栏
@@ -492,78 +394,6 @@ struct AppleCarDashboardView: View {
         }
     }
 
-    // MARK: - 卡通宠物（可拖动）
-
-    private func petView(W: CGFloat, H: CGFloat, base: CGFloat) -> some View {
-        Group {
-            if let style = petStyle {
-                let size = base * 0.13
-                let px = petBehavior.hasCustomPos
-                    ? W * CGFloat(petBehavior.displayPosX ?? 0.31)
-                    : W * 0.31
-                let py = petBehavior.hasCustomPos
-                    ? H * CGFloat(petBehavior.displayPosY ?? 0.70)
-                    : H * 0.70
-                PetFaceView(fx: dynFx,
-                            behavior: petBehavior,
-                            speed: loc.speedKmh,
-                            size: size,
-                            accent: petAccent,
-                            style: style,
-                            showStats: settings.petStatsEffective,
-                            showBubbles: settings.petBubblesEffective)
-                    .position(x: px, y: py)
-                    .gesture(
-                        DragGesture(coordinateSpace: .named("carSpace"))
-                            .onChanged { g in
-                                petBehavior.moveTo(
-                                    nx: Double(max(0.06, min(0.94, g.location.x / max(1, W)))),
-                                    ny: Double(max(0.16, min(0.86, g.location.y / max(1, H)))))
-                            }
-                    )
-            }
-        }
-    }
-
-    // MARK: - 宠物配置解析（与 SpeedometerView 一致）
-
-    private var petStyle: String? {
-        let s = CustomSkinManager.shared.skin?.petFace ?? ""
-        if s == "0" || s == "off" || s == "false" { return nil }
-        if !s.isEmpty { return (s == "1" || s == "true") ? "robot" : s }
-        return settings.petFaceEnabled ? settings.petFaceStyle : nil
-    }
-
-    private var petAccent: Color? {
-        let hex = settings.petColorEffective.isEmpty
-            ? (CustomSkinManager.shared.skin?.accent ?? "")
-            : settings.petColorEffective
-        guard !hex.isEmpty else { return nil }
-        return Self.color(hex: hex)
-    }
-
-    private func syncPet() {
-        petBehavior.configure(
-            skinAuto: CustomSkinManager.shared.skin?.petAuto ?? "",
-            skinStats: CustomSkinManager.shared.skin?.petStats ?? "",
-            skinBubbles: CustomSkinManager.shared.skin?.petBubbles ?? "",
-            appAuto: settings.petAutoEnabled,
-            appStats: settings.petStatsEnabled,
-            appBubbles: settings.petBubblesEnabled,
-            lines: settings.petLinesEffective
-        )
-        petBehavior.update(speed: loc.speedKmh)
-    }
-
-    private static func color(hex: String) -> Color? {
-        var h = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        if h.hasPrefix("#") { h.removeFirst() }
-        guard h.count == 6, let v = UInt32(h, radix: 16) else { return nil }
-        return Color(red: Double((v >> 16) & 0xff) / 255,
-                     green: Double((v >> 8) & 0xff) / 255,
-                     blue: Double(v & 0xff) / 255)
-    }
-
     // MARK: - 数据辅助
 
     private var speedKmh: Double { loc.speedKmh }
@@ -588,64 +418,11 @@ struct AppleCarDashboardView: View {
         f.dateFormat = "HH:mm"
         return f.string(from: Date())
     }
-    private static func timeStr(_ t: TimeInterval) -> String {
-        guard t.isFinite, t > 0 else { return "0:00" }
-        let total = Int(t)
-        return String(format: "%d:%02d", total / 60, total % 60)
-    }
     /// 角度归一到 [0,360)
     private static func normAngle(_ h: Double) -> Double {
         guard h.isFinite else { return 0 }
         var v = h.truncatingRemainder(dividingBy: 360)
         if v < 0 { v += 360 }
         return v
-    }
-    private static func cardinal(_ h: Double) -> String {
-        let names = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"]
-        let v = normAngle(h)
-        return names[Int((v / 45).rounded()) % 8]
-    }
-
-    // MARK: - 封面取色
-
-    private func refreshAmbient() {
-        guard let img = nowPlaying.artwork else { return }
-        if let c = Self.averageColor(img) {
-            withAnimation(.easeInOut(duration: 0.5)) { ambient = c }
-        }
-    }
-
-    private static func averageColor(_ image: UIImage) -> Color? {
-        let size = CGSize(width: 8, height: 8)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let img = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let cg = img.cgImage,
-              let data = cg.dataProvider?.data,
-              let ptr = CFDataGetBytePtr(data) else { return nil }
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
-        let count = 64
-        for i in 0..<count {
-            let off = i * 4
-            r += CGFloat(ptr[off]) / 255
-            g += CGFloat(ptr[off + 1]) / 255
-            b += CGFloat(ptr[off + 2]) / 255
-        }
-        r /= CGFloat(count); g /= CGFloat(count); b /= CGFloat(count)
-        func lift(_ v: CGFloat) -> CGFloat { min(1, v * 1.05 + 0.18) }
-        return Color(red: lift(r), green: lift(g), blue: lift(b))
-    }
-}
-
-/// 导航箭头形状（尖端朝上，尾部内凹）——方向按钮用
-private struct ArrowShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let w = rect.width, h = rect.height
-        p.move(to: CGPoint(x: w * 0.5, y: 0))
-        p.addLine(to: CGPoint(x: w, y: h))
-        p.addLine(to: CGPoint(x: w * 0.5, y: h * 0.72))
-        p.addLine(to: CGPoint(x: 0, y: h))
-        p.closeSubpath()
-        return p
     }
 }
