@@ -12,16 +12,58 @@ import SwiftUI
 
 struct SkyThemeOverlay: View {
     @ObservedObject private var sky = SkyThemeService.shared
-    /// 叠加层高度占屏幕比例（横屏车机建议 0.38~0.46）
-    var heightRatio: CGFloat = 0.42
+    /// 【v2.18.45】天空强度：0=淡雅(默认,不挡POI) 1=标准 2=浓郁
+    @ObservedObject private var settings = AppSettings.shared
     /// 顶部起始偏移（避开状态栏区域）
     var topInset: CGFloat = 0
+
+    /// 强度对应的带高比例 / 遮罩淡出曲线 / 整体不透明度
+    /// 淡雅档：只占顶部约 26%，48% 处就降到 20%、68% 归零——中部 POI 完全清晰。
+    private var bandRatio: CGFloat {
+        switch settings.skyThemeIntensity {
+        case 2: return 0.42        // 浓郁：接近原效果
+        case 1: return 0.32        // 标准
+        default: return 0.26       // 淡雅（默认）
+        }
+    }
+    private var imageOpacity: Double {
+        switch settings.skyThemeIntensity {
+        case 2: return 0.85
+        case 1: return 0.74
+        default: return 0.66
+        }
+    }
+    private var maskStops: [Gradient.Stop] {
+        switch settings.skyThemeIntensity {
+        case 2:  // 浓郁：顶部满 → 45% 仍 0.85 → 72% 0.5 → 底 0
+            return [
+                .init(color: .black.opacity(1.0), location: 0.0),
+                .init(color: .black.opacity(0.85), location: 0.45),
+                .init(color: .black.opacity(0.5),  location: 0.72),
+                .init(color: .black.opacity(0.0),  location: 1.0)
+            ]
+        case 1:  // 标准：顶部满 → 35% 0.8 → 58% 0.32 → 80% 0
+            return [
+                .init(color: .black.opacity(1.0), location: 0.0),
+                .init(color: .black.opacity(0.8),  location: 0.35),
+                .init(color: .black.opacity(0.32), location: 0.58),
+                .init(color: .black.opacity(0.0),  location: 0.80)
+            ]
+        default: // 淡雅：顶部 0.92 → 25% 0.6 → 48% 0.18 → 68% 0（快速淡出，不压 POI）
+            return [
+                .init(color: .black.opacity(0.92), location: 0.0),
+                .init(color: .black.opacity(0.6),  location: 0.25),
+                .init(color: .black.opacity(0.18), location: 0.48),
+                .init(color: .black.opacity(0.0),  location: 0.68)
+            ]
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
             let W = geo.size.width
             let H = geo.size.height
-            let bandH = H * heightRatio
+            let bandH = H * bandRatio
             let period = sky.effectivePeriod
 
             VStack(spacing: 0) {
@@ -31,20 +73,12 @@ struct SkyThemeOverlay: View {
                         .scaledToFill()
                         .frame(width: W, height: bandH)
                         .clipped()
-                        // 垂直渐变遮罩：顶部完全显示 → 下缘淡出，山峰自然融进路网
+                        // 垂直渐变遮罩：顶部显示 → 快速淡出，山峰自然融进路网、不挡 POI
                         .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black.opacity(1.0), location: 0.0),
-                                    .init(color: .black.opacity(0.95), location: 0.45),
-                                    .init(color: .black.opacity(0.55), location: 0.72),
-                                    .init(color: .black.opacity(0.0), location: 1.0)
-                                ],
-                                startPoint: .top, endPoint: .bottom
-                            )
+                            LinearGradient(stops: maskStops,
+                                           startPoint: .top, endPoint: .bottom)
                         )
-                        // 轻微降低不透明度，让底图路网隐约透出，不喧宾夺主
-                        .opacity(0.88)
+                        .opacity(imageOpacity)
                 }
                 Spacer(minLength: 0)
             }

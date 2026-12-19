@@ -206,6 +206,11 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(skyThemeEnabled, forKey: "gpstracker.skyTheme") }
     }
 
+    /// 【v2.18.45】天空强度：0=淡雅(默认,不挡POI) 1=标准 2=浓郁。老用户升级无此 key → 默认淡雅。
+    @Published var skyThemeIntensity: Int {
+        didSet { UserDefaults.standard.set(skyThemeIntensity, forKey: "gpstracker.skyIntensity") }
+    }
+
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
         guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
@@ -539,6 +544,8 @@ final class AppSettings: ObservableObject {
         carMachineEnabled = (UserDefaults.standard.object(forKey: "gpstracker.carMachine") as? Bool) ?? false
         // 【v2.18.43】六时段山水天空主题默认开（仅车机风下渲染）
         skyThemeEnabled = (UserDefaults.standard.object(forKey: "gpstracker.skyTheme") as? Bool) ?? true
+        // 【v2.18.45】天空强度默认淡雅(0)；老用户无此 key → 落到 0，解决山水遮挡地图问题
+        skyThemeIntensity = UserDefaults.standard.object(forKey: "gpstracker.skyIntensity") as? Int ?? 0
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {

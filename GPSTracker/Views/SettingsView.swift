@@ -670,6 +670,15 @@ struct SettingsView: View {
                         Text("车机地图顶部叠加原创水墨山水，随本地时间自动切换早晨/日出/白昼/落日/黄昏/夜间。下方点选可手动预览，选「自动」恢复跟随时间")
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                         if settings.skyThemeEnabled {
+                            // 【v2.18.45】天空强度：淡雅(默认,不挡地图)/标准/浓郁
+                            HStack {
+                                label("slider.horizontal.3", "天空强度")
+                                Spacer()
+                                SegmentedTune(options: [("淡雅", 0), ("标准", 1), ("浓郁", 2)],
+                                              selection: $settings.skyThemeIntensity, width: 200)
+                            }
+                            Text("淡雅只在顶部露一条窄带、POI 清晰；浓郁接近整片山水（可能压住地图标签）")
+                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                             skyThemePicker
                         }
                     }

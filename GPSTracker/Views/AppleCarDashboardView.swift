@@ -96,9 +96,9 @@ struct AppleCarDashboardView: View {
             let gpsWeak: Bool = loc.signalLevel == .weak || loc.signalLevel == .none || loc.signalLevel == .denied
 
             ZStack {
-                // ===== 【v2.18.43】六时段山水天空叠加层（最底层，地图之上、UI之下）=====
+                // ===== 【v2.18.45】六时段山水天空叠加层（强度档位内部读取，默认淡雅不挡地图）=====
                 if settings.skyThemeEnabled {
-                    SkyThemeOverlay(heightRatio: 0.44, topInset: 0)
+                    SkyThemeOverlay(topInset: 0)
                 }
 
                 // ===== 顶部：时间（居中）+ 环境温度（右上）+ GPS（左上）=====
