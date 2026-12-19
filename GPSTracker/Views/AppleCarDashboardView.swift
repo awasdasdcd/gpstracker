@@ -76,11 +76,10 @@ struct AppleCarDashboardView: View {
             let scx = speedPX >= 0 ? W * CGFloat(speedPX) : defSpeedX
             let scy = speedPY >= 0 ? H * CGFloat(speedPY) : defSpeedY
 
-            // 地图可视区中心：方向车标落这里，随屏幕动态计算
-            let leftEdge = W * 0.098 + base * 0.135
-            let rightEdge = W - discR * 1.18
-            let puckX = (leftEdge + rightEdge) * 0.5
-            let puckY = (H - botH) * 0.475
+            // 【v2.18.38】方向车标高德蓝点共用同一锚点，严格重合（此前一个按像素算、一个用高德默认锚点，分成两个标记）
+            let puckAnchor = CarPuckAnchor.point(width: W, height: H)
+            let puckX = puckAnchor.x * W
+            let puckY = puckAnchor.y * H
 
             ZStack {
                 // ===== 顶部：时间（居中）+ 环境温度（右上）+ GPS（左上）=====
@@ -112,6 +111,10 @@ struct AppleCarDashboardView: View {
 
                 // ===== 中间地图方向车标（原生 LocalHeadingPuck，点击回中）=====
                 directionPuck(x: puckX, y: puckY, size: base * 0.125)
+                    .allowsHitTesting(true)
+
+                // ===== 【v2.18.38】地图俯角调节：−/+ 按钮，读数实时 =====
+                tiltControls(base: base, W: W, H: H)
                     .allowsHitTesting(true)
 
                 // ===== 右侧原生音乐盘（可拖拽 + 双指缩放）=====
@@ -320,6 +323,41 @@ struct AppleCarDashboardView: View {
         .buttonStyle(.plain)
         .position(x: x, y: y)
         .accessibilityLabel("地图回中，当前朝向 \(Int(Self.normAngle(loc.heading))) 度")
+    }
+
+    // MARK: - 【v2.18.38】地图俯角调节按钮（−/+，读数实时）
+
+    private func tiltControls(base: CGFloat, W: CGFloat, H: CGFloat) -> some View {
+        // 放在中间车标正下方偏右，避开速度卡（左）与音乐盘（右）
+        let btn = max(28, base * 0.052)
+        let cx = W * 0.5
+        let cy = (H - base * 0.105) * 0.475 + base * 0.125
+        return VStack(spacing: 5) {
+            tiltButton(system: "minus", size: btn) { mapCtl.adjustTilt(-5) }
+            Text("俯角 \(Int(mapCtl.cameraTilt))°")
+                .font(.system(size: max(8, base * 0.026), weight: .semibold))
+                .monospacedDigit()
+                .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            tiltButton(system: "plus", size: btn) { mapCtl.adjustTilt(5) }
+        }
+        .position(x: cx, y: cy + btn * 1.15)
+    }
+
+    private func tiltButton(system: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(Color.black.opacity(0.5))
+                Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.8)
+                Image(systemName: system)
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            .frame(width: size, height: size)
+            .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 右侧原生音乐盘（可拖拽 + 双指缩放，位置由外部控制）

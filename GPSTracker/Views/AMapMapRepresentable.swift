@@ -27,6 +27,10 @@ struct AMapMapRepresentable: UIViewRepresentable {
     /// 【v2.18.37 车机方向根治】车机风横屏下车头朝上：静止也持续恢复 followWithHeading，
     /// 不受 speedKmh>1 门槛限制，地图始终以车头为屏幕正上方，避免手动拖动/静止后停在某角度看起来"歪/偏移"。
     var forceHeadingUp: Bool = false
+    /// 【v2.18.38】高德原生蓝点的屏幕锚点（归一化比例）。设置后蓝点落在此处，与 SwiftUI 火箭重合。
+    var puckAnchor: CGPoint? = nil
+    /// 【v2.18.38】地图俯角（用户 +/- 调节）。forceHeadingUp 时接管动态视角，使用本值。
+    var cameraTilt: Float = 58
 
     /// 车道级默认缩放级别（高德 3~20，越大越近）
     static let defaultZoom: Float = 18.5
@@ -82,9 +86,28 @@ struct AMapMapRepresentable: UIViewRepresentable {
             c.cameraApplied = true
             // 车头朝上 + 连续跟随（高德内部完成 GCJ-02 转换与旋转）
             AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
-            // 【v2.1.8 巡航低视角】俯仰角 55→58：镜头更贴地、3D 建筑更立体，模拟巡航/行车记录仪效果
-            setNumber(uiView, "cameraDegree", 58)
+            // 【v2.18.38】俯角用用户设定值（默认 58，车机风可 +/- 调节）
+            setNumber(uiView, "cameraDegree", cameraTilt)
             setNumber(uiView, "zoomLevel", Self.defaultZoom)
+            // 【v2.18.38】把高德原生蓝点钉到与 SwiftUI 火箭相同的锚点，两者合一
+            if let a = puckAnchor {
+                AMapBridge.setProperty(uiView, "screenAnchor", NSValue(cgPoint: a))
+                c.appliedAnchor = a
+            }
+        }
+        // 【v2.18.38】锚点变化（横竖屏切换）时重新钉蓝点
+        if let a = puckAnchor {
+            let prev = c.appliedAnchor
+            let changed = prev == nil || abs((prev?.x ?? 0) - a.x) > 0.005 || abs((prev?.y ?? 0) - a.y) > 0.005
+            if changed {
+                AMapBridge.setProperty(uiView, "screenAnchor", NSValue(cgPoint: a))
+                c.appliedAnchor = a
+            }
+        }
+        // 【v2.18.38】倾角变化（用户点 +/-）时写入；车机风用手动值，不让动态视角覆盖
+        if forceHeadingUp, c.appliedTilt != cameraTilt {
+            c.appliedTilt = cameraTilt
+            setNumber(uiView, "cameraDegree", cameraTilt)
         }
         // 时间跨越白天/夜晚时自动切换底图（例如 18:00 到点、清晨 6:00 到点）
         let night = Self.isNighttime()
@@ -188,7 +211,10 @@ struct AMapMapRepresentable: UIViewRepresentable {
         if c.lastDynDegree != dRound || c.lastDynZoom != zRound {
             c.lastDynDegree = dRound
             c.lastDynZoom = zRound
-            setNumber(obj, "cameraDegree", dRound)
+            // 【v2.18.38】车机风俯角由用户手动控制，动态视角只调缩放，绝不回写 cameraDegree
+            if !forceHeadingUp {
+                setNumber(obj, "cameraDegree", dRound)
+            }
             setNumber(obj, "zoomLevel", zRound)
         }
     }
@@ -211,6 +237,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
         var lastDynZoom: Float = 0
         var cameraApplied = false     // cameraDegree/zoomLevel 是否已延后设置
         var skipCamera = false        // 降级创建时跳过 cameraDegree（避免裸对象 weak 崩溃）
+        var appliedAnchor: CGPoint? = nil  // v2.18.38 高德蓝点当前锚点
+        var appliedTilt: Float = -1        // v2.18.38 上次写入的手动俯角
         // 跟随、车头朝上、坐标转换全部由 SDK 内部处理，不设 delegate，
         // 避免依赖不同 SDK 版本的方法签名。
     }

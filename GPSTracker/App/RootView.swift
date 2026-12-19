@@ -40,6 +40,8 @@ struct RootView: View {
     @ObservedObject private var trips = TripHistoryService.shared
     /// 【v2.18.26】动态特效事件源（只读速度/事件，驱动纯视觉叠加层）
     @ObservedObject private var dynFx = DynamicFxService.shared
+    /// 【v2.18.38】地图俯角（车机风 +/- 调节），变化驱动底图重绘
+    @ObservedObject private var mapCtl = MapController.shared
     @State private var tab: MainTab = .speedometer
     @State private var showNaviSearch = false
     /// 【v2.18.10 崩溃修复 · iOS 15】开屏 SplashView 内部有数十个定时器 + withAnimation
@@ -86,7 +88,11 @@ struct RootView: View {
                                    mapMode: tab == .map,
                                    // 【v2.18.37】车机风横屏：地图强制车头朝上，静止也不丢失跟随，
                                    // 与中间固定朝上的车标统一参考系，根治方向歪/地图偏移。
-                                   forceHeadingUp: settings.carMachineEnabled && landscape && !navigating)
+                                   forceHeadingUp: settings.carMachineEnabled && landscape && !navigating,
+                                   // 【v2.18.38】车机风：高德蓝点钉到与 SwiftUI 火箭相同的锚点；倾角用用户设定值
+                                   puckAnchor: settings.carMachineEnabled && landscape
+                                       ? CarPuckAnchor.point(width: geo.size.width, height: geo.size.height) : nil,
+                                   cameraTilt: mapCtl.cameraTilt)
                             .ignoresSafeArea()
                     }
                 } else {

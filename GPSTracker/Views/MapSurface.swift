@@ -1,6 +1,23 @@
 import SwiftUI
 import CoreLocation
 
+/// 【v2.18.38】车机横屏车标锚点：SwiftUI 火箭与高德原生蓝点共用同一个屏幕比例坐标，
+/// 让两者严格重合（此前火箭按像素算、蓝点用高德默认锚点，两个标记分开显示）。
+enum CarPuckAnchor {
+    /// 返回归一化的屏幕比例坐标（0~1）。与 AppleCarDashboardView 里车标位置公式保持一致。
+    static func point(width W: CGFloat, height H: CGFloat) -> CGPoint {
+        let base = min(min(W, H), 620)
+        let discR = base * 0.255
+        let botH = base * 0.105
+        let leftEdge = W * 0.098 + base * 0.135
+        let rightEdge = W - discR * 1.18
+        let puckX = (leftEdge + rightEdge) * 0.5
+        let puckY = (H - botH) * 0.475
+        return CGPoint(x: W > 0 ? puckX / W : 0.5,
+                       y: H > 0 ? puckY / H : 0.475)
+    }
+}
+
 /// 底图 + 原版那种"中间开窗、四周雾化"的边缘处理 + 底部的方位尺
 struct MapSurface: View {
 
@@ -16,6 +33,10 @@ struct MapSurface: View {
     var mapMode: Bool = false
     /// 【v2.18.37】车机风横屏：强制地图车头朝上（静止也保持跟随）
     var forceHeadingUp: Bool = false
+    /// 【v2.18.38】高德原生蓝点的屏幕锚点（归一化比例），与 SwiftUI 火箭重合
+    var puckAnchor: CGPoint? = nil
+    /// 【v2.18.38】地图俯角（用户手动调节）
+    var cameraTilt: Float = 58
 
     @EnvironmentObject private var loc: LocationService
     @ObservedObject private var mapCtl = MapController.shared
@@ -36,7 +57,9 @@ struct MapSurface: View {
                                          mapTypeMode: mapTypeMode,
                                          dynamicFollowView: dynamicFollowView,
                                          autoFollow: !mapMode,
-                                         forceHeadingUp: forceHeadingUp)
+                                         forceHeadingUp: forceHeadingUp,
+                                         puckAnchor: puckAnchor,
+                                         cameraTilt: cameraTilt)
                 } else {
                     // Apple 地图降级时才用 SwiftUI 固定车标
                     mapKitLayer
