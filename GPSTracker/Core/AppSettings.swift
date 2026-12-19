@@ -177,6 +177,18 @@ final class AppSettings: ObservableObject {
     @Published var petFaceSize: Double {
         didSet { UserDefaults.standard.set(petFaceSize, forKey: "gpstracker.petSize") }
     }
+    /// 【v2.18.30】QQ 宠物式自主活动（漫步/伸懒腰/打哈欠），默认开。皮肤 petAuto 显式值优先。
+    @Published var petAutoEnabled: Bool {
+        didSet { UserDefaults.standard.set(petAutoEnabled, forKey: "gpstracker.petAuto") }
+    }
+    /// 心情/饱食/活力状态条，默认开。皮肤 petStats 显式值优先。
+    @Published var petStatsEnabled: Bool {
+        didSet { UserDefaults.standard.set(petStatsEnabled, forKey: "gpstracker.petStats") }
+    }
+    /// 气泡台词，默认开。皮肤 petBubbles 显式值优先。
+    @Published var petBubblesEnabled: Bool {
+        didSet { UserDefaults.standard.set(petBubblesEnabled, forKey: "gpstracker.petBubbles") }
+    }
 
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
@@ -502,6 +514,10 @@ final class AppSettings: ObservableObject {
         petFaceStyle = (pstyle == "cat") ? "cat" : "robot"
         let psize = UserDefaults.standard.double(forKey: "gpstracker.petSize")
         petFaceSize = psize > 0 ? psize : 0.52
+        // 【v2.18.30】QQ 宠物式行为开关，均默认开
+        petAutoEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petAuto") as? Bool) ?? true
+        petStatsEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petStats") as? Bool) ?? true
+        petBubblesEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petBubbles") as? Bool) ?? true
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
@@ -733,6 +749,24 @@ final class AppSettings: ObservableObject {
     var currentDecorDoc: DecorDoc? {
         CustomSkinManager.shared.skin?.decorDoc
     }
+
+    // MARK: - 【v2.18.30】宠物皮肤接口：皮肤显式值优先，否则 App 全局设置
+    private func petFlag(_ raw: String?, app: Bool) -> Bool {
+        guard let s = raw?.lowercased(), !s.isEmpty else { return app }
+        if s == "0" || s == "off" || s == "false" { return false }
+        if s == "1" || s == "on" || s == "true" { return true }
+        return app
+    }
+    var petAutoEffective: Bool { petFlag(CustomSkinManager.shared.skin?.petAuto, app: petAutoEnabled) }
+    var petStatsEffective: Bool { petFlag(CustomSkinManager.shared.skin?.petStats, app: petStatsEnabled) }
+    var petBubblesEffective: Bool { petFlag(CustomSkinManager.shared.skin?.petBubbles, app: petBubblesEnabled) }
+    /// 宠物位置（相对左盘中心的盘半径倍数），皮肤显式值优先
+    var petPosXEffective: Double { CustomSkinManager.shared.skin?.petX ?? -0.50 }
+    var petPosYEffective: Double { CustomSkinManager.shared.skin?.petY ?? 0.62 }
+    /// 宠物主题色 hex（空=按样式默认）
+    var petColorEffective: String { CustomSkinManager.shared.skin?.petColor ?? "" }
+    /// 宠物自定义台词（皮肤包提供）
+    var petLinesEffective: [String] { CustomSkinManager.shared.skin?.petLines ?? [] }
 
     /// 【v2.2.1】背景交互：点击开窗外的氛围区，循环切换下一套内置成套皮肤。
     /// 跳过用户已删除的皮肤；网址皮肤(非内置)则从第一套开始。即时生效，无需重启。

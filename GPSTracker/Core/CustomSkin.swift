@@ -79,6 +79,22 @@ struct CustomSkin: Equatable {
     /// 【v2.18.27】宠物表情大小占表盘半径比例（0=默认0.52；范围建议 0.3~0.8）。
     var petSize: Double = 0
 
+    // MARK: - 【v2.18.30】宠物皮肤接口（做皮肤时顺带配宠物）
+    /// 宠物主题色（十六进制）。空=按样式取默认（robot 青 / cat 橘）。
+    var petColor: String = ""
+    /// 宠物位置：相对左盘中心的偏移，单位=盘半径倍数。默认 (-0.50, +0.62)=左下让开数字。
+    /// 皮肤作者可调，例如 (-0.5, 0.6) 靠左下、(0.55, 0.55) 靠右下。
+    var petX: Double = -0.50
+    var petY: Double = 0.62
+    /// 自主活动开关："1"/"on"=开（默认），"0"/"off"=关。空=跟随 App 全局设置。
+    var petAuto: String = ""
+    /// 状态条（心情/饱食/活力）开关："1"/"on"=开（默认），"0"/"off"=关。空=跟随全局。
+    var petStats: String = ""
+    /// 气泡台词开关："1"/"on"=开（默认），"0"/"off"=关。空=跟随全局。
+    var petBubbles: String = ""
+    /// 自定义气泡台词（可选）。皮肤作者可写专属口吻；空=用内置台词库。
+    var petLines: [String] = []
+
     /// 解码后的装饰文档（供渲染层直接消费）。
     /// 【v2.12.2】运行时兜底：旧存档/已导入皮肤可能没存 decorJSON（网页动态字靠 HTML 覆盖层读不到），
     /// 这里按皮肤名或壁纸名关键词命中内置装饰，这样老用户无需重新导入即可显示装饰字。
@@ -311,7 +327,11 @@ final class CustomSkinManager: ObservableObject {
             // 【v2.18.26】动态特效字段
             "particle": s.particle, "particleCount": s.particleCount,
             "particleSpeed": s.particleSpeed, "speedReactive": s.speedReactive,
-            "triggerFx": s.triggerFx, "petFace": s.petFace, "petSize": s.petSize
+            "triggerFx": s.triggerFx, "petFace": s.petFace, "petSize": s.petSize,
+            // 【v2.18.30】宠物皮肤接口
+            "petColor": s.petColor, "petX": s.petX, "petY": s.petY,
+            "petAuto": s.petAuto, "petStats": s.petStats, "petBubbles": s.petBubbles,
+            "petLines": s.petLines
         ]
         if let dj = s.decorJSON { dict["decorJSON"] = dj }
         return dict
@@ -357,6 +377,16 @@ final class CustomSkinManager: ObservableObject {
         if let pf = d["petFace"] as? Bool, pf { s.petFace = "robot" }
         if let pz = d["petSize"] as? Double { s.petSize = pz }
         else if let pzi = d["petSize"] as? Int { s.petSize = Double(pzi) }
+        // 【v2.18.30】宠物皮肤接口
+        s.petColor = d["petColor"] as? String ?? ""
+        if let px = d["petX"] as? Double { s.petX = px }
+        else if let pxi = d["petX"] as? Int { s.petX = Double(pxi) }
+        if let py = d["petY"] as? Double { s.petY = py }
+        else if let pyi = d["petY"] as? Int { s.petY = Double(pyi) }
+        s.petAuto = d["petAuto"] as? String ?? ""
+        s.petStats = d["petStats"] as? String ?? ""
+        s.petBubbles = d["petBubbles"] as? String ?? ""
+        s.petLines = d["petLines"] as? [String] ?? []
         s.speedReactive = d["speedReactive"] as? String ?? ""
         s.triggerFx = d["triggerFx"] as? String ?? ""
         // 兼容两种命名：needleStyle / needleShape（皮肤作者可能用后者）
@@ -664,6 +694,18 @@ final class CustomSkinManager: ObservableObject {
         }
         if let pzs = SkinJSParser.string(m, key: "petSize") ?? SkinJSParser.string(d, key: "petSize"),
            let pz = Double(pzs) { s.petSize = pz }
+        // 【v2.18.30】宠物皮肤接口：颜色/位置/行为开关/自定义台词
+        s.petColor = SkinJSParser.string(m, key: "petColor") ?? SkinJSParser.string(d, key: "petColor") ?? ""
+        if let pxs = SkinJSParser.string(m, key: "petX") ?? SkinJSParser.string(d, key: "petX"),
+           let px = Double(pxs) { s.petX = px }
+        if let pys = SkinJSParser.string(m, key: "petY") ?? SkinJSParser.string(d, key: "petY"),
+           let py = Double(pys) { s.petY = py }
+        s.petAuto = SkinJSParser.string(m, key: "petAuto") ?? SkinJSParser.string(d, key: "petAuto") ?? ""
+        s.petStats = SkinJSParser.string(m, key: "petStats") ?? SkinJSParser.string(d, key: "petStats") ?? ""
+        s.petBubbles = SkinJSParser.string(m, key: "petBubbles") ?? SkinJSParser.string(d, key: "petBubbles") ?? ""
+        s.petLines = SkinJSParser.array(m, key: "petLines").isEmpty
+            ? SkinJSParser.array(d, key: "petLines")
+            : SkinJSParser.array(m, key: "petLines")
         // 四季皮肤对象里的 weather 也能反推粒子（snow→snow 等），仅当 particle 缺省时
         if s.particle.isEmpty {
             let w = SkinJSParser.string(m, key: "weather") ?? ""

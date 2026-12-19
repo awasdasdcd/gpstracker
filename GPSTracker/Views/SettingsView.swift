@@ -679,7 +679,22 @@ struct SettingsView: View {
                                 Slider(value: $settings.petFaceSize, in: 0.3...0.8, step: 0.01)
                                     .tint(Theme.cyan)
                             }
-                            Text("注：若当前皮肤包自带宠物字段，则以皮肤设定为准")
+                            // 【v2.18.30】QQ 宠物式行为开关
+                            Toggle("自主活动（漫步/伸懒腰/打哈欠）", isOn: $settings.petAutoEnabled)
+                                .font(.system(size: 11)).tint(Theme.cyan)
+                            Toggle("状态条（心情/饱食/活力）", isOn: $settings.petStatsEnabled)
+                                .font(.system(size: 11)).tint(Theme.cyan)
+                            Toggle("气泡台词（随车速变化）", isOn: $settings.petBubblesEnabled)
+                                .font(.system(size: 11)).tint(Theme.cyan)
+                            HStack(spacing: 12) {
+                                Button("🍖 喂食") { PetBehaviorService.shared.feed() }
+                                Button("🎾 玩耍") { PetBehaviorService.shared.playWith() }
+                                Button("↺ 复位位置") { PetBehaviorService.shared.resetPos() }
+                            }
+                            .font(.system(size: 11))
+                            Text("Lv.\(PetBehaviorService.shared.level) · 陪伴 \(PetBehaviorService.shared.companionMinutes) 分钟 · 按住宠物可拖到任意位置")
+                                .font(.system(size: 9)).foregroundColor(Theme.textFaint)
+                            Text("注：若当前皮肤包自带 pet 字段，则以皮肤设定为准")
                                 .font(.system(size: 9)).foregroundColor(Theme.textFaint)
                         }
                     }
