@@ -32,6 +32,10 @@ struct AppleCarDashboardView: View {
     @State private var showClockTick = false
     private let clockTimer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
+    /// 【v2.18.40】超速警告灯闪烁节拍
+    @State private var alertBlink = false
+    private let alertTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+
     /// 方向按钮点击脉冲
     @State private var puckPulse = false
 
@@ -81,13 +85,17 @@ struct AppleCarDashboardView: View {
             let puckX = puckAnchor.x * W
             let puckY = puckAnchor.y * H
 
+            // 【v2.18.40】真实告警状态：超速（巡航限速）与 GPS 信号弱
+            let overSpeed = cruise.isOverSpeed
+            let gpsWeak: Bool = loc.signalLevel == .weak || loc.signalLevel == .none || loc.signalLevel == .denied
+
             ZStack {
                 // ===== 顶部：时间（居中）+ 环境温度（右上）+ GPS（左上）=====
                 topBar(W: W, base: base, y: topY)
                     .allowsHitTesting(false)
 
                 // ===== 左侧简洁速度卡（可拖拽 + 双指缩放）=====
-                speedCard(base: base, limit: cruise.speedLimit)
+                speedCard(base: base, limit: cruise.speedLimit, overSpeed: overSpeed)
                     .scaleEffect(speedScale)
                     .position(x: scx, y: scy)
                     .simultaneousGesture(
@@ -144,13 +152,14 @@ struct AppleCarDashboardView: View {
                 bottomBar(W: W, H: H, height: botH)
                     .allowsHitTesting(false)
 
-                // ===== 屏幕左右边缘警告灯 =====
-                edgeWarnings(W: W, H: H)
+                // ===== 屏幕左右边缘警告灯（接真实超速/GPS信号）=====
+                edgeWarnings(W: W, H: H, overSpeed: overSpeed, gpsWeak: gpsWeak)
                     .allowsHitTesting(false)
             }
             .coordinateSpace(name: "carSpace")
             .onAppear { restoreLayout() }
             .onReceive(clockTimer) { _ in showClockTick.toggle() }
+            .onReceive(alertTimer) { _ in alertBlink.toggle() }
         }
     }
 
@@ -227,9 +236,12 @@ struct AppleCarDashboardView: View {
 
     // MARK: - 左侧简洁速度卡（内容；位置由外部 position 控制以便拖拽）
 
-    private func speedCard(base: CGFloat, limit: Int?) -> some View {
+    private func speedCard(base: CGFloat, limit: Int?, overSpeed: Bool) -> some View {
         let spd = settings.unit.value(fromKmh: loc.speedKmh)
         let rpm = Self.rpmText(speedKmh: loc.speedKmh)
+        // 【v2.18.40】超速时数字/描边转红并随节拍脉冲
+        let alertColor = Color(red: 0.92, green: 0.20, blue: 0.24)
+        let speedColor = overSpeed ? alertColor : Color(red: 0.12, green: 0.14, blue: 0.17)
         return ZStack(alignment: .top) {
             VStack(spacing: base * 0.012) {
                 // 顶部圆角方框图标
@@ -247,7 +259,8 @@ struct AppleCarDashboardView: View {
                 Text(String(format: "%d", Int(spd.rounded())))
                     .font(.system(size: base * 0.145, weight: .regular, design: .rounded))
                     .monospacedDigit()
-                    .foregroundColor(Color(red: 0.12, green: 0.14, blue: 0.17))
+                    .foregroundColor(speedColor)
+                    .opacity(overSpeed ? (alertBlink ? 1.0 : 0.55) : 1.0)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
 
@@ -432,19 +445,19 @@ struct AppleCarDashboardView: View {
 
             Spacer(minLength: 4)
 
-            Text("A").font(.system(size: max(10, height * 0.26), weight: .bold)).foregroundColor(.white.opacity(0.9))
+            // 【v2.18.40】真实电量：替换原假油量条 E—F/油滴/A/2H
+            batteryIndicator(width: W * 0.10, height: height)
             Spacer(minLength: 4)
-            HStack(spacing: 3) {
-                Text("E").font(.system(size: max(7, height * 0.16))).foregroundColor(.white.opacity(0.7))
-                Capsule().fill(Color.white.opacity(0.6))
-                    .frame(width: W * 0.045, height: max(2, height * 0.055))
-                Text("F").font(.system(size: max(7, height * 0.16))).foregroundColor(.white.opacity(0.7))
-                Image(systemName: "drop.fill")
-                    .font(.system(size: max(9, height * 0.2)))
-                    .foregroundColor(.white.opacity(0.8))
+
+            // 真实 GPS 信号档位（替换假 "A"）
+            VStack(spacing: 0) {
+                Image(systemName: signalIcon)
+                    .font(.system(size: max(10, height * 0.26), weight: .semibold))
+                    .foregroundColor(signalColor)
+                Text("GPS")
+                    .font(.system(size: max(6, height * 0.13)))
+                    .foregroundColor(.white.opacity(0.55))
             }
-            Spacer(minLength: 4)
-            Text("2H").font(.system(size: max(10, height * 0.25), weight: .bold)).foregroundColor(.green)
         }
         .padding(.horizontal, W * 0.03)
         .frame(width: W, height: height)
@@ -454,23 +467,38 @@ struct AppleCarDashboardView: View {
 
     // MARK: - 屏幕边缘警告灯
 
-    private func edgeWarnings(W: CGFloat, H: CGFloat) -> some View {
+    private func edgeWarnings(W: CGFloat, H: CGFloat, overSpeed: Bool, gpsWeak: Bool) -> some View {
         ZStack {
+            // 左侧：超速警告灯（红闪），未超速则熄灭
             VStack(spacing: H * 0.03) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: max(9, W * 0.011)))
-                    .foregroundColor(.red)
-                    .shadow(color: .red.opacity(0.6), radius: 5)
+                if overSpeed {
+                    Image(systemName: "exclamationmark.octagon.fill")
+                        .font(.system(size: max(11, W * 0.013)))
+                        .foregroundColor(.red)
+                        .opacity(alertBlink ? 1.0 : 0.3)
+                        .shadow(color: .red.opacity(0.7), radius: 6)
+                    Text("超速")
+                        .font(.system(size: max(8, W * 0.010), weight: .bold))
+                        .foregroundColor(.red)
+                        .opacity(alertBlink ? 1.0 : 0.4)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, W * 0.006)
 
+            // 右侧：GPS 信号弱警告灯（橙色慢闪），信号正常则熄灭
             VStack(spacing: H * 0.03) {
-                Image(systemName: "exclamationmark.octagon.fill")
-                    .font(.system(size: max(9, W * 0.011)))
-                    .foregroundColor(.red)
-                    .shadow(color: .red.opacity(0.6), radius: 5)
-                Text("2H").font(.system(size: max(8, W * 0.011), weight: .bold)).foregroundColor(.green)
+                if gpsWeak {
+                    Image(systemName: "location.slash.fill")
+                        .font(.system(size: max(11, W * 0.013)))
+                        .foregroundColor(.orange)
+                        .opacity(alertBlink ? 0.9 : 0.45)
+                        .shadow(color: .orange.opacity(0.6), radius: 5)
+                    Text("GPS弱")
+                        .font(.system(size: max(8, W * 0.010), weight: .bold))
+                        .foregroundColor(.orange)
+                        .opacity(alertBlink ? 0.9 : 0.45)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, W * 0.006)
@@ -490,6 +518,54 @@ struct AppleCarDashboardView: View {
         if speedKmh < 40 { return "D2" }
         if speedKmh < 70 { return "D3" }
         return "D"
+    }
+
+    /// 【v2.18.40】真实电量指示：未知显示 --，否则百分比 + 电量条 + 充电闪电
+    private func batteryIndicator(width: CGFloat, height: CGFloat) -> some View {
+        let pct = battery.level
+        let known = pct >= 0
+        let fill: CGFloat = known ? max(0, min(1, CGFloat(pct) / 100)) : 0
+        let barColor: Color = !known ? .gray.opacity(0.6)
+            : pct <= 20 ? .red
+            : pct <= 45 ? .orange
+            : .green
+        return VStack(spacing: max(1, height * 0.06)) {
+            HStack(spacing: 3) {
+                if battery.charging {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: max(9, height * 0.20), weight: .semibold))
+                        .foregroundColor(.yellow)
+                }
+                Text(known ? "\(pct)%" : "--")
+                    .font(.system(size: max(10, height * 0.26), weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(.white.opacity(0.94))
+            }
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.18))
+                Capsule().fill(barColor)
+                    .frame(width: width * fill)
+            }
+            .frame(width: width, height: max(3, height * 0.09))
+        }
+    }
+
+    /// 【v2.18.40】真实 GPS 信号图标与颜色
+    private var signalIcon: String {
+        switch loc.signalLevel {
+        case .good: return "location.fill"
+        case .fair: return "location.fill"
+        case .weak: return "location"
+        default: return "location.slash"
+        }
+    }
+    private var signalColor: Color {
+        switch loc.signalLevel {
+        case .good: return .green
+        case .fair: return .yellow
+        case .weak: return .orange
+        default: return .red
+        }
     }
     private static func rpmText(speedKmh: Double) -> String {
         let r = 0.8 + min(6.2, max(0, speedKmh) / 22)
