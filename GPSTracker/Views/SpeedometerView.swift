@@ -115,11 +115,22 @@ struct SpeedometerView: View {
         // 【v2.11.5】订阅皮肤重绘令牌：skinVersion 变化时强制本视图重算，
         // 让下方所有读 CustomSkinManager.shared.skin 的计算属性拿到新皮肤值。
         let _ = settings.skinVersion
-        nativeBody
-        // 【v2.11.9 导航触摸透传】导航时整个表盘视图不接收触摸，
-        // 让开窗内地图的拖动/缩放/点击全部透传给底层高德 DriveView。
-        // 导航中表盘纯显示（速度/音乐/转向），无需交互；顶部/结束按钮在 RootView 的 naviHud 层，不受影响。
-            .allowsHitTesting(!navigationActive)
+        // 【v2.18.33】苹果车机风·全面复刻：车机模式且非导航时整体替换为胶囊车机屏
+        // （左侧简洁速度卡 + 中间大面积浅色地图 + 右侧氛围环音乐盘 + 顶/底状态栏 + 边缘警告灯 + 卡通宠物）。
+        // 导航时仍回退原生双盘（让位高德导航 HUD/车道）；非车机模式完全不变。
+        if settings.carMachineEnabled && !navigationActive {
+            AppleCarDashboardView()
+                .environmentObject(loc)
+                .environmentObject(stats)
+                .environmentObject(settings)
+                .environmentObject(cruise)
+        } else {
+            nativeBody
+            // 【v2.11.9 导航触摸透传】导航时整个表盘视图不接收触摸，
+            // 让开窗内地图的拖动/缩放/点击全部透传给底层高德 DriveView。
+            // 导航中表盘纯显示（速度/音乐/转向），无需交互；顶部/结束按钮在 RootView 的 naviHud 层，不受影响。
+                .allowsHitTesting(!navigationActive)
+        }
     }
 
     /// 【v2.7.2】音乐盘调色板：红蓝掌机（fx=console）时右盘走 Joy-Con 红主题，
