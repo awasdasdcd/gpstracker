@@ -26,7 +26,6 @@ struct AppleCarDashboardView: View {
     @ObservedObject private var battery = BatteryMonitor.shared
     @ObservedObject private var weather = WeatherService.shared
     @ObservedObject private var cruise = CruiseService.shared
-    @ObservedObject private var trips = TripHistoryService.shared
     /// 地图控制：方向按钮点击回中
     @ObservedObject private var mapCtl = MapController.shared
 
@@ -43,6 +42,8 @@ struct AppleCarDashboardView: View {
     @State private var magBase: CGFloat = 1.0
     @State private var speedPX: Double = -1
     @State private var speedPY: Double = -1
+    @State private var speedScale: CGFloat = 1.0
+    @State private var speedMagBase: CGFloat = 1.0
 
     // UserDefaults 键
     private let kMusicX = "carv2.music.x"
@@ -50,6 +51,7 @@ struct AppleCarDashboardView: View {
     private let kMusicS = "carv2.music.scale"
     private let kSpeedX = "carv2.speed.x"
     private let kSpeedY = "carv2.speed.y"
+    private let kSpeedS = "carv2.speed.scale"
 
     var body: some View {
         GeometryReader { geo in
@@ -85,16 +87,27 @@ struct AppleCarDashboardView: View {
                 topBar(W: W, base: base, y: topY)
                     .allowsHitTesting(false)
 
-                // ===== 左侧简洁速度卡（可拖拽）=====
+                // ===== 左侧简洁速度卡（可拖拽 + 双指缩放）=====
                 speedCard(base: base, limit: cruise.speedLimit)
+                    .scaleEffect(speedScale)
                     .position(x: scx, y: scy)
-                    .gesture(
+                    .simultaneousGesture(
                         DragGesture(coordinateSpace: .named("carSpace"))
                             .onChanged { g in
                                 speedPX = Double(max(0.07, min(0.93, g.location.x / W)))
                                 speedPY = Double(max(0.14, min(0.86, g.location.y / H)))
                             }
                             .onEnded { _ in saveSpeedPos() }
+                    )
+                    .simultaneousGesture(
+                        MagnificationGesture()
+                            .onChanged { v in
+                                speedScale = min(1.5, max(0.6, speedMagBase * v))
+                            }
+                            .onEnded { _ in
+                                speedMagBase = speedScale
+                                UserDefaults.standard.set(Double(speedScale), forKey: kSpeedS)
+                            }
                     )
 
                 // ===== 中间地图方向车标（原生 LocalHeadingPuck，点击回中）=====
@@ -151,6 +164,11 @@ struct AppleCarDashboardView: View {
         }
         if ud.object(forKey: kSpeedX) != nil { speedPX = ud.double(forKey: kSpeedX) }
         if ud.object(forKey: kSpeedY) != nil { speedPY = ud.double(forKey: kSpeedY) }
+        if ud.object(forKey: kSpeedS) != nil {
+            let s = ud.double(forKey: kSpeedS)
+            speedScale = CGFloat(min(1.5, max(0.6, s)))
+            speedMagBase = speedScale
+        }
     }
     private func saveMusicPos() {
         let ud = UserDefaults.standard
@@ -328,27 +346,52 @@ struct AppleCarDashboardView: View {
 
     private func bottomBar(W: CGFloat, H: CGFloat, height: CGFloat) -> some View {
         HStack(spacing: 0) {
-            HStack(spacing: 3) {
-                Text("C").font(.system(size: max(7, height * 0.16))).foregroundColor(.white.opacity(0.7))
-                Capsule().fill(LinearGradient(gradient: Gradient(colors: [.blue, .gray, .red]),
-                                              startPoint: .leading, endPoint: .trailing))
-                    .frame(width: W * 0.05, height: max(2, height * 0.055))
-                Text("H").font(.system(size: max(7, height * 0.16))).foregroundColor(.white.opacity(0.7))
+            // ① 天气（替换原水温 C—H 假接口）：真实天气图标 + 温度
+            HStack(spacing: 4) {
+                Image(systemName: weather.kind.icon)
+                    .font(.system(size: max(11, height * 0.30), weight: .semibold))
+                    .foregroundColor(.white.opacity(0.92))
+                Text(tempText)
+                    .font(.system(size: max(10, height * 0.26), weight: .medium))
+                    .monospacedDigit()
+                    .foregroundColor(.white.opacity(0.92))
             }
+
             Spacer(minLength: 4)
-            Text(String(format: "%.0f km", totalKm))
-                .font(.system(size: max(10, height * 0.26), weight: .medium))
-                .monospacedDigit()
-                .foregroundColor(.white.opacity(0.92))
+
+            // ② 已行驶距离（真实：本次行程 stats.distanceKm）
+            VStack(spacing: 0) {
+                Text(String(format: "%.1f", settings.unit.distance(fromKm: stats.distanceKm)))
+                    .font(.system(size: max(11, height * 0.28), weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(.white.opacity(0.94))
+                Text("已行驶 \(settings.unit.short)")
+                    .font(.system(size: max(6, height * 0.13)))
+                    .foregroundColor(.white.opacity(0.55))
+            }
+
             Spacer(minLength: 4)
+
+            // 挡位（随车速）
             Text(gearText)
                 .font(.system(size: max(16, height * 0.46), weight: .semibold, design: .rounded))
                 .foregroundColor(speedKmh >= 1 ? .green : .white)
+
             Spacer(minLength: 4)
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: max(9, height * 0.22)))
-                .foregroundColor(.red)
+
+            // ③ 最高速度（替换原警告⚠假接口，真实：本次行程 stats.maxSpeed）
+            VStack(spacing: 0) {
+                Text(String(format: "%d", Int(settings.unit.value(fromKmh: stats.maxSpeed).rounded())))
+                    .font(.system(size: max(11, height * 0.28), weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(.white.opacity(0.94))
+                Text("最高 \(settings.unit.short)")
+                    .font(.system(size: max(6, height * 0.13)))
+                    .foregroundColor(.white.opacity(0.55))
+            }
+
             Spacer(minLength: 4)
+
             Text("A").font(.system(size: max(10, height * 0.26), weight: .bold)).foregroundColor(.white.opacity(0.9))
             Spacer(minLength: 4)
             HStack(spacing: 3) {
@@ -397,7 +440,6 @@ struct AppleCarDashboardView: View {
     // MARK: - 数据辅助
 
     private var speedKmh: Double { loc.speedKmh }
-    private var totalKm: Double { max(0, trips.totalKm()) }
     private var tempText: String {
         if let t = weather.temperature { return "\(t)°C" }
         return "--°C"
