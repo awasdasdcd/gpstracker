@@ -41,6 +41,10 @@ struct AppleCarDashboardView: View {
     /// 方向按钮点击脉冲
     @State private var puckPulse = false
 
+    /// 【v2.18.44】俯角控件：空闲自动淡出，触摸唤回，避免长期遮挡地图
+    @State private var tiltOpacity: Double = 1.0
+    @State private var tiltFadeWork: DispatchWorkItem?
+
     // MARK: 可拖动/缩放的布局状态（归一化坐标，-1 = 用默认位置）
     @State private var musicPX: Double = -1
     @State private var musicPY: Double = -1
@@ -128,8 +132,8 @@ struct AppleCarDashboardView: View {
                 directionPuck(x: puckX, y: puckY, size: base * 0.125)
                     .allowsHitTesting(true)
 
-                // ===== 【v2.18.38】地图俯角调节：−/+ 按钮，读数实时 =====
-                tiltControls(base: base, W: W, H: H)
+                // ===== 【v2.18.44】地图俯角调节：横排紧凑 + 空闲淡出，不挡地图 =====
+                tiltControls(base: base, W: W, puckY: puckY)
                     .allowsHitTesting(true)
 
                 // ===== 右侧原生音乐盘（可拖拽 + 双指缩放）=====
@@ -164,7 +168,7 @@ struct AppleCarDashboardView: View {
                     .allowsHitTesting(false)
             }
             .coordinateSpace(name: "carSpace")
-            .onAppear { restoreLayout() }
+            .onAppear { restoreLayout(); wakeTiltControls() }
             .onReceive(clockTimer) { _ in showClockTick.toggle() }
             .onReceive(alertTimer) { _ in alertBlink.toggle() }
         }
@@ -345,23 +349,53 @@ struct AppleCarDashboardView: View {
         .accessibilityLabel("地图回中，当前朝向 \(Int(Self.normAngle(loc.heading))) 度")
     }
 
-    // MARK: - 【v2.18.38】地图俯角调节按钮（−/+，读数实时）
+    // MARK: - 【v2.18.44】地图俯角调节：横排紧凑 + 空闲淡出，减少遮挡
 
-    private func tiltControls(base: CGFloat, W: CGFloat, H: CGFloat) -> some View {
-        // 放在中间车标正下方偏右，避开速度卡（左）与音乐盘（右）
-        let btn = max(28, base * 0.052)
-        let cx = W * 0.5
-        let cy = (H - base * 0.105) * 0.475 + base * 0.125
-        return VStack(spacing: 5) {
-            tiltButton(system: "minus", size: btn) { mapCtl.adjustTilt(-5) }
-            Text("俯角 \(Int(mapCtl.cameraTilt))°")
-                .font(.system(size: max(8, base * 0.026), weight: .semibold))
-                .monospacedDigit()
-                .foregroundColor(.white)
-                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
-            tiltButton(system: "plus", size: btn) { mapCtl.adjustTilt(5) }
+    private func tiltControls(base: CGFloat, W: CGFloat, puckY: CGFloat) -> some View {
+        // 从竖排三行改为横排一行，紧贴车标下方；占地高度缩小约 70%，不再压住大片路网
+        let btn = max(24, base * 0.042)
+        let cy = puckY + base * 0.095
+        return ZStack {
+            // 透明热区：淡出后触摸这一带即可唤回（Color.clear 仍可响应点击）
+            Color.clear
+                .frame(width: btn * 3.8, height: btn * 1.6)
+                .contentShape(Rectangle())
+                .onTapGesture { wakeTiltControls() }
+
+            HStack(spacing: max(4, base * 0.012)) {
+                tiltButton(system: "minus", size: btn) {
+                    mapCtl.adjustTilt(-5)
+                    wakeTiltControls()
+                }
+                Text("俯角 \(Int(mapCtl.cameraTilt))°")
+                    .font(.system(size: max(9, base * 0.024), weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                    .shadow(color: .black.opacity(0.85), radius: 3, y: 1)
+                    .frame(minWidth: btn * 1.3)
+                tiltButton(system: "plus", size: btn) {
+                    mapCtl.adjustTilt(5)
+                    wakeTiltControls()
+                }
+            }
+            .padding(.horizontal, btn * 0.3)
+            .padding(.vertical, btn * 0.14)
+            .background(Capsule().fill(Color.black.opacity(0.3)))
         }
-        .position(x: cx, y: cy + btn * 1.15)
+        .opacity(tiltOpacity)
+        .animation(.easeInOut(duration: 0.35), value: tiltOpacity)
+        .position(x: W * 0.5, y: cy)
+    }
+
+    /// 唤回俯角控件，空闲 3 秒后自动淡到近乎透明（不挡地图），再触摸即恢复
+    private func wakeTiltControls() {
+        tiltFadeWork?.cancel()
+        tiltOpacity = 1.0
+        let work = DispatchWorkItem {
+            self.tiltOpacity = 0.16
+        }
+        tiltFadeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: work)
     }
 
     private func tiltButton(system: String, size: CGFloat, action: @escaping () -> Void) -> some View {
