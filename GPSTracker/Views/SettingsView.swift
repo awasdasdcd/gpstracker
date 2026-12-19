@@ -513,11 +513,7 @@ struct SettingsView: View {
                     }
                 }
 
-                // v2.1.5 / v2.17.2：律动感（自绘分段，修复点不动）
-                tuneRow(icon: "waveform", title: "律动感") {
-                    SegmentedTune(options: [("静止", "off"), ("轻柔", "soft"), ("动感", "beat")],
-                                  selection: $settings.rhythm, width: 200)
-                }
+                // v2.18.39：律动感选项已移除，固定静止（off），由 init 统一写入
 
                 // v2.1.2：沉浸透明（来自换肤台 IMMERSIVE.flush）
                 tuneRow(icon: "square.transparent", title: "沉浸透明") {
@@ -525,11 +521,7 @@ struct SettingsView: View {
                         .labelsHidden().tint(Theme.cyan)
                 }
 
-                // 【v2.8.0】红蓝掌机深色游戏氛围（深色底+HUD+能量条+金币），关闭回到纯地图
-                tuneRow(icon: "gamecontroller.fill", title: "深色游戏氛围") {
-                    Toggle("", isOn: $settings.darkGameMode)
-                        .labelsHidden().tint(Theme.cyan)
-                }
+                // v2.18.39：深色游戏氛围选项已移除，固定关闭，由 init 统一写入
                 // 【v2.8.1】强制夜间地图底图：默认关闭→白天浅色地图，红蓝掌机 wash 自动调亮
                 tuneRow(icon: "moon.fill", title: "夜间地图") {
                     Toggle("", isOn: $settings.forceNightMap)
@@ -647,57 +639,7 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
-                    // 【v2.18.27】内置桌面宠物：不用导皮肤包，装了就有
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            label("face.smiling", "桌面宠物")
-                            Spacer()
-                            Toggle("", isOn: $settings.petFaceEnabled)
-                                .labelsHidden()
-                                .tint(Theme.cyan)
-                        }
-                        Text("车速盘中心显示会动的宠物表情：静止打盹、起步睁眼、加速发光、超速惊讶、急刹惊吓")
-                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-                        if settings.petFaceEnabled {
-                            HStack {
-                                Text("样式").font(.system(size: 11)).foregroundColor(Theme.textDim)
-                                Spacer()
-                                Picker("", selection: $settings.petFaceStyle) {
-                                    Text("蓝眼机器人").tag("robot")
-                                    Text("橘猫").tag("cat")
-                                }
-                                .pickerStyle(.segmented)
-                                .frame(width: 200)
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text("大小").font(.system(size: 11)).foregroundColor(Theme.textDim)
-                                    Spacer()
-                                    Text(String(format: "%.0f%%", settings.petFaceSize * 100))
-                                        .font(.system(size: 11)).foregroundColor(Theme.cyan)
-                                }
-                                Slider(value: $settings.petFaceSize, in: 0.3...0.8, step: 0.01)
-                                    .tint(Theme.cyan)
-                            }
-                            // 【v2.18.30】QQ 宠物式行为开关
-                            Toggle("自主活动（漫步/伸懒腰/打哈欠）", isOn: $settings.petAutoEnabled)
-                                .font(.system(size: 11)).tint(Theme.cyan)
-                            Toggle("状态条（心情/饱食/活力）", isOn: $settings.petStatsEnabled)
-                                .font(.system(size: 11)).tint(Theme.cyan)
-                            Toggle("气泡台词（随车速变化）", isOn: $settings.petBubblesEnabled)
-                                .font(.system(size: 11)).tint(Theme.cyan)
-                            HStack(spacing: 12) {
-                                Button("🍖 喂食") { PetBehaviorService.shared.feed() }
-                                Button("🎾 玩耍") { PetBehaviorService.shared.playWith() }
-                                Button("↺ 复位位置") { PetBehaviorService.shared.resetPos() }
-                            }
-                            .font(.system(size: 11))
-                            Text("Lv.\(PetBehaviorService.shared.level) · 陪伴 \(PetBehaviorService.shared.companionMinutes) 分钟 · 按住宠物可拖到任意位置")
-                                .font(.system(size: 9)).foregroundColor(Theme.textFaint)
-                            Text("注：若当前皮肤包自带 pet 字段，则以皮肤设定为准")
-                                .font(.system(size: 9)).foregroundColor(Theme.textFaint)
-                        }
-                    }
+                    // v2.18.39：桌面宠物选项已移除，固定关闭，由 init 统一写入
 
                     Divider().background(Theme.stroke)
 

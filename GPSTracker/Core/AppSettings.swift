@@ -514,8 +514,9 @@ final class AppSettings: ObservableObject {
         // 【v2.18.25】省电与信号提示开关，均默认开（object(forKey:) 区分"未设置"与 false）
         lowPowerWhenStill = (UserDefaults.standard.object(forKey: "gpstracker.lowPowerStill") as? Bool) ?? true
         signalWarnEnabled = (UserDefaults.standard.object(forKey: "gpstracker.signalWarn") as? Bool) ?? true
-        // 【v2.18.27】内置桌面宠物：默认开、robot 样式、0.52 大小
-        petFaceEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petFace") as? Bool) ?? true
+        // v2.18.39：桌面宠物选项已移除，强制关闭（忽略旧持久化值，didSet 会写回 false）
+        petFaceEnabled = false
+        UserDefaults.standard.set(false, forKey: "gpstracker.petFace")
         let pstyle = UserDefaults.standard.string(forKey: "gpstracker.petStyle") ?? "robot"
         petFaceStyle = (pstyle == "cat") ? "cat" : "robot"
         let psize = UserDefaults.standard.double(forKey: "gpstracker.petSize")
@@ -606,10 +607,9 @@ final class AppSettings: ObservableObject {
             windowShapeOverride = WindowShape(rawValue: wsRaw)
         } else { windowShapeOverride = nil }
         immersiveTransparent = UserDefaults.standard.bool(forKey: "gpstracker.immersiveTransparent")
-        // 【v2.8.0】深色游戏氛围：首次升级默认开启（用 object(forKey:) 区分没设过）
-        if let dgm = UserDefaults.standard.object(forKey: "gpstracker.darkGameMode") as? Bool {
-            darkGameMode = dgm
-        } else { darkGameMode = true }
+        // v2.18.39：深色游戏氛围选项已移除，强制关闭（忽略旧持久化值）
+        darkGameMode = false
+        UserDefaults.standard.set(false, forKey: "gpstracker.darkGameMode")
         // 【v2.8.1 调亮白天】强制夜间地图默认关闭（跟随本地时间自动切日夜）
         if let fnm = UserDefaults.standard.object(forKey: "gpstracker.forceNightMap") as? Bool {
             forceNightMap = fnm
@@ -634,8 +634,10 @@ final class AppSettings: ObservableObject {
         } else {
             dialFrameEnabled = true
         }
-        // v2.1.5：律动感、开窗微调、已删除皮肤
-        rhythm = UserDefaults.standard.string(forKey: "gpstracker.rhythm") ?? "off"
+        // v2.18.39：律动感选项已移除，强制静止 off（忽略旧持久化值）
+        rhythm = "off"
+        UserDefaults.standard.set("off", forKey: "gpstracker.rhythm")
+        // v2.1.5：开窗微调、已删除皮肤
         let wsRaw = UserDefaults.standard.double(forKey: "gpstracker.windowScale")
         windowScale = wsRaw > 0 ? min(1.4, max(0.6, wsRaw)) : 1.0
         deletedSkinKeys = UserDefaults.standard.stringArray(forKey: "gpstracker.deletedSkinKeys") ?? []
