@@ -160,81 +160,174 @@ struct PetFaceView: View {
         reactUntil = Date().addingTimeInterval(seconds)
     }
 
-    /// 表情主体：眼睛 + 嘴，style=cat 时加尖耳。
+    /// 【v2.18.32】卡通化表情主体：圆润渐变脸 + 大眼睛(高光/瞳孔) + 腮红 + 立体阴影，
+    /// 不再是简陋线条图标。cat=圆猫耳(带粉色内耳)，robot=天线 + 耳罩。
     private var face: some View {
         let c = themeColor
+        let faceD = size * 0.82
         return ZStack {
-            if style == "cat" { catEars(c) }
-            Circle()
-                .fill(Color.black.opacity(0.30))
-                .overlay(Circle().stroke(c.opacity(0.35), lineWidth: 1.2))
+            // 耳朵 / 天线（在脸后）
+            if style == "cat" {
+                catEars(c)
+            } else {
+                robotAntenna(c)
+            }
 
-            HStack(spacing: size * 0.14) {
+            // 卡通圆脸：柔和渐变 + 立体高光 + 描边 + 投影
+            Circle()
+                .fill(LinearGradient(gradient: Gradient(colors: [
+                    faceBase.opacity(0.98), faceBase.opacity(0.88)
+                ]), startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: faceD, height: faceD)
+                .overlay(
+                    Circle().stroke(Color.white.opacity(0.75), lineWidth: max(1.2, size * 0.022))
+                )
+                .overlay(
+                    // 顶部月牙高光，营造果冻质感
+                    Ellipse()
+                        .fill(Color.white.opacity(0.45))
+                        .frame(width: faceD * 0.62, height: faceD * 0.30)
+                        .offset(y: -faceD * 0.28)
+                        .blur(radius: size * 0.02)
+                )
+                .shadow(color: c.opacity(0.45), radius: size * 0.12, y: size * 0.05)
+
+            // 腮红（两侧，情绪兴奋/开心时更明显）
+            HStack(spacing: faceD * 0.62) {
+                blush(c)
+                blush(c)
+            }
+            .offset(y: size * 0.10)
+
+            // 大眼睛（带白底、瞳孔、高光）
+            HStack(spacing: size * 0.15) {
                 eye(left: true, c: c)
                 eye(left: false, c: c)
             }
-            .offset(y: -size * 0.04)
+            .offset(y: -size * 0.035)
 
-            mouth(c).offset(y: size * 0.17)
+            mouth(c).offset(y: size * 0.16)
 
             if mood == .sleep {
                 Text("z")
-                    .font(.system(size: size * 0.16, weight: .bold, design: .rounded))
-                    .foregroundColor(c.opacity(0.75))
-                    .offset(x: size * 0.27, y: -size * 0.30)
+                    .font(.system(size: size * 0.17, weight: .heavy, design: .rounded))
+                    .foregroundColor(c)
+                    .offset(x: size * 0.29, y: -size * 0.30)
+                Text("z")
+                    .font(.system(size: size * 0.12, weight: .heavy, design: .rounded))
+                    .foregroundColor(c.opacity(0.7))
+                    .offset(x: size * 0.17, y: -size * 0.16)
             }
         }
     }
 
-    private func catEars(_ c: Color) -> some View {
-        HStack(spacing: size * 0.5) {
-            PetEar().fill(c.opacity(0.5)).frame(width: size * 0.22, height: size * 0.20)
-            PetEar().fill(c.opacity(0.5)).frame(width: size * 0.22, height: size * 0.20)
+    /// 脸底色：cat 奶油白偏暖，robot 冰蓝偏冷；跟随主题色微调
+    private var faceBase: Color {
+        if style == "cat" {
+            return Color(red: 1.0, green: 0.94, blue: 0.84)
         }
-        .offset(y: -size * 0.46)
+        return Color(red: 0.86, green: 0.96, blue: 1.0)
+    }
+
+    private func blush(_ c: Color) -> some View {
+        Ellipse()
+            .fill(Color.pink.opacity(mood == .excited || mood == .happy ? 0.55 : 0.32))
+            .frame(width: size * 0.12, height: size * 0.07)
+            .blur(radius: size * 0.01)
+    }
+
+    /// 圆润猫耳：外耳渐变 + 粉色内耳
+    private func catEars(_ c: Color) -> some View {
+        HStack(spacing: size * 0.52) {
+            catEar(c, left: true)
+            catEar(c, left: false)
+        }
+        .offset(y: -size * 0.42)
+    }
+
+    private func catEar(_ c: Color, left: Bool) -> some View {
+        ZStack {
+            PetEar()
+                .fill(LinearGradient(gradient: Gradient(colors: [c, faceBase]),
+                                     startPoint: .bottom, endPoint: .top))
+                .frame(width: size * 0.26, height: size * 0.24)
+            PetEar()
+                .fill(Color.pink.opacity(0.75))
+                .frame(width: size * 0.13, height: size * 0.12)
+                .offset(y: size * 0.035)
+        }
+        .rotationEffect(.degrees(left ? -12 : 12))
+    }
+
+    /// 机器人天线：细杆 + 发光小球 + 两侧耳罩
+    private func robotAntenna(_ c: Color) -> some View {
+        VStack(spacing: 0) {
+            Circle()
+                .fill(c)
+                .frame(width: size * 0.10, height: size * 0.10)
+                .shadow(color: c, radius: size * 0.05)
+            Rectangle().fill(c.opacity(0.8)).frame(width: size * 0.022, height: size * 0.12)
+        }
+        .offset(y: -size * 0.52)
+        .overlay(
+            HStack(spacing: size * 0.82) {
+                RoundedRectangle(cornerRadius: size * 0.04)
+                    .fill(c.opacity(0.7))
+                    .frame(width: size * 0.10, height: size * 0.18)
+                RoundedRectangle(cornerRadius: size * 0.04)
+                    .fill(c.opacity(0.7))
+                    .frame(width: size * 0.10, height: size * 0.18)
+            }
+            .offset(y: -size * 0.02)
+        )
     }
 
     @ViewBuilder
     private func eye(left: Bool, c: Color) -> some View {
-        let eyeW = size * 0.17
-        let eyeH: CGFloat = mood == .sleep ? size * 0.035 :
-                            mood == .startled ? size * 0.06 :
-                            mood == .surprised ? size * 0.28 : size * 0.22
+        let eyeD: CGFloat = mood == .sleep ? size * 0.16 :
+                            mood == .surprised || mood == .startled ? size * 0.24 : size * 0.20
         switch mood {
         case .sleep:
-            Capsule()
-                .fill(c.opacity(0.85))
-                .frame(width: eyeW, height: max(2, eyeH))
-        case .startled:
-            Circle()
-                .fill(Color.white.opacity(0.9))
-                .frame(width: eyeH, height: eyeH)
+            // 眯眯眼：弯弯的弧线（闭眼睡觉）
+            Path { p in
+                p.addArc(center: CGPoint(x: 0, y: size * 0.03), radius: size * 0.09,
+                         startAngle: .degrees(200), endAngle: .degrees(340), clockwise: false)
+            }
+            .stroke(c, style: StrokeStyle(lineWidth: max(2, size * 0.028), lineCap: .round))
+            .frame(width: eyeD * 1.5, height: eyeD)
         default:
+            // 卡通大眼睛：白色眼白 → 彩色虹膜 → 黑色瞳孔 → 双高光点
             ZStack {
                 if mood == .excited || mood == .happy {
-                    Ellipse()
-                        .fill(c.opacity(0.28))
-                        .frame(width: eyeW * 1.5, height: eyeH * 1.5)
+                    Circle()
+                        .fill(c.opacity(0.25))
+                        .frame(width: eyeD * 1.45, height: eyeD * 1.45)
                         .blur(radius: size * 0.03)
                 }
-                Ellipse()
-                    .fill(LinearGradient(gradient: Gradient(colors: [c, c.opacity(0.55)]),
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: eyeW, height: eyeH)
-                    .overlay(Ellipse().stroke(Color.white.opacity(0.25), lineWidth: 0.8))
-                if !blink {
+                if blink {
+                    Capsule().fill(c)
+                        .frame(width: eyeD * 0.95, height: max(2.5, size * 0.03))
+                } else {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: eyeD, height: eyeD)
+                        .shadow(color: .black.opacity(0.18), radius: size * 0.015)
+                    Circle()
+                        .fill(LinearGradient(gradient: Gradient(colors: [c, c.opacity(0.55)]),
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: eyeD * 0.66, height: eyeD * 0.66)
+                    Circle()
+                        .fill(Color(red: 0.10, green: 0.13, blue: 0.20))
+                        .frame(width: eyeD * (mood == .surprised ? 0.26 : 0.34),
+                               height: eyeD * (mood == .surprised ? 0.26 : 0.34))
+                    // 主高光（左上）+ 次高光（右下）
                     Circle().fill(Color.white)
-                        .frame(width: eyeW * 0.34, height: eyeW * 0.34)
-                        .offset(x: -eyeW * 0.16, y: -eyeH * 0.18)
-                    Circle().fill(Color.white.opacity(0.6))
-                        .frame(width: eyeW * 0.16, height: eyeW * 0.16)
-                        .offset(x: eyeW * 0.20, y: eyeH * 0.18)
+                        .frame(width: eyeD * 0.22, height: eyeD * 0.22)
+                        .offset(x: -eyeD * 0.16, y: -eyeD * 0.18)
+                    Circle().fill(Color.white.opacity(0.75))
+                        .frame(width: eyeD * 0.10, height: eyeD * 0.10)
+                        .offset(x: eyeD * 0.18, y: eyeD * 0.16)
                 }
-                Circle()
-                    .fill(Color.black.opacity(mood == .excited ? 0.35 : 0.62))
-                    .frame(width: eyeW * (mood == .surprised ? 0.20 : 0.32),
-                           height: eyeW * (mood == .surprised ? 0.20 : 0.32))
-                    .offset(y: eyeH * 0.06)
             }
         }
     }

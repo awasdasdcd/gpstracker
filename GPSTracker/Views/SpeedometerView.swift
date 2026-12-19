@@ -20,6 +20,16 @@ struct SpeedometerView: View {
     /// 【v2.18.30】QQ 宠物式行为服务（纯视觉，不改测速）
     @ObservedObject private var petBehavior = PetBehaviorService.shared
 
+    // 【v2.18.32】苹果车机风：取消雷达扫描（左盘改经典刻度盘）+ 双盘毛玻璃透明透出壁纸
+    /// 车机模式下强制经典盘（无雷达扫描扇形），其余模式保持用户选择
+    private var effectiveDialStyle: DialStyle {
+        settings.carMachineEnabled ? .classic : settings.dialStyle
+    }
+    /// 车机模式下双盘用毛玻璃透明（透出山水壁纸，读数仍清晰），其余模式保持用户选择
+    private var effectiveTransparency: DialTransparency {
+        settings.carMachineEnabled ? .frosted : settings.dialTransparency
+    }
+
     /// 当前皮肤的粒子参数（皮肤包可覆盖，0=用默认）
     private var currentParticleCount: Int {
         CustomSkinManager.shared.skin?.particleCount ?? 0
@@ -181,6 +191,7 @@ struct SpeedometerView: View {
                                     accentColor: settings.effectivePalette.accent,
                                     windowSize: settings.mapWindowSize,
                                     immersiveTransparent: settings.immersiveTransparent,
+                                    appleStyle: settings.carMachineEnabled,
                                     windowScale: settings.windowScale,
                                     // 【v2.2.7 无缝】传入左右盘真实中心 x/y(占屏)、半径(占屏宽)；
                                     // 开窗腰线咬合半径锁定盘面内侧、左右盘心各自独立 → 拖动任一盘对应腰线同步，无缝。
@@ -247,7 +258,7 @@ struct SpeedometerView: View {
                               palette: settings.effectivePalette,
                               lightFace: settings.isLightSkin,
                               skin: settings.skin,
-                              style: settings.dialStyle,
+                              style: effectiveDialStyle,
                               needleStyle: settings.needleStyle,
                               needleFx: settings.needleFx,
                               bezelGlowBoost: settings.bezelGlowBoost,
@@ -259,7 +270,7 @@ struct SpeedometerView: View {
                               naviTurnDistance: navi.turnRemainDistance,
                               naviRemainText: navi.naviRemainText,
                               headingRotation: settings.dialRotateWithHeading ? loc.heading : 0,
-                              transparency: settings.dialTransparency)
+                              transparency: effectiveTransparency)
                     // 【v2.11.11】天气角标从盘顶移到盘内道路名下方（位置文字下面）。
                     // 盘内道路名在盘心下 0.445r，此处贴底放到约 0.37r 处，紧随其后且不压住中心大数字。
                     .overlay(alignment: .bottom) {
@@ -290,7 +301,7 @@ struct SpeedometerView: View {
                               lyricMarquee: settings.lyricMarquee,
                               lyricDelayStep: settings.lyricDelayStep,
                               haloStyle: settings.currentSkinFx,
-                              transparency: settings.dialTransparency)
+                              transparency: effectiveTransparency)
                     // 【v2.2.9】音乐盘边框：0=无 1=经典描边 2=音律跳动
                     .overlay {
                         if settings.musicFrameStyle == 2 {

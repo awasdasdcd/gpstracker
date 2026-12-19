@@ -20,6 +20,8 @@ struct AtmosphereLayer: View {
     var windowSize: MapWindowSize = .mid
     /// 沉浸透明（v2.1.2：来自 IMMERSIVE.flush，遮罩近乎全透明）
     var immersiveTransparent: Bool = false
+    /// 【v2.18.32】苹果车机风：开窗描边改为极简淡白边 + 遮罩淡化，去掉厚重主题色/深色外衬
+    var appleStyle: Bool = false
     /// 开窗大小微调倍率（v2.1.5：0.6~1.4，叠加在 windowSize 档位之上）
     var windowScale: Double = 1.0
 
@@ -60,6 +62,7 @@ struct AtmosphereLayer: View {
     /// 能让四角拉伸出的暗区透出地图/壁纸，视觉更协调；其他开窗形状保持全不透，
     /// 避免盘周围大字/刻度失去暗底对比。
     private var veilOpacity: CGFloat {
+        if appleStyle { return 0.10 }          // 【v2.18.32】苹果风：遮罩几乎全透，山水壁纸透出
         if immersiveTransparent { return 0.12 }
         if (windowShape ?? .arc) == .fitDisc { return 0.62 }
         return 1.0
@@ -397,18 +400,26 @@ struct AtmosphereLayer: View {
                 ctx.stroke(edge, with: .color(accentColor.opacity(0.30)), lineWidth: 7)
             }
 
-            // 1) 深色外衬：让边框在亮色地图上也有清晰轮廓
-            ctx.stroke(path(r, -3.5),
-                       with: .color(Color.black.opacity(0.55)), lineWidth: 4.5)
-            // 2) 主题色外辉光
-            ctx.stroke(path(r, -2),
-                       with: .color(accentColor.opacity(0.30)), lineWidth: 9)
-            // 3) 主题色主线（明显，参考图的金色描边）
-            ctx.stroke(path(r, 0),
-                       with: .color(accentColor.opacity(0.95)), lineWidth: 2.6)
-            // 4) 白色内高光
-            ctx.stroke(path(r, 2.2),
-                       with: .color(Color.white.opacity(0.45)), lineWidth: 1.0)
+            if appleStyle {
+                // 【v2.18.32】苹果风开窗：极简细白边 + 极淡阴影，完全照搬苹果地图的干净观感
+                ctx.stroke(path(r, -1),
+                           with: .color(Color.black.opacity(0.14)), lineWidth: 5)
+                ctx.stroke(path(r, 0),
+                           with: .color(Color.white.opacity(0.85)), lineWidth: 1.8)
+            } else {
+                // 1) 深色外衬：让边框在亮色地图上也有清晰轮廓
+                ctx.stroke(path(r, -3.5),
+                           with: .color(Color.black.opacity(0.55)), lineWidth: 4.5)
+                // 2) 主题色外辉光
+                ctx.stroke(path(r, -2),
+                           with: .color(accentColor.opacity(0.30)), lineWidth: 9)
+                // 3) 主题色主线（明显，参考图的金色描边）
+                ctx.stroke(path(r, 0),
+                           with: .color(accentColor.opacity(0.95)), lineWidth: 2.6)
+                // 4) 白色内高光
+                ctx.stroke(path(r, 2.2),
+                           with: .color(Color.white.opacity(0.45)), lineWidth: 1.0)
+            }
         }
     }
 
