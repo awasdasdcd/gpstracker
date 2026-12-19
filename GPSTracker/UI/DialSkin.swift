@@ -248,6 +248,22 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
         }
     }
 
+    /// 【v2.18.46】原创卡通可爱皮肤配色：奶油橘 + 薄荷绿（叠在车机风上的开关）
+    static var cutePalette: SkinPalette {
+        SkinPalette(
+            bezel: Color(red: 1.0, green: 0.94, blue: 0.85),          // 奶油底
+            bezelGlow: Color(red: 1.0, green: 0.66, blue: 0.32).opacity(0.45),
+            rim: Color.white.opacity(0.9),
+            tick: Color(red: 0.55, green: 0.36, blue: 0.22),          // 暖棕刻度
+            bigNum: Color(red: 0.42, green: 0.26, blue: 0.16),        // 深棕大数字
+            unit: Color(red: 0.62, green: 0.46, blue: 0.32),
+            needle: Color(red: 1.0, green: 0.55, blue: 0.25),         // 橘色指针
+            battery: Color(red: 0.35, green: 0.82, blue: 0.60),       // 薄荷绿电量
+            cardBg: Color(red: 0.98, green: 0.90, blue: 0.78),
+            accent: Color(red: 1.0, green: 0.58, blue: 0.30)          // 橘色强调
+        )
+    }
+
     /// 浅色皮肤（盘面为浅色，需切换部分文字/蒙层策略）
     var isLight: Bool { self == .ivory || self == .carMachine }
 

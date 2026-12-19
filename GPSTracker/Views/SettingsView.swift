@@ -658,6 +658,36 @@ struct SettingsView: View {
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                     }
 
+                    // 【v2.18.46】原创卡通可爱皮肤（车机风下生效）：橘猫车标 + 卡通云朵天空 + 奶油橘配色
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            label("pawprint.fill", "卡通可爱皮肤")
+                            Spacer()
+                            Toggle("", isOn: $settings.cuteSkinEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        Text("原创橘猫开车车标 + 卡通云朵天空 + 奶油橘/薄荷绿配色，仿水豚全景地图的可爱观感（原创形象，非官方IP）。需开启「苹果车机风」后生效，纯视觉不影响测速")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                        if settings.cuteSkinEnabled {
+                            HStack(spacing: 10) {
+                                if let cat = PuckIconManager.builtinCuteCat {
+                                    Image(uiImage: cat).resizable().scaledToFit()
+                                        .frame(width: 54, height: 54)
+                                        .background(Color.white.opacity(0.9)).cornerRadius(10)
+                                }
+                                if let skyDay = SkyThemeService.cuteImage(for: .daytime) {
+                                    Image(uiImage: skyDay).resizable().scaledToFill()
+                                        .frame(width: 100, height: 54).clipped().cornerRadius(10)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("橘猫车标").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
+                                    Text("卡通云天").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
+                                }
+                            }
+                        }
+                    }
+
                     // 【v2.18.43】六时段山水天空主题（车机风下生效）
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {

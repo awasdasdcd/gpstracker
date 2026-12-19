@@ -46,9 +46,19 @@ final class PuckIconManager: ObservableObject {
         return nil
     }
 
-    /// 当前应显示的定位点图标：选中自定义且有图时用自定义，否则回退内置火箭。
+    /// 【v2.18.46】原创卡通橘猫车标（卡通皮肤开启时使用）
+    static var builtinCuteCat: UIImage? {
+        if let img = UIImage(named: "puck_cat") { return img }
+        if let url = Bundle.main.url(forResource: "puck_cat", withExtension: "png"),
+           let img = UIImage(contentsOfFile: url.path) { return img }
+        return nil
+    }
+
+    /// 当前应显示的定位点图标：
+    /// 玩家自定义图优先；否则卡通皮肤开启时用原创橘猫车标；再否则内置火箭。
     var currentImage: UIImage? {
         if useCustom, let img = customImage { return img }
+        if AppSettings.shared.cuteSkinEnabled, let cat = Self.builtinCuteCat { return cat }
         return Self.builtinRocket
     }
 

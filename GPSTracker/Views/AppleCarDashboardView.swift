@@ -250,19 +250,25 @@ struct AppleCarDashboardView: View {
     private func speedCard(base: CGFloat, limit: Int?, overSpeed: Bool) -> some View {
         let spd = settings.unit.value(fromKmh: loc.speedKmh)
         let rpm = Self.rpmText(speedKmh: loc.speedKmh)
+        // 【v2.18.46】卡通皮肤：深灰文字/图标换暖棕色，呼应奶油橘主题
+        let cute = settings.carMachineEnabled && settings.cuteSkinEnabled
+        let inkMain: Color  = cute ? Color(red: 0.50, green: 0.31, blue: 0.18) : Color(red: 0.12, green: 0.14, blue: 0.17)
+        let inkSub: Color   = cute ? Color(red: 0.66, green: 0.48, blue: 0.32) : Color(red: 0.36, green: 0.40, blue: 0.46)
+        let inkIcon: Color  = cute ? Color(red: 0.72, green: 0.45, blue: 0.24) : Color(red: 0.25, green: 0.29, blue: 0.35)
+        let cardFill: Color = cute ? Color(red: 1.0, green: 0.96, blue: 0.90).opacity(0.82) : Color.white.opacity(0.62)
         // 【v2.18.40】超速时数字/描边转红并随节拍脉冲
         let alertColor = Color(red: 0.92, green: 0.20, blue: 0.24)
-        let speedColor = overSpeed ? alertColor : Color(red: 0.12, green: 0.14, blue: 0.17)
+        let speedColor = overSpeed ? alertColor : inkMain
         return ZStack(alignment: .top) {
             VStack(spacing: base * 0.012) {
                 // 顶部圆角方框图标
                 ZStack {
                     RoundedRectangle(cornerRadius: base * 0.022, style: .continuous)
-                        .stroke(Color(red: 0.30, green: 0.34, blue: 0.40).opacity(0.75),
+                        .stroke(inkSub.opacity(0.75),
                                 lineWidth: max(1.5, base * 0.006))
                     Image(systemName: "car.fill")
                         .font(.system(size: base * 0.033, weight: .semibold))
-                        .foregroundColor(Color(red: 0.25, green: 0.29, blue: 0.35))
+                        .foregroundColor(inkIcon)
                 }
                 .frame(width: base * 0.080, height: base * 0.065)
 
@@ -277,10 +283,10 @@ struct AppleCarDashboardView: View {
 
                 Text(settings.unit.short)
                     .font(.system(size: base * 0.038, weight: .medium))
-                    .foregroundColor(Color(red: 0.36, green: 0.40, blue: 0.46))
+                    .foregroundColor(inkSub)
 
                 Rectangle()
-                    .fill(Color(red: 0.55, green: 0.60, blue: 0.66).opacity(0.55))
+                    .fill(inkSub.opacity(0.55))
                     .frame(width: base * 0.105, height: 0.8)
 
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -290,13 +296,13 @@ struct AppleCarDashboardView: View {
                     Text("rpm×1000")
                         .font(.system(size: base * 0.025, weight: .medium))
                 }
-                .foregroundColor(Color(red: 0.30, green: 0.34, blue: 0.40))
+                .foregroundColor(inkSub)
             }
             .padding(.vertical, base * 0.02)
             .padding(.horizontal, base * 0.024)
             .background(
                 RoundedRectangle(cornerRadius: base * 0.05, style: .continuous)
-                    .fill(Color.white.opacity(0.62))
+                    .fill(cardFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: base * 0.05, style: .continuous)

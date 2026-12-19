@@ -148,4 +148,13 @@ final class SkyThemeService: ObservableObject {
            let img = UIImage(contentsOfFile: url.path) { return img }
         return nil
     }
+
+    /// 【v2.18.46】卡通皮肤天空：白天/夜间两张原创卡通云图，按时段映射
+    static func cuteImage(for period: SkyPeriod) -> UIImage? {
+        let name = (period == .night || period == .dusk) ? "cute_sky_night" : "cute_sky_day"
+        if let img = UIImage(named: name) { return img }
+        if let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
+           let img = UIImage(contentsOfFile: url.path) { return img }
+        return nil
+    }
 }
