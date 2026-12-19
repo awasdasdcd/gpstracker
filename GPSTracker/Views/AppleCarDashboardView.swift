@@ -106,7 +106,7 @@ struct AppleCarDashboardView: View {
                     .scaleEffect(musicScale)
                     .position(x: mcx, y: mcy)
                     .simultaneousGesture(
-                        DragGesture(coordinateSpace: .named("carSpace"), minimumDistance: 6)
+                        DragGesture(minimumDistance: 6, coordinateSpace: .named("carSpace"))
                             .onChanged { g in
                                 musicPX = Double(max(0.10, min(0.92, g.location.x / W)))
                                 musicPY = Double(max(0.14, min(0.86, g.location.y / H)))
