@@ -364,14 +364,14 @@ struct AppleCarDashboardView: View {
 
             // 播放控制：上一首 / 播放暂停 / 下一首
             HStack(spacing: radius * 0.22) {
-                Button { nowPlaying.previous() } label {
+                Button { nowPlaying.previous() } label: {
                     Image(systemName: "backward.fill")
                         .font(.system(size: ctlSize * 0.42, weight: .bold))
                         .foregroundColor(.white.opacity(0.85))
                 }
                 .buttonStyle(.plain)
 
-                Button { nowPlaying.playPause() } label {
+                Button { nowPlaying.playPause() } label: {
                     ZStack {
                         Circle().fill(ambient.opacity(0.95))
                         Image(systemName: playing ? "pause.fill" : "play.fill")
@@ -383,7 +383,7 @@ struct AppleCarDashboardView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button { nowPlaying.next() } label {
+                Button { nowPlaying.next() } label: {
                     Image(systemName: "forward.fill")
                         .font(.system(size: ctlSize * 0.42, weight: .bold))
                         .foregroundColor(.white.opacity(0.85))
