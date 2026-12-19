@@ -24,6 +24,9 @@ struct AMapMapRepresentable: UIViewRepresentable {
     var dynamicFollowView: Bool = false
     /// true=地图 tab（自由浏览，不自动抢回跟随）；false=车速表/指南针页（自动恢复车头跟随）
     var autoFollow: Bool = true
+    /// 【v2.18.37 车机方向根治】车机风横屏下车头朝上：静止也持续恢复 followWithHeading，
+    /// 不受 speedKmh>1 门槛限制，地图始终以车头为屏幕正上方，避免手动拖动/静止后停在某角度看起来"歪/偏移"。
+    var forceHeadingUp: Bool = false
 
     /// 车道级默认缩放级别（高德 3~20，越大越近）
     static let defaultZoom: Float = 18.5
@@ -106,9 +109,11 @@ struct AMapMapRepresentable: UIViewRepresentable {
         applyDynamicView(uiView, context: c)
 
         // 高德在用户手动拖动/缩放地图时会自动把 userTrackingMode 关掉，
-        // 导致蓝色小三角不再跟随车头转动。这里在车速表/指南针页（非自由地图模式）
-        // 且正在移动时自动恢复「车头朝上跟随」，让小三角持续跟随手机方向。
-        if autoFollow, speedKmh > 1 {
+        // 导致蓝色小三角不再跟随车头转动。这里在车速表/指南针页（非自由地图模式）自动恢复
+        // 「车头朝上跟随」，让小三角持续跟随手机方向。
+        // 【v2.18.37】车机风横屏（forceHeadingUp）下不再受 speedKmh>1 限制：
+        // 静止时磁力计航向依然有效，地图必须保持车头朝上，否则一停车地图就停在拖动角度显得歪。
+        if autoFollow, forceHeadingUp || speedKmh > 1 {
             let mode = AMapBridge.intProperty(uiView, "userTrackingMode") ?? -1
             if mode != Self.trackingFollowHeading {
                 AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)

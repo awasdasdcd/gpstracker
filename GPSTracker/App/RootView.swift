@@ -83,7 +83,10 @@ struct RootView: View {
                                    showScale: settings.showScale,
                                    mapTypeMode: settings.mapTypeMode,
                                    dynamicFollowView: settings.dynamicFollowView,
-                                   mapMode: tab == .map)
+                                   mapMode: tab == .map,
+                                   // 【v2.18.37】车机风横屏：地图强制车头朝上，静止也不丢失跟随，
+                                   // 与中间固定朝上的车标统一参考系，根治方向歪/地图偏移。
+                                   forceHeadingUp: settings.carMachineEnabled && landscape && !navigating)
                             .ignoresSafeArea()
                     }
                 } else {

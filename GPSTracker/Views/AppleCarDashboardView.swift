@@ -309,8 +309,10 @@ struct AppleCarDashboardView: View {
                             lineWidth: max(1.5, size * 0.04))
                     .frame(width: size * (puckPulse ? 1.7 : 1.0),
                            height: size * (puckPulse ? 1.7 : 1.0))
-                // 原生车标：火箭/自定义图标随 heading 转，无图回退蓝色三角
-                LocalHeadingPuck(heading: loc.heading, size: size * 0.84)
+                // 【v2.18.37 车机方向根治】车头朝上模式下，高德底图已按航向把车头转到屏幕正上方，
+                // 车标必须固定朝上（heading 传 0）。若这里再按 loc.heading 自转一次，
+                // 地图转一遍+车标转一遍=方向歪θ度、与路网对不上（用户反馈的"方向歪+地图偏移"）。
+                LocalHeadingPuck(heading: 0, size: size * 0.84)
             }
             .frame(width: size, height: size)
             .contentShape(Circle())

@@ -14,6 +14,8 @@ struct MapSurface: View {
     var dynamicFollowView: Bool = false
     /// true=地图 tab：全屏纯地图、不雾化开窗；false=车速表/指南针页：中间开窗、四周雾化
     var mapMode: Bool = false
+    /// 【v2.18.37】车机风横屏：强制地图车头朝上（静止也保持跟随）
+    var forceHeadingUp: Bool = false
 
     @EnvironmentObject private var loc: LocationService
     @ObservedObject private var mapCtl = MapController.shared
@@ -33,7 +35,8 @@ struct MapSurface: View {
                                          showScale: showScale,
                                          mapTypeMode: mapTypeMode,
                                          dynamicFollowView: dynamicFollowView,
-                                         autoFollow: !mapMode)
+                                         autoFollow: !mapMode,
+                                         forceHeadingUp: forceHeadingUp)
                 } else {
                     // Apple 地图降级时才用 SwiftUI 固定车标
                     mapKitLayer
