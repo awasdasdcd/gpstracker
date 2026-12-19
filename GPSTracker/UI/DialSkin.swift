@@ -45,6 +45,7 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
     case neonGrid   // 赛博网格：AI 盘面 + 电光青
     case mechaCore  // 机甲核心：AI 盘面 + 熔金橙
     case sakuraMist // 樱花薄雾：AI 盘面 + 樱粉
+    case carMachine // 【v2.18.31】苹果车机风：浅灰盘 / 深字 / 蓝色氛围环（参考坦克车机仪表）
 
     var id: String { rawValue }
 
@@ -65,6 +66,7 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
         case .neonGrid:   return "赛博网格"
         case .mechaCore:  return "机甲核心"
         case .sakuraMist: return "樱花薄雾"
+        case .carMachine: return "苹果车机风"
         }
     }
 
@@ -85,6 +87,7 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
         case .neonGrid:   return "circle.hexagongrid.fill"
         case .mechaCore:  return "gearshape.2.fill"
         case .sakuraMist: return "heart.circle.fill"
+        case .carMachine: return "car.fill"
         }
     }
 
@@ -222,6 +225,16 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
                 needle: Color(red: 1, green: 0.42, blue: 0.68),
                 battery: Color(red: 0.82, green: 0.52, blue: 1.0),
                 cardBg: Color(red: 0.10, green: 0.05, blue: 0.11), accent: Color(red: 1, green: 0.50, blue: 0.76))
+        case .carMachine:
+            // 苹果车机风：浅灰白盘面 + 深灰字 + 冰蓝氛围环，接近坦克车机仪表实拍
+            return SkinPalette(
+                bezel: Color(red: 0.93, green: 0.94, blue: 0.95), bezelGlow: Color(red: 0.29, green: 0.56, blue: 0.90).opacity(0.30),
+                rim: Color.white.opacity(0.85),
+                tick: Color(red: 0.17, green: 0.19, blue: 0.22), bigNum: Color(red: 0.11, green: 0.13, blue: 0.16),
+                unit: Color(red: 0.42, green: 0.46, blue: 0.52),
+                needle: Color(red: 0.18, green: 0.48, blue: 0.82),
+                battery: Color(red: 0.18, green: 0.48, blue: 0.82),
+                cardBg: Color(white: 0.16), accent: Color(red: 0.18, green: 0.48, blue: 0.86))
         }
     }
 
@@ -236,7 +249,7 @@ enum DialSkin: String, CaseIterable, Identifiable, Equatable {
     }
 
     /// 浅色皮肤（盘面为浅色，需切换部分文字/蒙层策略）
-    var isLight: Bool { self == .ivory }
+    var isLight: Bool { self == .ivory || self == .carMachine }
 
     /// 盘面底色
     var faceColor: Color { isLight ? Color(white: 0.90) : .black }

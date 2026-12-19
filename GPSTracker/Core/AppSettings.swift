@@ -190,6 +190,12 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(petBubblesEnabled, forKey: "gpstracker.petBubbles") }
     }
 
+    /// 【v2.18.31】苹果车机风主题：一键切换浅色盘面 + 顶部时间温度 + 底部状态栏 + 氛围光环随封面变色。
+    /// 开启时覆盖 skin 配色与 isLightSkin（纯视觉，不改测速）。默认关，避免改变老用户体验。
+    @Published var carMachineEnabled: Bool {
+        didSet { UserDefaults.standard.set(carMachineEnabled, forKey: "gpstracker.carMachine") }
+    }
+
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
         guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
@@ -518,6 +524,8 @@ final class AppSettings: ObservableObject {
         petAutoEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petAuto") as? Bool) ?? true
         petStatsEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petStats") as? Bool) ?? true
         petBubblesEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petBubbles") as? Bool) ?? true
+        // 【v2.18.31】苹果车机风主题默认关
+        carMachineEnabled = (UserDefaults.standard.object(forKey: "gpstracker.carMachine") as? Bool) ?? false
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
@@ -741,7 +749,7 @@ final class AppSettings: ObservableObject {
     /// 【v2.9.0/v2.10.0】浅底皮肤（白地青花 white / 宣纸水墨 paper）：
     /// 盘面需转浅底深字，避免深色字画在黑盘上看不清。
     var isLightSkin: Bool {
-        currentSkinMotion == "white" || currentSkinMotion == "paper"
+        carMachineEnabled || currentSkinMotion == "white" || currentSkinMotion == "paper"
     }
 
     /// 【v2.10.0 B方案】当前皮肤的声明式装饰文档（来自网页 decor 数据）。
@@ -831,6 +839,8 @@ final class AppSettings: ObservableObject {
     /// 【v2.0.4 崩溃根治】所有自定义颜色统一走 SafeColor.make（deviceRGB 初始化器），
     /// 与 v1.9.9 已验证稳定的内置皮肤完全一致，不再使用 Color(.sRGB,...) 桥接构造。
     var effectivePalette: SkinPalette {
+        // 【v2.18.31】车机模式：整体走苹果车机风配色（浅盘深字 + 冰蓝氛围），纯视觉覆盖
+        if carMachineEnabled { return DialSkin.carMachine.palette }
         let base = skin.palette
         guard let c = CustomSkinManager.shared.skin else { return base }
         func col(_ hex: String?, _ fallback: Color) -> Color { SafeColor.make(hex, fallback: fallback) }

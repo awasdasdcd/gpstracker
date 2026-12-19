@@ -701,6 +701,21 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
+                    // 【v2.18.31】苹果车机风主题：一键切换浅色盘 + 车机状态栏 + 氛围光随封面变色
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            label("car.fill", "苹果车机风")
+                            Spacer()
+                            Toggle("", isOn: $settings.carMachineEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        Text("参考坦克车机仪表：浅灰盘面 + 冰蓝氛围环，顶部时间温度、底部里程挡位油量；氛围光自动随音乐封面主色变化。开启后皮肤配色统一切换（纯视觉，不影响测速）")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                    }
+
+                    Divider().background(Theme.stroke)
+
                     // 【v2.18.5】速度校准：补偿 GPS 地速与车机轮速的系统性偏差
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {

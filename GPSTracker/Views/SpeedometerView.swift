@@ -379,14 +379,22 @@ struct SpeedometerView: View {
                         .position(x: geo.size.width * 0.545, y: geo.size.height * 0.655)
                 }
 
-                TopStatusBar(duration: stats.duration,
-                             distanceText: String(format: "%.3f公里", settings.unit.distance(fromKm: stats.distanceKm)),
-                             avgText: String(format: "%.2f%@", settings.unit.value(fromKmh: stats.avgSpeed), settings.unit.short),
-                             curText: String(format: "%.2f%@", settings.unit.value(fromKmh: loc.speedKmh), settings.unit.short),
-                             altitude: loc.altitude,
-                             signalLevel: settings.signalWarnEnabled ? loc.signalLevel : nil)
-                    .padding(.top, 6)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // 【v2.18.31】苹果车机风：整屏状态栏改为车机样式（顶部时间温度 / 底部里程挡位油量 / 音乐盘氛围环）
+                if settings.carMachineEnabled && !navigationActive {
+                    CarMachineChrome(speed: loc.speedKmh,
+                                     distanceKm: stats.distanceKm,
+                                     musicCenter: CGPoint(x: musicX, y: musicY),
+                                     musicRadius: faceR)
+                } else {
+                    TopStatusBar(duration: stats.duration,
+                                 distanceText: String(format: "%.3f公里", settings.unit.distance(fromKm: stats.distanceKm)),
+                                 avgText: String(format: "%.2f%@", settings.unit.value(fromKmh: stats.avgSpeed), settings.unit.short),
+                                 curText: String(format: "%.2f%@", settings.unit.value(fromKmh: loc.speedKmh), settings.unit.short),
+                                 altitude: loc.altitude,
+                                 signalLevel: settings.signalWarnEnabled ? loc.signalLevel : nil)
+                        .padding(.top, 6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
             }
             // 双指捏合缩放表盘 + 单指上下拖动调整位置（v2.0.5）
             // 只放一个透明拾取层在双盘之间的中间区域，避免遮挡盘上信息与按钮
