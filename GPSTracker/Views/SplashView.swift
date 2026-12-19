@@ -44,7 +44,8 @@ struct SplashView: View {
     /// 点击进入回调
     var onEnter: () -> Void
 
-    @State private var poem: Poem = poemLibrary.randomElement()!
+    // 【v2.18.41】每日一诗：同一天固定一句，按日期做种子确定性选择
+    @State private var poem: Poem = SplashView.poemForToday()
     @State private var dateText: String = ""
     @State private var progress: Double = 0
     @State private var contentOpacity: Double = 0
@@ -57,6 +58,12 @@ struct SplashView: View {
 
     var body: some View {
         ZStack {
+            // 全屏点击手势（跳过）：放最底层，不遮挡上面的"不再显示"按钮
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { enter() }
+                .ignoresSafeArea()
+
             // 底色渐变
             LinearGradient(colors: [colBg1, colBg2],
                            startPoint: .top, endPoint: .bottom)
@@ -195,6 +202,19 @@ struct SplashView: View {
                                 .foregroundColor(colMuted)
                         }
                         .opacity(hintOpacity)
+
+                        // 【v2.18.41】不再显示开屏（记住选择）
+                        Button {
+                            SplashView.disableSplash()
+                            enter()
+                        } label: {
+                            Text("今日起不再显示")
+                                .font(.system(size: 10, weight: .light, design: .serif))
+                                .foregroundColor(colMuted.opacity(0.8))
+                                .underline()
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(hintOpacity)
                     }
 
                     // 进度条
@@ -214,13 +234,6 @@ struct SplashView: View {
                 .padding(.bottom, 40)
             }
 
-            // 全屏点击手势（跳过）
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    enter()
-                }
-                .ignoresSafeArea()
         }
         .onAppear {
             startDateTimer()
@@ -232,10 +245,42 @@ struct SplashView: View {
         }
     }
 
+    // MARK: - 每日一诗 / 展示控制
+
+    private static let shownKey = "gpstracker.splash.shownDate"
+
+    /// 同一天用日期做种子，固定选同一首诗
+    private static func poemForToday() -> Poem {
+        let f = DateFormatter()
+        f.dateFormat = "yyyyMMdd"
+        let seed = Int(f.string(from: Date())) ?? 0
+        return poemLibrary[abs(seed) % poemLibrary.count]
+    }
+
+    /// 用户选择"不再显示"：关掉开屏开关并记住
+    static func disableSplash() {
+        AppSettings.shared.splashEnabled = false
+    }
+
+    /// 今天是否已展示过（一天只显示一次）
+    static func shownToday() -> Bool {
+        let f = DateFormatter()
+        f.dateFormat = "yyyyMMdd"
+        let today = f.string(from: Date())
+        return UserDefaults.standard.string(forKey: shownKey) == today
+    }
+
+    private func markShownToday() {
+        let f = DateFormatter()
+        f.dateFormat = "yyyyMMdd"
+        UserDefaults.standard.set(f.string(from: Date()), forKey: Self.shownKey)
+    }
+
     // MARK: - 逻辑
 
     private func enter() {
         stopReading()
+        markShownToday()
         onEnter()
     }
 

@@ -16,6 +16,27 @@ final class ParkingService: ObservableObject {
         let lng: Double
         let time: Date
         let address: String
+        var note: String = ""     // 【v2.18.41】楼层/车位号备注
+
+        enum CodingKeys: String, CodingKey { case lat, lng, time, address, note }
+
+        init(lat: Double, lng: Double, time: Date, address: String, note: String = "") {
+            self.lat = lat
+            self.lng = lng
+            self.time = time
+            self.address = address
+            self.note = note
+        }
+
+        // 兼容老数据：没有 note 字段时默认空串，避免升级后停车点丢失
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            lat = try c.decode(Double.self, forKey: .lat)
+            lng = try c.decode(Double.self, forKey: .lng)
+            time = try c.decode(Date.self, forKey: .time)
+            address = try c.decode(String.self, forKey: .address)
+            note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        }
     }
 
     @Published var lastSpot: Spot?
@@ -24,10 +45,14 @@ final class ParkingService: ObservableObject {
     }
 
     private let defaultsKey = "gpstracker.parkingSpot"
-    /// 静止持续多久才认定"停好了"并记录（秒），避免红灯误记
-    private let settleSeconds: TimeInterval = 12
+    /// 【v2.18.41】静止持续多久才认定"停好了"并记录（秒）：12→120，避免等红灯被误记成停车
+    private let settleSeconds: TimeInterval = 120
     private var stillSince: Date?
     private var lastRecordedAt: Date?
+    /// 最近一次有效定位（用于手动"记录当前位置"）
+    private var lastLat: Double?
+    private var lastLng: Double?
+    private var lastAddress: String = ""
 
     private init() {
         autoRecordEnabled = (UserDefaults.standard.object(forKey: "gpstracker.parkingAutoRecord") as? Bool) ?? true
@@ -39,6 +64,12 @@ final class ParkingService: ObservableObject {
     /// 由 RootView 在定位回调里驱动：moving=true 时清计时；moving=false（静止）时累计，
     /// 连续静止超过 settleSeconds 才记一次，且与上次记录间隔 > 30s 才更新，避免原地反复刷。
     func onMotionState(_ moving: Bool, lat: Double, lng: Double, accuracy: Double, address: String) {
+        // 【v2.18.41】随时缓存最近有效定位，供手动"记录当前位置"使用
+        if accuracy >= 0, accuracy < 60 {
+            lastLat = lat
+            lastLng = lng
+            if !address.isEmpty { lastAddress = address }
+        }
         guard autoRecordEnabled, accuracy >= 0, accuracy < 60 else {
             stillSince = nil
             return
@@ -50,14 +81,40 @@ final class ParkingService: ObservableObject {
         // 静止：首次进入打时间戳
         if stillSince == nil { stillSince = Date() }
         guard let since = stillSince, Date().timeIntervalSince(since) >= settleSeconds else { return }
-        // 已经记过且间隔不足，不重复
-        if let last = lastRecordedAt, Date().timeIntervalSince(last) < 30 { return }
+        // 已经记过且间隔不足，不重复（120s 判定 + 5min 去重，避免同一停车点反复刷）
+        if let last = lastRecordedAt, Date().timeIntervalSince(last) < 300 { return }
+        record(lat: lat, lng: lng, address: address)
+    }
+
+    /// 统一落库（自动/手动共用）
+    private func record(lat: Double, lng: Double, address: String) {
         lastRecordedAt = Date()
-        let spot = Spot(lat: lat, lng: lng, time: Date(), address: address)
+        let note = lastSpot?.note ?? ""   // 手动重记时保留原备注
+        let spot = Spot(lat: lat, lng: lng, time: Date(), address: address, note: note)
         lastSpot = spot
+        persist(spot)
+    }
+
+    private func persist(_ spot: Spot) {
         if let data = try? JSONEncoder().encode(spot) {
             UserDefaults.standard.set(data, forKey: defaultsKey)
         }
+    }
+
+    /// 【v2.18.41】手动记录当前位置（不依赖静止计时，停车即点即用）
+    @discardableResult
+    func recordCurrentManually() -> Bool {
+        guard let lat = lastLat, let lng = lastLng else { return false }
+        record(lat: lat, lng: lng, address: lastAddress)
+        return true
+    }
+
+    /// 【v2.18.41】更新停车备注（楼层/车位号），不改动坐标时间
+    func updateNote(_ note: String) {
+        guard var spot = lastSpot else { return }
+        spot.note = note
+        lastSpot = spot
+        persist(spot)
     }
 
     func clear() {

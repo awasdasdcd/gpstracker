@@ -48,8 +48,10 @@ struct RootView: View {
     /// 驱动进度条/透明度，持续触发视图树重算。iOS 15 上这与底层 UIViewRepresentable 的
     /// environment 更新叠加会触发 swift_dynamicCast fatalError，故 iOS 15 直接跳过开屏。
     @State private var showSplash: Bool = {
-        if #available(iOS 16, *) { return AppSettings.shared.splashEnabled }
-        else { return false }
+        // 【v2.18.41】每日一诗：今天已展示过则跳过，减少重复等待
+        if #available(iOS 16, *) {
+            return AppSettings.shared.splashEnabled && !SplashView.shownToday()
+        } else { return false }
     }()
 
     /// 【v2.18.10 崩溃修复 · iOS 15】首帧 AttributeGraph 求值时，
