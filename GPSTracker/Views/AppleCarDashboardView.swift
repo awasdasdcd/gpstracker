@@ -28,6 +28,8 @@ struct AppleCarDashboardView: View {
     @ObservedObject private var cruise = CruiseService.shared
     /// 地图控制：方向按钮点击回中
     @ObservedObject private var mapCtl = MapController.shared
+    /// 【v2.18.43】六时段山水天空主题
+    @ObservedObject private var sky = SkyThemeService.shared
 
     @State private var showClockTick = false
     private let clockTimer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
@@ -90,6 +92,11 @@ struct AppleCarDashboardView: View {
             let gpsWeak: Bool = loc.signalLevel == .weak || loc.signalLevel == .none || loc.signalLevel == .denied
 
             ZStack {
+                // ===== 【v2.18.43】六时段山水天空叠加层（最底层，地图之上、UI之下）=====
+                if settings.skyThemeEnabled {
+                    SkyThemeOverlay(heightRatio: 0.44, topInset: 0)
+                }
+
                 // ===== 顶部：时间（居中）+ 环境温度（右上）+ GPS（左上）=====
                 topBar(W: W, base: base, y: topY)
                     .allowsHitTesting(false)

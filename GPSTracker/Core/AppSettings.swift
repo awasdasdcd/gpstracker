@@ -201,6 +201,11 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(carMachineEnabled, forKey: "gpstracker.carMachine") }
     }
 
+    /// 【v2.18.43】六时段山水天空主题：车机地图顶部叠加随时段变化的山水横幅。默认开。
+    @Published var skyThemeEnabled: Bool {
+        didSet { UserDefaults.standard.set(skyThemeEnabled, forKey: "gpstracker.skyTheme") }
+    }
+
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
         guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
@@ -532,6 +537,8 @@ final class AppSettings: ObservableObject {
         petBubblesEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petBubbles") as? Bool) ?? true
         // 【v2.18.31】苹果车机风主题默认关
         carMachineEnabled = (UserDefaults.standard.object(forKey: "gpstracker.carMachine") as? Bool) ?? false
+        // 【v2.18.43】六时段山水天空主题默认开（仅车机风下渲染）
+        skyThemeEnabled = (UserDefaults.standard.object(forKey: "gpstracker.skyTheme") as? Bool) ?? true
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {

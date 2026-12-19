@@ -14,6 +14,8 @@ struct SettingsView: View {
     @ObservedObject private var wallpaper = WallpaperManager.shared
     // 【v2.11.8】订阅皮肤管理器，导入/删除皮肤后"已导入"分区即时刷新
     @ObservedObject private var skinMgr = CustomSkinManager.shared
+    // 【v2.18.43】六时段天空主题（手动预览选中态）
+    @ObservedObject private var sky = SkyThemeService.shared
     @State private var logText: String = ""
     @State private var showWallpaperPicker = false
     @State private var pickedWallpaper: UIImage? = nil
@@ -656,6 +658,22 @@ struct SettingsView: View {
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                     }
 
+                    // 【v2.18.43】六时段山水天空主题（车机风下生效）
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            label("sunrise.fill", "六时段天空")
+                            Spacer()
+                            Toggle("", isOn: $settings.skyThemeEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        Text("车机地图顶部叠加原创水墨山水，随本地时间自动切换早晨/日出/白昼/落日/黄昏/夜间。下方点选可手动预览，选「自动」恢复跟随时间")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                        if settings.skyThemeEnabled {
+                            skyThemePicker
+                        }
+                    }
+
                     Divider().background(Theme.stroke)
 
                     // 【v2.18.5】速度校准：补偿 GPS 地速与车机轮速的系统性偏差
@@ -1001,6 +1019,61 @@ struct SettingsView: View {
                 }
 
                 // 音乐盘风格：原生封面 / 黑胶唱片 / 全息声波
+    }
+
+    /// 【v2.18.43】六时段天空主题选择器：自动 + 六个时段缩略图
+    private var skyThemePicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                // 自动
+                Button {
+                    sky.useAuto()
+                } label: {
+                    VStack(spacing: 4) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.white.opacity(0.08))
+                                .frame(width: 84, height: 48)
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.system(size: 22))
+                                .foregroundColor(sky.isAuto ? Theme.cyan : Theme.textDim)
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 8)
+                            .stroke(sky.isAuto ? Theme.cyan : Color.clear, lineWidth: 2))
+                        Text("自动").font(.system(size: 10))
+                            .foregroundColor(sky.isAuto ? Theme.cyan : Theme.textDim)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                // 六个时段
+                ForEach(SkyPeriod.allCases) { p in
+                    Button {
+                        sky.manualPeriod = p
+                    } label: {
+                        VStack(spacing: 4) {
+                            if let img = SkyThemeService.image(for: p) {
+                                Image(uiImage: img)
+                                    .resizable().scaledToFill()
+                                    .frame(width: 84, height: 48)
+                                    .clipped()
+                                    .cornerRadius(8)
+                            } else {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(p.tint.opacity(0.3))
+                                    .frame(width: 84, height: 48)
+                            }
+                            Text(p.title).font(.system(size: 10))
+                                .foregroundColor(!sky.isAuto && sky.manualPeriod == p ? Theme.cyan : Theme.textDim)
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 8)
+                            .stroke(!sky.isAuto && sky.manualPeriod == p ? Theme.cyan : Color.clear, lineWidth: 2))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 4)
+        }
     }
 
     /// 【v2.18.42】地图类型说明文案
