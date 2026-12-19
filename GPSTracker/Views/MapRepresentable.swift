@@ -73,7 +73,8 @@ struct MapRepresentable: UIViewRepresentable {
         map.overrideUserInterfaceStyle = .dark          // 深色底图，跟 App 一个色调
 
         // 【v2.18.6】卫星图走系统 .satellite（iOS 全版本可用）；其余维持深色标准配置
-        if mapTypeMode == .satellite {
+        // 【v2.18.42】satellite3D 降级时同样走卫星图（Apple 地图无独立 3D 楼着色，影像即最佳效果）
+        if mapTypeMode == .satellite || mapTypeMode == .satellite3D {
             map.mapType = .satellite
         } else if #available(iOS 16.0, *) {
             let cfg = Self.configuration(buildings3D: show3DBuildings)
@@ -130,7 +131,7 @@ struct MapRepresentable: UIViewRepresentable {
         // 【v2.18.6】地图类型切换（卫星↔标准）
         if c.appliedMapType != mapTypeMode {
             c.appliedMapType = mapTypeMode
-            if mapTypeMode == .satellite {
+            if mapTypeMode == .satellite || mapTypeMode == .satellite3D {
                 uiView.mapType = .satellite
             } else if #available(iOS 16.0, *) {
                 uiView.preferredConfiguration = Self.configuration(buildings3D: show3DBuildings)

@@ -23,11 +23,13 @@ enum SpeedUnit: String, CaseIterable, Identifiable {
 
 /// 【v2.18.6】地图底图类型。rawValue 对应高德 MAMapType 常量：
 /// 0=标准(白天) 1=卫星 2=夜间标准；"auto"(-1)=跟随日夜自动切标准/夜间。
+/// 【v2.18.42】satellite3D(3)=卫星影像 + 强制 3D 立体楼，视觉效果最佳。
 enum MapTypeMode: Int, CaseIterable, Identifiable {
     case auto = -1
     case standard = 0
     case satellite = 1
     case night = 2
+    case satellite3D = 3
     var id: Int { rawValue }
     var title: String {
         switch self {
@@ -35,8 +37,11 @@ enum MapTypeMode: Int, CaseIterable, Identifiable {
         case .standard: return "标准"
         case .satellite: return "卫星"
         case .night: return "夜间"
+        case .satellite3D: return "卫星3D"
         }
     }
+    /// 【v2.18.42】该模式是否强制开启 3D 立体建筑（卫星影像叠楼效果最佳）
+    var forces3DBuildings: Bool { self == .satellite3D }
 }
 
 /// 音乐盘封面风格（移植自换肤预览台第③层）

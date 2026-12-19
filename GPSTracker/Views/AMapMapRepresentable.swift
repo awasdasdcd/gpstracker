@@ -30,7 +30,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
     /// 【v2.18.38】高德原生蓝点的屏幕锚点（归一化比例）。设置后蓝点落在此处，与 SwiftUI 火箭重合。
     var puckAnchor: CGPoint? = nil
     /// 【v2.18.38】地图俯角（用户 +/- 调节）。forceHeadingUp 时接管动态视角，使用本值。
-    var cameraTilt: Float = 58
+    /// 【v2.18.42】默认 58→62：3D 楼立体感更强。
+    var cameraTilt: Float = 62
 
     /// 车道级默认缩放级别（高德 3~20，越大越近）
     static let defaultZoom: Float = 18.5
@@ -60,7 +61,7 @@ struct AMapMapRepresentable: UIViewRepresentable {
 
         AMapBridge.setProperty(map, "showsUserLocation", true)
         AMapBridge.setProperty(map, "showTraffic", showTraffic)
-        AMapBridge.setProperty(map, "showsBuildings", show3DBuildings)
+        AMapBridge.setProperty(map, "showsBuildings", effectiveShow3DBuildings)
         AMapBridge.setProperty(map, "isZoomEnabled", true)
         AMapBridge.setProperty(map, "isScrollEnabled", true)
         AMapBridge.setProperty(map, "isRotateEnabled", false)
@@ -86,7 +87,7 @@ struct AMapMapRepresentable: UIViewRepresentable {
             c.cameraApplied = true
             // 车头朝上 + 连续跟随（高德内部完成 GCJ-02 转换与旋转）
             AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
-            // 【v2.18.38】俯角用用户设定值（默认 58，车机风可 +/- 调节）
+            // 【v2.18.38】俯角用用户设定值（默认 62，车机风可 +/- 调节）
             setNumber(uiView, "cameraDegree", cameraTilt)
             setNumber(uiView, "zoomLevel", Self.defaultZoom)
             // 【v2.18.38】把高德原生蓝点钉到与 SwiftUI 火箭相同的锚点，两者合一
@@ -123,9 +124,9 @@ struct AMapMapRepresentable: UIViewRepresentable {
             AMapBridge.setProperty(uiView, "showTraffic", showTraffic)
             Diagnostics.shared.write("map: showTraffic=\(showTraffic)")
         }
-        if c.appliedBuildings != show3DBuildings {
-            c.appliedBuildings = show3DBuildings
-            AMapBridge.setProperty(uiView, "showsBuildings", show3DBuildings)
+        if c.appliedBuildings != effectiveShow3DBuildings {
+            c.appliedBuildings = effectiveShow3DBuildings
+            AMapBridge.setProperty(uiView, "showsBuildings", effectiveShow3DBuildings)
         }
 
         // 【v2.18.6】动态跟车视角（按车速调俯角/缩放）
@@ -186,6 +187,7 @@ struct AMapMapRepresentable: UIViewRepresentable {
     /// 【v2.18.6】高德 mapType：
     /// auto → 白天 Standard(0)/夜间 StandardNight(2)；
     /// standard=0 卫星=1(MAMapTypeSatellite) 夜间=2。
+    /// 【v2.18.42】satellite3D：卫星影像(1)，立体楼由 effectiveShow3DBuildings 强制打开。
     private func applyMapStyle(_ obj: NSObject, night: Bool) {
         let type: Int
         switch mapTypeMode {
@@ -193,8 +195,14 @@ struct AMapMapRepresentable: UIViewRepresentable {
         case .standard: type = 0
         case .satellite: type = 1
         case .night:   type = 2
+        case .satellite3D: type = 1
         }
         AMapBridge.setProperty(obj, "mapType", type)
+    }
+
+    /// 【v2.18.42】实际是否显示 3D 建筑：用户开关 or 卫星3D 模式（强制）。
+    private var effectiveShow3DBuildings: Bool {
+        show3DBuildings || mapTypeMode.forces3DBuildings
     }
 
     /// 【v2.18.6】动态跟车视角：车速越高镜头越拉远（俯角↓、zoom↓），低速拉近看细节。
@@ -202,9 +210,9 @@ struct AMapMapRepresentable: UIViewRepresentable {
     private func applyDynamicView(_ obj: NSObject, context c: Coordinator) {
         // 只在车速表巡航页（自动跟随）生效；地图 tab 自由浏览时不抢用户手动缩放
         guard dynamicFollowView, autoFollow else { return }
-        // 0km/h→俯角58/zoom18.5；120km/h→俯角50/zoom16.6，线性插值
+        // 【v2.18.42】0km/h→俯角62/zoom18.5；120km/h→俯角54/zoom16.6，线性插值（基准抬高 4° 增强立体感）
         let v = min(max(speedKmh, 0), 120)
-        let degree: Float = 58 - Float(v / 120) * 8
+        let degree: Float = 62 - Float(v / 120) * 8
         let zoom: Float = Self.defaultZoom - Float(v / 120) * 1.9
         let dRound = round(degree)
         let zRound = round(zoom * 2) / 2   // zoom 0.5 步进，减少写入次数

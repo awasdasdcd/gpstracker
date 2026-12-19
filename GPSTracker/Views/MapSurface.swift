@@ -35,8 +35,8 @@ struct MapSurface: View {
     var forceHeadingUp: Bool = false
     /// 【v2.18.38】高德原生蓝点的屏幕锚点（归一化比例），与 SwiftUI 火箭重合
     var puckAnchor: CGPoint? = nil
-    /// 【v2.18.38】地图俯角（用户手动调节）
-    var cameraTilt: Float = 58
+    /// 【v2.18.38】地图俯角（用户手动调节）【v2.18.42】默认 58→62
+    var cameraTilt: Float = 62
 
     @EnvironmentObject private var loc: LocationService
     @ObservedObject private var mapCtl = MapController.shared

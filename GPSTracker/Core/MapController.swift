@@ -10,7 +10,8 @@ final class MapController: ObservableObject {
     @Published private(set) var command = MapCommand()
     @Published private(set) var zoomLevel: Double = MapRepresentable.defaultDistance
     /// 【v2.18.38】地图俯角（cameraDegree，0~70）。车机风下由 +/− 按钮调节，持久化。
-    @Published private(set) var cameraTilt: Float = 58 {
+    /// 【v2.18.42】默认俯角 58→62：3D 立体楼更贴地、更有纵深感。
+    @Published private(set) var cameraTilt: Float = 62 {
         didSet { UserDefaults.standard.set(cameraTilt, forKey: "carv2.map.tilt") }
     }
 
@@ -22,6 +23,9 @@ final class MapController: ObservableObject {
             let v = ud.float(forKey: "carv2.map.tilt")
             cameraTilt = min(70, max(0, v))
         }
+        // 【v2.18.42】仅把"从未手动调过、仍是出厂默认 58"的老用户提升到新默认 62；
+        // 用户手动调过的值（≠58）保留，尊重个性化。
+        if cameraTilt == 58 { cameraTilt = 62 }
     }
 
     /// 调节俯角，步长 5°，钳制到 0~70

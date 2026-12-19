@@ -1003,9 +1003,25 @@ struct SettingsView: View {
                 // 音乐盘风格：原生封面 / 黑胶唱片 / 全息声波
     }
 
+    /// 【v2.18.42】地图类型说明文案
+    private var mapTypeHint: String {
+        switch settings.mapTypeMode {
+        case .satellite3D:
+            return "卫星实景 + 3D 立体楼，纵深最强（高德有效）"
+        case .satellite:
+            return "卫星实景图（高德有效；无高德时降级为标准图）"
+        case .auto:
+            return "自动=白天浅色/夜间暗色随时间切换"
+        case .night:
+            return "夜间暗色底图，楼宇对比更强"
+        case .standard:
+            return "标准浅色底图，路网最清晰"
+        }
+    }
+
     @ViewBuilder
     private var settingsStyleMap: some View {
-                section("音乐盘风格") {
+        section("音乐盘风格") {
                     HStack(spacing: 10) {
                         ForEach(MusicFace.allCases) { face in
                             musicFaceCard(face)
@@ -1045,17 +1061,15 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
-                    // 【v2.18.6】地图类型：自动/标准/卫星/夜间
+                    // 【v2.18.6】地图类型：自动/标准/卫星/夜间 【v2.18.42】新增卫星3D
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             label("map", "地图类型")
                             Spacer()
                             SegmentedTune(options: MapTypeMode.allCases.map { ($0.title, $0) },
-                                          selection: $settings.mapTypeMode, width: 240)
+                                          selection: $settings.mapTypeMode, width: 280)
                         }
-                        Text(settings.mapTypeMode == .satellite
-                             ? "卫星图（高德有效；无高德时自动降级为标准图）"
-                             : "自动=白天浅色/夜间暗色随时间切换")
+                        Text(mapTypeHint)
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                     }
 
