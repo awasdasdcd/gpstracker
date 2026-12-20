@@ -560,8 +560,8 @@ final class AppSettings: ObservableObject {
         // 【v2.18.50】卡通皮肤改为默认开（用户主动关闭才生效 false）；老用户无 key → 落到 true
         cuteSkinEnabled = (UserDefaults.standard.object(forKey: "gpstracker.cuteSkin") as? Bool) ?? true
         // 【v2.18.50】卡通主题默认橘猫奶油
-        let styleRaw = UserDefaults.standard.string(forKey: "gpstracker.cuteStyle") ?? CuteSkinStyle.catCream.rawValue
-        cuteSkinStyle = CuteSkinStyle(rawValue: styleRaw) ?? .catCream
+        let cuteStyleRaw = UserDefaults.standard.string(forKey: "gpstracker.cuteStyle") ?? CuteSkinStyle.catCream.rawValue
+        cuteSkinStyle = CuteSkinStyle(rawValue: cuteStyleRaw) ?? .catCream
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
