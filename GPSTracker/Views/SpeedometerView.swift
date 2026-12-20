@@ -115,24 +115,22 @@ struct SpeedometerView: View {
         // 【v2.11.5】订阅皮肤重绘令牌：skinVersion 变化时强制本视图重算，
         // 让下方所有读 CustomSkinManager.shared.skin 的计算属性拿到新皮肤值。
         let _ = settings.skinVersion
-        // 【v2.18.33】苹果车机风·全面复刻：车机模式且非导航时整体替换为胶囊车机屏
-        // （左侧简洁速度卡 + 中间大面积浅色地图 + 右侧氛围环音乐盘 + 顶/底状态栏 + 边缘警告灯 + 卡通宠物）。
+        // 【v2.18.33】苹果车机风·全面复刻：车机模式且非导航时整体替换为胶囊车机屏。
+        // 【v2.18.49】EVA01 独立入口：eva01Enabled 单独生效，不再依赖 carMachineEnabled。
         // 导航时仍回退原生双盘（让位高德导航 HUD/车道）；非车机模式完全不变。
-        if settings.carMachineEnabled && !navigationActive {
-            if settings.eva01Enabled {
-                // 【v2.18.47】EVA01 车机仪表：1:1 复刻霓虹紫三栏仪表盘
-                Eva01DashboardView()
-                    .environmentObject(loc)
-                    .environmentObject(stats)
-                    .environmentObject(settings)
-                    .environmentObject(cruise)
-            } else {
-                AppleCarDashboardView()
-                    .environmentObject(loc)
-                    .environmentObject(stats)
-                    .environmentObject(settings)
-                    .environmentObject(cruise)
-            }
+        if settings.eva01Enabled && !navigationActive {
+            // 【v2.18.47】EVA01 车机仪表：1:1 复刻霓虹紫三栏仪表盘（独立入口）
+            Eva01DashboardView()
+                .environmentObject(loc)
+                .environmentObject(stats)
+                .environmentObject(settings)
+                .environmentObject(cruise)
+        } else if settings.carMachineEnabled && !navigationActive {
+            AppleCarDashboardView()
+                .environmentObject(loc)
+                .environmentObject(stats)
+                .environmentObject(settings)
+                .environmentObject(cruise)
         } else {
             nativeBody
             // 【v2.11.9 导航触摸透传】导航时整个表盘视图不接收触摸，

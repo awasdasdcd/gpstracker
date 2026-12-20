@@ -16,6 +16,14 @@ enum CarPuckAnchor {
         return CGPoint(x: W > 0 ? puckX / W : 0.5,
                        y: H > 0 ? puckY / H : 0.475)
     }
+
+    /// 【v2.18.49】EVA01 仪表：地图蓝点钉到右侧 NAVI 开窗中心，
+    /// 让地图焦点从屏幕中间移到右栏透明窗（左 28.5% + 中 43% → 右栏起点 71.5%，中心约 86%）。
+    static func eva01Point(width W: CGFloat, height H: CGFloat) -> CGPoint {
+        let x = W > 0 ? 0.855 : 0.855
+        let y = H > 0 ? 0.47 : 0.47
+        return CGPoint(x: x, y: y)
+    }
 }
 
 /// 底图 + 原版那种"中间开窗、四周雾化"的边缘处理 + 底部的方位尺
