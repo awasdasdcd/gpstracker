@@ -358,7 +358,7 @@ struct Eva01DashboardView: View {
                             .font(.system(size: H * 0.026))
                             .foregroundColor(Color(red: 0.6, green: 0.63, blue: 0.7))
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text(battery.level < 0 ? "--" : String(format: "%.1f", Double(battery.level) / 10.0))
+                            Text(battery.level < 0 ? "--" : "\(battery.level)")
                                 .font(.system(size: H * 0.070, weight: .heavy))
                                 .foregroundColor(orange)
                             Text("%")
