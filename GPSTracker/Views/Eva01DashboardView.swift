@@ -61,9 +61,8 @@ struct Eva01DashboardView: View {
             let rightW = W - leftW - midW
 
             ZStack {
-                // 整车机屏底色（右侧导航区稍后覆盖透明开窗）
-                ink.ignoresSafeArea()
-
+                // 不铺全屏底色：右侧导航区必须透明，让底层高德地图透出。
+                // 左/中/顶/底各有独立背景，未覆盖区域自然露出地图。
                 VStack(spacing: 0) {
                     // ===== 顶部状态条 =====
                     topBar(width: W, height: topH)
@@ -484,8 +483,7 @@ struct Eva01DashboardView: View {
                        startPoint: .top, endPoint: .bottom)
     }
     private var radialBg: some View {
-        RadialGradient(colors: [Color(red: 0.10, green: 0.08, blue: 0.19).opacity(0.9),
-                                ink.opacity(0.4)],
+        RadialGradient(colors: [Color(red: 0.10, green: 0.08, blue: 0.19), ink],
                        center: .center, startRadius: 10, endRadius: 400)
     }
     private var W_FACTOR: CGFloat { 400 }
