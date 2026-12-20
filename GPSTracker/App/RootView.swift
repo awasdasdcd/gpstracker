@@ -681,7 +681,8 @@ struct RootView: View {
                 .allowsHitTesting(true)
                 .padding(.trailing, 14)
                 // 【v2.18.19】上移到右下角翻页按钮上方，避免重叠
-                .padding(.bottom, 70)
+                // 【v2.18.48】EVA01 模式翻页按钮又上移 58，设置键同步再抬高避免重叠
+                .padding(.bottom, (settings.carMachineEnabled && settings.eva01Enabled) ? 128 : 70)
             }
         }
         // 透明容器 + Spacer 不拦截触摸，空白区仍透传地图/表盘手势。
@@ -698,6 +699,8 @@ struct RootView: View {
                 nextPageButton
             }
         }
+        // 【v2.18.48】EVA01 车机仪表：底部状态条较厚，翻页按钮上移避免压住仪表盘两角
+        .padding(.bottom, (settings.carMachineEnabled && settings.eva01Enabled) ? 58 : 0)
     }
 
     private var prevPageButton: some View {

@@ -18,6 +18,8 @@ struct Eva01DashboardView: View {
 
     @ObservedObject private var battery = BatteryMonitor.shared
     @ObservedObject private var weather = WeatherService.shared
+    /// 【v2.18.48】真实正在播放（歌名/歌手/封面/播放态），替换原硬编码文案
+    @ObservedObject private var nowPlaying = NowPlayingService.shared
 
     @State private var clockText = "12:29"
     private let clockTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
@@ -123,11 +125,12 @@ struct Eva01DashboardView: View {
         }
         .padding(.horizontal, W * 0.028)
         .frame(height: h)
-        .background(
-            LinearGradient(colors: [purple.opacity(0.14), Color.clear],
+        .background(ink.opacity(0.94))
+        .overlay(
+            LinearGradient(colors: [purple.opacity(0.18), Color.clear],
                            startPoint: .top, endPoint: .bottom)
         )
-        .overlay(Rectangle().fill(purple.opacity(0.22)).frame(height: 1), alignment: .bottom)
+        .overlay(Rectangle().fill(purple.opacity(0.28)).frame(height: 1), alignment: .bottom)
     }
 
     private func navHint(height h: CGFloat) -> some View {
@@ -146,38 +149,51 @@ struct Eva01DashboardView: View {
         .background(Color.black.opacity(0.18))
     }
 
-    // MARK: - 左：音频面板
+    // MARK: - 左：音频面板（接真实 NowPlayingService）
     private func audioPanel(width W: CGFloat, height H: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: H * 0.02) {
+        let hasMusic = nowPlaying.available && !nowPlaying.title.isEmpty
+        let song = hasMusic ? nowPlaying.title : "暂无播放"
+        let artist = hasMusic
+            ? (nowPlaying.artist.isEmpty ? nowPlaying.album : nowPlaying.artist)
+            : "等待音乐 App 播放"
+        return VStack(alignment: .leading, spacing: H * 0.02) {
             panelTitle(num: "01", name: "AUDIO", width: W)
             VStack(alignment: .leading, spacing: H * 0.018) {
-                // 专辑封面（山水风格 + 竖排"牡丹亭"）
+                // 真实封面：有歌时用 nowPlaying.artwork，否则用山水占位
                 ZStack {
-                    LinearGradient(colors: [cyan.opacity(0.85), Color(red: 0.05, green: 0.42, blue: 0.53)],
-                                   startPoint: .top, endPoint: .bottom)
-                    mountainShape(height: H * 0.11)
-                    Text("牡丹亭")
-                        .font(.custom("Kaiti SC", size: H * 0.055))
-                        .foregroundColor(Color(red: 0.03, green: 0.22, blue: 0.28))
-                        .rotationEffect(.degrees(90))
+                    if let art = nowPlaying.artwork {
+                        Image(uiImage: art)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: W * 0.84, height: H * 0.28)
+                            .clipped()
+                    } else {
+                        LinearGradient(colors: [cyan.opacity(0.85), Color(red: 0.05, green: 0.42, blue: 0.53)],
+                                       startPoint: .top, endPoint: .bottom)
+                        mountainShape(height: H * 0.11)
+                        Text("EVA")
+                            .font(.system(size: H * 0.07, weight: .heavy, design: .rounded))
+                            .foregroundColor(Color.white.opacity(0.6))
+                    }
                 }
                 .frame(height: H * 0.28)
+                .frame(maxWidth: .infinity)
                 .cornerRadius(H * 0.012)
                 .overlay(RoundedRectangle(cornerRadius: H * 0.012)
                             .stroke(Color.white.opacity(0.22), lineWidth: 1))
 
-                Text("/// PLAYING")
+                Text(nowPlaying.playing ? "/// PLAYING" : "/// READY")
                     .font(.system(size: H * 0.028, weight: .bold))
                     .foregroundColor(purpleB)
-                Text("空有一人残夜孤影")
+                Text(song)
                     .font(.system(size: H * 0.045, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                Text("牡丹亭（DJ版） · 指尖笑")
+                Text(artist)
                     .font(.system(size: H * 0.028))
                     .foregroundColor(Color(red: 0.55, green: 0.58, blue: 0.65))
                     .lineLimit(1)
-                waveBars(height: H * 0.075)
+                waveBars(height: H * 0.075, playing: nowPlaying.playing)
 
                 Spacer(minLength: 0)
                 HStack(alignment: .bottom) {
@@ -191,13 +207,13 @@ struct Eva01DashboardView: View {
                     }
                     Spacer()
                     VStack(spacing: 2) {
-                        Text("续航")
+                        Text("电量")
                             .font(.system(size: H * 0.026))
                             .foregroundColor(Color(red: 0.6, green: 0.63, blue: 0.7))
                         Text(rangeText)
                             .font(.system(size: H * 0.048, weight: .bold))
                             .foregroundColor(cyan)
-                        Text("km")
+                        Text("%")
                             .font(.system(size: H * 0.024))
                             .foregroundColor(Color(red: 0.6, green: 0.63, blue: 0.7))
                     }
@@ -321,43 +337,51 @@ struct Eva01DashboardView: View {
         .frame(width: c * 2, height: c * 2)
     }
 
-    // MARK: - 右：导航（透明开窗露地图）
+    // MARK: - 右：导航（透明开窗露地图 + 柔和遮罩）
     private func navPanel(width W: CGFloat, height H: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            panelTitle(num: "02", name: "NAVI", width: W)
-            // 透明区：让底层高德地图透出
-            Spacer()
-            // 底部数据
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("E 电量")
-                        .font(.system(size: H * 0.026))
-                        .foregroundColor(Color(red: 0.6, green: 0.63, blue: 0.7))
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(battery.level < 0 ? "--" : String(format: "%.1f", Double(battery.level) / 10.0))
-                            .font(.system(size: H * 0.070, weight: .heavy))
-                            .foregroundColor(orange)
-                        Text("%")
-                            .font(.system(size: H * 0.028))
+        ZStack {
+            // 地图透出区 + 极淡暗化渐变（弱化密集 POI，仍可辨认路网）
+            LinearGradient(colors: [Color.black.opacity(0.20), Color.black.opacity(0.05), Color.black.opacity(0.28)],
+                           startPoint: .top, endPoint: .bottom)
+
+            VStack(spacing: 0) {
+                // 顶部标题条：不透明，避免地图文字穿过
+                panelTitle(num: "02", name: "NAVI", width: W)
+                    .background(ink.opacity(0.9))
+
+                Spacer(minLength: 0)
+
+                // 底部数据条：不透明，压住地图 POI
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("E 电量")
+                            .font(.system(size: H * 0.026))
+                            .foregroundColor(Color(red: 0.6, green: 0.63, blue: 0.7))
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            Text(battery.level < 0 ? "--" : String(format: "%.1f", Double(battery.level) / 10.0))
+                                .font(.system(size: H * 0.070, weight: .heavy))
+                                .foregroundColor(orange)
+                            Text("%")
+                                .font(.system(size: H * 0.028))
+                                .foregroundColor(Color(red: 0.6, green: 0.63, blue: 0.7))
+                        }
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("\(speedVal)")
+                            .font(.system(size: H * 0.085, weight: .heavy))
+                            .foregroundColor(.white)
+                        Text("km/h")
+                            .font(.system(size: H * 0.026))
                             .foregroundColor(Color(red: 0.6, green: 0.63, blue: 0.7))
                     }
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(speedVal)")
-                        .font(.system(size: H * 0.085, weight: .heavy))
-                        .foregroundColor(.white)
-                    Text("km/h")
-                        .font(.system(size: H * 0.026))
-                        .foregroundColor(Color(red: 0.6, green: 0.63, blue: 0.7))
-                }
+                .padding(.horizontal, W * 0.07)
+                .padding(.vertical, H * 0.02)
+                .background(ink.opacity(0.94))
             }
-            .padding(.horizontal, W * 0.07)
-            .padding(.vertical, H * 0.02)
-            .background(ink.opacity(0.92))
         }
         .frame(width: W, height: H)
-        .background(Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: H * 0.02))
         .overlay(RoundedRectangle(cornerRadius: H * 0.02)
                     .stroke(purple.opacity(0.5), lineWidth: 1))
@@ -389,11 +413,12 @@ struct Eva01DashboardView: View {
         }
         .padding(.horizontal, W * 0.03)
         .frame(height: h)
-        .background(
-            LinearGradient(colors: [Color.clear, purple.opacity(0.10)],
+        .background(ink.opacity(0.96))
+        .overlay(
+            LinearGradient(colors: [purple.opacity(0.16), Color.clear],
                            startPoint: .top, endPoint: .bottom)
         )
-        .overlay(Rectangle().fill(purple.opacity(0.22)).frame(height: 1), alignment: .top)
+        .overlay(Rectangle().fill(purple.opacity(0.28)).frame(height: 1), alignment: .top)
     }
 
     // MARK: - 小组件
@@ -448,17 +473,23 @@ struct Eva01DashboardView: View {
         }
     }
 
-    private func waveBars(height h: CGFloat) -> some View {
-        HStack(alignment: .center, spacing: 2) {
-            ForEach(0..<40) { i in
-                let bh = h * CGFloat(0.18 + abs(sin(Double(i) * 0.7) * cos(Double(i) * 0.23)) * 0.82)
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(LinearGradient(colors: [purpleB, purple],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(height: bh)
+    private func waveBars(height h: CGFloat, playing: Bool) -> some View {
+        TimelineView(.animation(minimumInterval: playing ? 0.09 : 10)) { ctx in
+            let t = playing ? ctx.date.timeIntervalSinceReferenceDate : 0
+            HStack(alignment: .center, spacing: 2) {
+                ForEach(0..<40) { i in
+                    let base = abs(sin(Double(i) * 0.7) * cos(Double(i) * 0.23))
+                    let wobble = playing ? abs(sin(t * 3 + Double(i) * 0.5)) * 0.5 + 0.5 : 1
+                    let bh = h * CGFloat(0.18 + base * wobble * 0.82)
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(LinearGradient(colors: [purpleB, purple],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(height: bh)
+                        .animation(nil, value: bh)
+                }
             }
+            .frame(height: h)
         }
-        .frame(height: h)
     }
 
     private func miniBar(w: CGFloat, labelL: String, labelR: String, color: Color) -> some View {
