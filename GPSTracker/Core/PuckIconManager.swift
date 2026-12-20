@@ -55,10 +55,10 @@ final class PuckIconManager: ObservableObject {
     }
 
     /// 当前应显示的定位点图标：
-    /// 玩家自定义图优先；否则卡通皮肤开启时用原创橘猫车标；再否则内置火箭。
+    /// 玩家自定义图优先；否则卡通皮肤开启时用当前主题车标（橘猫/水豚/兔子）；再否则内置火箭。
     var currentImage: UIImage? {
         if useCustom, let img = customImage { return img }
-        if AppSettings.shared.cuteSkinEnabled, let cat = Self.builtinCuteCat { return cat }
+        if AppSettings.shared.cuteSkinEnabled, let img = AppSettings.shared.cuteSkinStyle.puckImage { return img }
         return Self.builtinRocket
     }
 

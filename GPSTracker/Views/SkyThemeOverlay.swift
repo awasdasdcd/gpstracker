@@ -77,9 +77,10 @@ struct SkyThemeOverlay: View {
             let bandH = H * bandRatio
             let period = sky.effectivePeriod
 
-            // 【v2.18.46】卡通皮肤：用原创卡通云图（白天/夜间），其余用六时段山水
+            // 【v2.18.50】卡通皮肤：用原创卡通云图（白天/夜间）+ 主题色调，其余用六时段山水
             let cuteOn = settings.cuteSkinEnabled
             let img = cuteOn ? SkyThemeService.cuteImage(for: period) : SkyThemeService.image(for: period)
+            let skyTint = cuteOn ? settings.cuteSkinStyle.skyTint : Color.white
 
             VStack(spacing: 0) {
                 if let img = img {
@@ -88,6 +89,7 @@ struct SkyThemeOverlay: View {
                         .scaledToFill()
                         .frame(width: W, height: bandH)
                         .clipped()
+                        .colorMultiply(skyTint)
                         // 垂直渐变遮罩：顶部显示 → 快速淡出，山峰/云朵自然融进路网、不挡 POI
                         .mask(
                             LinearGradient(stops: cuteOn ? cuteMaskStops : maskStops,

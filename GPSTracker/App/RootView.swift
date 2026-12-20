@@ -90,14 +90,11 @@ struct RootView: View {
                                    mapMode: tab == .map,
                                    // 【v2.18.37】车机风横屏：地图强制车头朝上，静止也不丢失跟随，
                                    // 与中间固定朝上的车标统一参考系，根治方向歪/地图偏移。
-                                   // 【v2.18.49】EVA01 可独立开启（不依赖苹果车机风），同样车头朝上。
-                                   forceHeadingUp: (settings.carMachineEnabled || settings.eva01Enabled) && landscape && !navigating,
-                                   // 【v2.18.49】EVA01 蓝点钉到右栏开窗中心；普通车机风维持中间锚点
-                                   puckAnchor: (settings.carMachineEnabled || settings.eva01Enabled) && landscape
-                                       ? (settings.eva01Enabled
-                                          ? CarPuckAnchor.eva01Point(width: geo.size.width, height: geo.size.height)
-                                          : CarPuckAnchor.point(width: geo.size.width, height: geo.size.height))
-                                       : nil,
+                                   // 【v2.18.50】移除 EVA01；可爱皮肤独立开启时同样车头朝上。
+                                   forceHeadingUp: (settings.carMachineEnabled || settings.cuteSkinEnabled) && landscape && !navigating,
+                                   // 【v2.18.50】车机风/可爱皮肤：高德蓝点钉到与车标相同的锚点
+                                   puckAnchor: (settings.carMachineEnabled || settings.cuteSkinEnabled) && landscape
+                                       ? CarPuckAnchor.point(width: geo.size.width, height: geo.size.height) : nil,
                                    cameraTilt: mapCtl.cameraTilt)
                             .ignoresSafeArea()
                     }
@@ -685,8 +682,7 @@ struct RootView: View {
                 .allowsHitTesting(true)
                 .padding(.trailing, 14)
                 // 【v2.18.19】上移到右下角翻页按钮上方，避免重叠
-                // 【v2.18.48】EVA01 模式翻页按钮又上移 58，设置键同步再抬高避免重叠
-                .padding(.bottom, settings.eva01Enabled ? 128 : 70)
+                .padding(.bottom, 70)
             }
         }
         // 透明容器 + Spacer 不拦截触摸，空白区仍透传地图/表盘手势。
@@ -703,8 +699,7 @@ struct RootView: View {
                 nextPageButton
             }
         }
-        // 【v2.18.48】EVA01 车机仪表：底部状态条较厚，翻页按钮上移避免压住仪表盘两角
-        .padding(.bottom, settings.eva01Enabled ? 58 : 0)
+        .padding(.bottom, 0)
     }
 
     private var prevPageButton: some View {

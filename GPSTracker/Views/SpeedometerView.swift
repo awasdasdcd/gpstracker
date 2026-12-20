@@ -116,16 +116,9 @@ struct SpeedometerView: View {
         // 让下方所有读 CustomSkinManager.shared.skin 的计算属性拿到新皮肤值。
         let _ = settings.skinVersion
         // 【v2.18.33】苹果车机风·全面复刻：车机模式且非导航时整体替换为胶囊车机屏。
-        // 【v2.18.49】EVA01 独立入口：eva01Enabled 单独生效，不再依赖 carMachineEnabled。
-        // 导航时仍回退原生双盘（让位高德导航 HUD/车道）；非车机模式完全不变。
-        if settings.eva01Enabled && !navigationActive {
-            // 【v2.18.47】EVA01 车机仪表：1:1 复刻霓虹紫三栏仪表盘（独立入口）
-            Eva01DashboardView()
-                .environmentObject(loc)
-                .environmentObject(stats)
-                .environmentObject(settings)
-                .environmentObject(cruise)
-        } else if settings.carMachineEnabled && !navigationActive {
+        // 【v2.18.50】移除 EVA01 皮肤；卡通可爱皮肤独立入口（不再依赖苹果车机风，默认开）。
+        // 导航时仍回退原生双盘（让位高德导航 HUD/车道）。
+        if (settings.carMachineEnabled || settings.cuteSkinEnabled) && !navigationActive {
             AppleCarDashboardView()
                 .environmentObject(loc)
                 .environmentObject(stats)

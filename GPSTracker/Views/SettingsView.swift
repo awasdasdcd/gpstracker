@@ -658,20 +658,7 @@ struct SettingsView: View {
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                     }
 
-                    // 【v2.18.47】EVA01 车机仪表（车机风下生效）：1:1 复刻霓虹紫三栏仪表盘
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            label("speedometer", "EVA01 车机仪表")
-                            Spacer()
-                            Toggle("", isOn: $settings.eva01Enabled)
-                                .labelsHidden()
-                                .tint(Theme.cyan)
-                        }
-                        Text("1:1 复刻特斯拉实拍仪表：霓虹紫科技风 + 左音频/中速度表/右导航三栏 + 顶部状态条 + 底部真实告警灯。车速/挡位/电量/GPS/温度/里程/正在播放歌曲全部接真实数据。独立入口，无需开启「苹果车机风」，横屏时速表页生效；地图蓝点移至右栏开窗中心")
-                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-                    }
-
-                    // 【v2.18.46】原创卡通可爱皮肤（车机风下生效）：橘猫车标 + 卡通云朵天空 + 奶油橘配色
+                    // 【v2.18.50】原创卡通可爱皮肤（独立生效）：3 套主题 + 车标 + 卡通云天
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             label("pawprint.fill", "卡通可爱皮肤")
@@ -680,21 +667,51 @@ struct SettingsView: View {
                                 .labelsHidden()
                                 .tint(Theme.cyan)
                         }
-                        Text("原创橘猫开车车标 + 卡通云朵天空 + 奶油橘/薄荷绿配色，仿水豚全景地图的可爱观感（原创形象，非官方IP）。需开启「苹果车机风」后生效，纯视觉不影响测速")
+                        Text("原创卡通主题：动物车标 + 卡通云天 + 配套仪表配色，仿全景地图可爱观感（原创形象，非官方 IP）。独立生效，无需开启「苹果车机风」，横屏时速表页即可看到；纯视觉不影响测速")
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                         if settings.cuteSkinEnabled {
+                            // 3 套主题选择
+                            HStack(spacing: 8) {
+                                ForEach(CuteSkinStyle.allCases) { st in
+                                    Button {
+                                        settings.cuteSkinStyle = st
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            Text(st.emoji).font(.system(size: 24))
+                                            Text(st.name)
+                                                .font(.system(size: 10, weight: settings.cuteSkinStyle == st ? .bold : .regular))
+                                                .foregroundColor(settings.cuteSkinStyle == st ? Theme.cyan : Theme.textDim)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .fill(settings.cuteSkinStyle == st ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.06))
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .stroke(settings.cuteSkinStyle == st ? Theme.cyan.opacity(0.7) : Color.clear, lineWidth: 1)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            Text(settings.cuteSkinStyle.desc)
+                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                            // 当前主题预览：车标 + 卡通云天
                             HStack(spacing: 10) {
-                                if let cat = PuckIconManager.builtinCuteCat {
-                                    Image(uiImage: cat).resizable().scaledToFit()
+                                if let puck = settings.cuteSkinStyle.puckImage {
+                                    Image(uiImage: puck).resizable().scaledToFit()
                                         .frame(width: 54, height: 54)
                                         .background(Color.white.opacity(0.9)).cornerRadius(10)
                                 }
                                 if let skyDay = SkyThemeService.cuteImage(for: .daytime) {
                                     Image(uiImage: skyDay).resizable().scaledToFill()
                                         .frame(width: 100, height: 54).clipped().cornerRadius(10)
+                                        .colorMultiply(settings.cuteSkinStyle.skyTint)
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("橘猫车标").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
+                                    Text("主题车标").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
                                     Text("卡通云天").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
                                 }
                             }

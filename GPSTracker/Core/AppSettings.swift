@@ -211,14 +211,15 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(skyThemeIntensity, forKey: "gpstracker.skyIntensity") }
     }
 
-    /// 【v2.18.46】原创卡通可爱皮肤：橘猫车标 + 卡通云朵天空 + 奶油橘配色（车机风下生效）。默认关。
+    /// 【v2.18.46】原创卡通可爱皮肤：橘猫车标 + 卡通云朵天空 + 奶油橘配色。
+    /// 【v2.18.50】改为独立生效（不再依赖苹果车机风），默认开。
     @Published var cuteSkinEnabled: Bool {
         didSet { UserDefaults.standard.set(cuteSkinEnabled, forKey: "gpstracker.cuteSkin") }
     }
 
-    /// 【v2.18.47】EVA01 车机仪表皮肤：1:1 复刻特斯拉实拍霓虹紫三栏仪表盘（车机风下生效）。默认关。
-    @Published var eva01Enabled: Bool {
-        didSet { UserDefaults.standard.set(eva01Enabled, forKey: "gpstracker.eva01") }
+    /// 【v2.18.50】卡通可爱皮肤主题（3 套）：橘猫奶油 / 水豚青草 / 兔子蜜桃
+    @Published var cuteSkinStyle: CuteSkinStyle {
+        didSet { UserDefaults.standard.set(cuteSkinStyle.rawValue, forKey: "gpstracker.cuteStyle") }
     }
 
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
@@ -556,10 +557,11 @@ final class AppSettings: ObservableObject {
         skyThemeEnabled = (UserDefaults.standard.object(forKey: "gpstracker.skyTheme") as? Bool) ?? true
         // 【v2.18.45】天空强度默认淡雅(0)；老用户无此 key → 落到 0，解决山水遮挡地图问题
         skyThemeIntensity = UserDefaults.standard.object(forKey: "gpstracker.skyIntensity") as? Int ?? 0
-        // 【v2.18.46】原创卡通皮肤默认关，不影响老用户体验
-        cuteSkinEnabled = (UserDefaults.standard.object(forKey: "gpstracker.cuteSkin") as? Bool) ?? false
-        // 【v2.18.47】EVA01 车机仪表默认关，不影响老用户体验
-        eva01Enabled = (UserDefaults.standard.object(forKey: "gpstracker.eva01") as? Bool) ?? false
+        // 【v2.18.50】卡通皮肤改为默认开（用户主动关闭才生效 false）；老用户无 key → 落到 true
+        cuteSkinEnabled = (UserDefaults.standard.object(forKey: "gpstracker.cuteSkin") as? Bool) ?? true
+        // 【v2.18.50】卡通主题默认橘猫奶油
+        let styleRaw = UserDefaults.standard.string(forKey: "gpstracker.cuteStyle") ?? CuteSkinStyle.catCream.rawValue
+        cuteSkinStyle = CuteSkinStyle(rawValue: styleRaw) ?? .catCream
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
@@ -784,7 +786,7 @@ final class AppSettings: ObservableObject {
     /// 【v2.9.0/v2.10.0】浅底皮肤（白地青花 white / 宣纸水墨 paper）：
     /// 盘面需转浅底深字，避免深色字画在黑盘上看不清。
     var isLightSkin: Bool {
-        carMachineEnabled || currentSkinMotion == "white" || currentSkinMotion == "paper"
+        carMachineEnabled || cuteSkinEnabled || currentSkinMotion == "white" || currentSkinMotion == "paper"
     }
 
     /// 【v2.10.0 B方案】当前皮肤的声明式装饰文档（来自网页 decor 数据）。
@@ -874,8 +876,8 @@ final class AppSettings: ObservableObject {
     /// 【v2.0.4 崩溃根治】所有自定义颜色统一走 SafeColor.make（deviceRGB 初始化器），
     /// 与 v1.9.9 已验证稳定的内置皮肤完全一致，不再使用 Color(.sRGB,...) 桥接构造。
     var effectivePalette: SkinPalette {
-        // 【v2.18.46】卡通可爱皮肤（车机风下）：奶油橘+薄荷绿配色，优先于车机风
-        if carMachineEnabled && cuteSkinEnabled { return DialSkin.cutePalette }
+        // 【v2.18.50】卡通可爱皮肤（独立生效）：按选中的主题取配色，优先于车机风与自定义皮肤
+        if cuteSkinEnabled { return cuteSkinStyle.palette }
         // 【v2.18.31】车机模式：整体走苹果车机风配色（浅盘深字 + 冰蓝氛围），纯视觉覆盖
         if carMachineEnabled { return DialSkin.carMachine.palette }
         let base = skin.palette

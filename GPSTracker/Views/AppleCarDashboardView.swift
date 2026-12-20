@@ -250,12 +250,13 @@ struct AppleCarDashboardView: View {
     private func speedCard(base: CGFloat, limit: Int?, overSpeed: Bool) -> some View {
         let spd = settings.unit.value(fromKmh: loc.speedKmh)
         let rpm = Self.rpmText(speedKmh: loc.speedKmh)
-        // 【v2.18.46】卡通皮肤：深灰文字/图标换暖棕色，呼应奶油橘主题
-        let cute = settings.carMachineEnabled && settings.cuteSkinEnabled
-        let inkMain: Color  = cute ? Color(red: 0.50, green: 0.31, blue: 0.18) : Color(red: 0.12, green: 0.14, blue: 0.17)
-        let inkSub: Color   = cute ? Color(red: 0.66, green: 0.48, blue: 0.32) : Color(red: 0.36, green: 0.40, blue: 0.46)
-        let inkIcon: Color  = cute ? Color(red: 0.72, green: 0.45, blue: 0.24) : Color(red: 0.25, green: 0.29, blue: 0.35)
-        let cardFill: Color = cute ? Color(red: 1.0, green: 0.96, blue: 0.90).opacity(0.82) : Color.white.opacity(0.62)
+        // 【v2.18.50】卡通皮肤独立生效（不再依赖苹果车机风）：文字/图标随主题配色
+        let cute = settings.cuteSkinEnabled
+        let theme = settings.cuteSkinStyle.palette
+        let inkMain: Color  = cute ? theme.bigNum : Color(red: 0.12, green: 0.14, blue: 0.17)
+        let inkSub: Color   = cute ? theme.unit : Color(red: 0.36, green: 0.40, blue: 0.46)
+        let inkIcon: Color  = cute ? theme.accent : Color(red: 0.25, green: 0.29, blue: 0.35)
+        let cardFill: Color = cute ? theme.cardBg.opacity(0.85) : Color.white.opacity(0.62)
         // 【v2.18.40】超速时数字/描边转红并随节拍脉冲
         let alertColor = Color(red: 0.92, green: 0.20, blue: 0.24)
         let speedColor = overSpeed ? alertColor : inkMain
