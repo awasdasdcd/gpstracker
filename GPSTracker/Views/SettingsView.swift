@@ -658,6 +658,19 @@ struct SettingsView: View {
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                     }
 
+                    // 【v2.18.47】EVA01 车机仪表（车机风下生效）：1:1 复刻霓虹紫三栏仪表盘
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            label("speedometer", "EVA01 车机仪表")
+                            Spacer()
+                            Toggle("", isOn: $settings.eva01Enabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        Text("1:1 复刻特斯拉实拍仪表：霓虹紫科技风 + 左音频/中速度表/右导航三栏 + 顶部状态条 + 底部真实告警灯。车速/挡位/电量/GPS/温度/里程全部接真实数据。需开启「苹果车机风」后生效")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                    }
+
                     // 【v2.18.46】原创卡通可爱皮肤（车机风下生效）：橘猫车标 + 卡通云朵天空 + 奶油橘配色
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {

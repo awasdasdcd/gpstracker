@@ -216,6 +216,11 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(cuteSkinEnabled, forKey: "gpstracker.cuteSkin") }
     }
 
+    /// 【v2.18.47】EVA01 车机仪表皮肤：1:1 复刻特斯拉实拍霓虹紫三栏仪表盘（车机风下生效）。默认关。
+    @Published var eva01Enabled: Bool {
+        didSet { UserDefaults.standard.set(eva01Enabled, forKey: "gpstracker.eva01") }
+    }
+
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
         guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
@@ -553,6 +558,8 @@ final class AppSettings: ObservableObject {
         skyThemeIntensity = UserDefaults.standard.object(forKey: "gpstracker.skyIntensity") as? Int ?? 0
         // 【v2.18.46】原创卡通皮肤默认关，不影响老用户体验
         cuteSkinEnabled = (UserDefaults.standard.object(forKey: "gpstracker.cuteSkin") as? Bool) ?? false
+        // 【v2.18.47】EVA01 车机仪表默认关，不影响老用户体验
+        eva01Enabled = (UserDefaults.standard.object(forKey: "gpstracker.eva01") as? Bool) ?? false
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
