@@ -142,6 +142,17 @@ enum AMapBridge {
         return true
     }
 
+    /// 【v2.18.51】实例方法：单个可空对象参数（setCarImage:nil 恢复默认车标）
+    @discardableResult
+    static func callInstanceObjectOpt(_ obj: NSObject, _ selName: String, _ value: AnyObject?) -> Bool {
+        let sel = NSSelectorFromString(selName)
+        guard obj.responds(to: sel) else { return false }
+        guard let cls = object_getClass(obj), let m = class_getInstanceMethod(cls, sel) else { return false }
+        typealias F = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+        unsafeBitCast(method_getImplementation(m), to: F.self)(obj, sel, value)
+        return true
+    }
+
     /// 创建视图类实例：alloc + initWithFrame:
     static func makeView(_ className: String, frame: CGRect) -> NSObject? {
         guard let cls: AnyClass = NSClassFromString(className) else { return nil }

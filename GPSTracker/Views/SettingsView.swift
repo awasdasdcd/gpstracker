@@ -667,7 +667,8 @@ struct SettingsView: View {
                                 .labelsHidden()
                                 .tint(Theme.cyan)
                         }
-                        Text("原创卡通主题：动物车标 + 卡通云天 + 配套仪表配色，仿全景地图可爱观感（原创形象，非官方 IP）。独立生效，无需开启「苹果车机风」，横屏时速表页即可看到；纯视觉不影响测速")
+                        .onChange(of: settings.cuteSkinEnabled) { _ in NavigationService.shared.refreshCuteCarImage() }
+                        Text("原创卡通主题：动物车标 + 卡通云天 + 配套仪表配色，仿全景地图可爱观感（原创形象，非官方 IP）。独立生效，无需开启「苹果车机风」，横屏时速表页即可看到；导航时自车图标也同步换为主题车标。纯视觉不影响测速")
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                         if settings.cuteSkinEnabled {
                             // 3 套主题选择
@@ -675,6 +676,7 @@ struct SettingsView: View {
                                 ForEach(CuteSkinStyle.allCases) { st in
                                     Button {
                                         settings.cuteSkinStyle = st
+                                        NavigationService.shared.refreshCuteCarImage()
                                     } label: {
                                         VStack(spacing: 4) {
                                             Text(st.emoji).font(.system(size: 24))

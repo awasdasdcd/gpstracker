@@ -105,7 +105,8 @@ final class NavigationService: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(viewMode.rawValue, forKey: "gpstracker.naviViewMode") }
     }
     /// 3D 镜头俯仰角（越大越贴近地面、越立体）。2D 用 0=正俯视。
-    private let degree3D: CGFloat = 58
+    /// 【v2.18.51】58→60（官方上限），对齐高德 3D 车道级导航的大俯角观感。
+    private let degree3D: CGFloat = 60
     private let degree2D: CGFloat = 0
 
     /// 导航朝向：车头朝上(随车转) / 正北朝上。高德枚举 AMapNaviViewTrackingMode：
@@ -198,6 +199,8 @@ final class NavigationService: NSObject, ObservableObject {
         // 高德车标贴在真实路线上、随镜头跟随，是导航场景唯一正确的车标。
         // 防双箭头：导航时 SpeedometerView 会隐藏本机 LocalHeadingPuck（见该文件）。
         AMapBridge.setProperty(v, "showCar", true)
+        // 【v2.18.51】可爱皮肤开启时，导航自车图标套用当前主题车标（橘猫/水豚/兔子）
+        applyCuteCarImage(v)
 
         // 【朝向跟随 v2.1.8】用 NSNumber 包装枚举值（KVC 对 Swift Int 桥接不可靠，是按钮不生效的根因）。
         // canChangeTrackingMode=YES 允许导航中动态切换朝向（IPA 确认该属性存在）。
@@ -213,6 +216,32 @@ final class NavigationService: NSObject, ObservableObject {
             self?.applyCarAnchor()
         }
         Diagnostics.shared.write("navi: DriveView UI精简 + 视角\(viewMode.rawValue) + 车标锚点\(carAnchorPoint.x),\(carAnchorPoint.y)")
+    }
+
+    /// 【v2.18.51】可爱皮肤开启时把导航自车图标换成当前主题车标（橘猫/水豚/兔子），
+    /// 玩家自定义车标优先；否则传 nil 恢复高德默认车标。
+    private func applyCuteCarImage(_ v: NSObject) {
+        let st = AppSettings.shared
+        let puck = PuckIconManager.shared
+        let img: UIImage?
+        if puck.useCustom, let c = puck.customImage {
+            img = c
+        } else if st.cuteSkinEnabled {
+            img = st.cuteSkinStyle.puckImage
+        } else {
+            img = nil
+        }
+        AMapBridge.callInstanceObjectOpt(v, "setCarImage:", img)
+        if img != nil {
+            // 车标随朝向旋转与否：可爱车标默认不转，保持正向
+            AMapBridge.setProperty(v, "showSensorHeading", false)
+        }
+    }
+
+    /// 设置页切换可爱主题 / 开关 / 上传车标后调用，导航中即时刷新车标
+    func refreshCuteCarImage() {
+        guard let v = driveView else { return }
+        applyCuteCarImage(v)
     }
 
     /// 用户切换 2D/3D：改状态并把角度应用到 DriveView 及其内部地图
