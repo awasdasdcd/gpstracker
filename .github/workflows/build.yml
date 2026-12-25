@@ -9,8 +9,7 @@ on:
 
 jobs:
   build:
-    # 【v2.18.52】夜间 Intel 池排队易超时，改用 Apple Silicon 池（工程纯 arm64，兼容且更快）
-    runs-on: macos-14
+    runs-on: macos-15-intel
     timeout-minutes: 45
 
     steps:
