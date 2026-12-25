@@ -63,6 +63,19 @@ final class LocationService: NSObject, ObservableObject {
     // 【v2.18.15 精度/稳定性优化】
     /// 速度跳变抑制：最近一次有效速度的时间戳，用于计算物理上合理的加减速上限
     private var lastSpeedTick: TimeInterval = 0
+
+    // 【v2.18.52 旧系统流畅】主线程发布节流：GPS 全速档每秒可达 10~20 点，
+    // 每点连续写 8+ 个 @Published 会触发整棵 SwiftUI 视图树重算，是旧系统卡顿主因。
+    // 合并到 ~10Hz（流畅模式 ~7Hz），速度突变/静止翻转/首次 fix 立即放行。
+    private var lastPublishTime: TimeInterval = 0
+    private var lastPublishedSpeed: Double = -1
+    private var lastPublishedStill = false
+    private var lastHeadingPublish: TimeInterval = 0
+    /// 当前全速档定位精度：流畅模式用 Best，省去 BestForNavigation 的高频传感器融合开销
+    private var fullAccuracy: CLLocationAccuracy {
+        AppSettings.shared.smoothPerformanceEnabled
+            ? kCLLocationAccuracyBest : kCLLocationAccuracyBestForNavigation
+    }
     /// 海拔低通滤波状态（GPS 垂直精度噪声大，静态会 ±2~3m 乱跳）
     private var smoothedAltitude: Double = 0
     private var altitudeInit = false
@@ -114,7 +127,7 @@ final class LocationService: NSObject, ObservableObject {
         super.init()
         manager.delegate = self
         // 导航级精度 + 车载活动类型：让系统用 GPS+GLONASS+Wi-Fi+气压计融合，冷启动更快定位
-        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.desiredAccuracy = fullAccuracy
         manager.activityType = .automotiveNavigation
         // distanceFilter 设 kCLDistanceFilterNone 让每一次 GPS 原始点都送到，速度最跟手；
         // 系统导航模式本身会做合理节流，不会过耗电。
@@ -168,7 +181,7 @@ final class LocationService: NSObject, ObservableObject {
         // 【v2.18.25 省电】停止时复位功耗档，下次 start 从全速开始
         lowPowerActive = false
         stationaryTicks = 0
-        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.desiredAccuracy = fullAccuracy
     }
 
     /// 【v2.18.20 优化②】气压计：相对高度变化快且稳（不受 GPS 垂直噪声影响），
@@ -202,7 +215,10 @@ final class LocationService: NSObject, ObservableObject {
     /// 默认参考系下 heading 为负数表示无效。无效时不启用本源，继续用裸磁力计兜底。
     private func startMotionHeading() {
         guard motionManager.isDeviceMotionAvailable else { return }
-        motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
+        // 【v2.18.52 旧系统流畅】30Hz 航向回调每次写 @Published 都会重算整棵视图树，
+        // 降到 20Hz（流畅模式 15Hz），配合 applyHeading 节流，转向跟手不受影响
+        motionManager.deviceMotionUpdateInterval = AppSettings.shared.smoothPerformanceEnabled
+            ? 1.0 / 15.0 : 1.0 / 20.0
         motionManager.startDeviceMotionUpdates(using: .xTrueNorthZVertical, to: .main) { [weak self] motion, _ in
             guard let self = self, let motion = motion else { return }
 
@@ -320,7 +336,7 @@ final class LocationService: NSObject, ObservableObject {
         stationaryTicks = 0
         let apply = { [weak self] in
             guard let self = self else { return }
-            self.manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+            self.manager.desiredAccuracy = self.fullAccuracy
             if CLLocationManager.headingAvailable() { self.manager.startUpdatingHeading() }
         }
         if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
@@ -478,6 +494,20 @@ extension LocationService: CLLocationManagerDelegate {
         self.applyPowerMode(isStationary: self.isStationary)
 
         DispatchQueue.main.async {
+            // 【v2.18.52 旧系统流畅】合并高频定位发布：GPS 每秒 10~20 点，每点连续写
+            // 8+ 个 @Published 会触发整棵 SwiftUI 视图树重算，是旧设备卡顿主因。
+            // 限到 ~11Hz（流畅模式 ~7Hz）；速度突变≥3 / 静止翻转 / 首次 fix 立即放行。
+            let nowT = Date().timeIntervalSinceReferenceDate
+            let minGap: TimeInterval = AppSettings.shared.smoothPerformanceEnabled ? 0.14 : 0.09
+            let bigJump = abs(kmh - self.lastPublishedSpeed) >= 3.0
+            let stateFlip = self.isStationary != self.lastPublishedStill
+            if self.hasFix, (nowT - self.lastPublishTime) < minGap, !bigJump, !stateFlip {
+                return
+            }
+            self.lastPublishTime = nowT
+            self.lastPublishedSpeed = kmh
+            self.lastPublishedStill = self.isStationary
+
             self.hasFix = true
             // 【v2.18.15】精度 EMA 平滑：精度好时跟得快、差时稳住，避免数字狂跳
             let ha = loc.horizontalAccuracy
@@ -632,6 +662,13 @@ extension LocationService: CLLocationManagerDelegate {
         var diff = target - self.lastHeading
         if diff > 180 { diff -= 360 }
         if diff < -180 { diff += 360 }
+
+        // 【v2.18.52 旧系统流畅】合并高频航向发布：~15Hz（流畅模式 ~10Hz），
+        // 转角 ≥8° 立即放行保证转向跟手
+        let nowT = Date().timeIntervalSince1970
+        let minGap: TimeInterval = AppSettings.shared.smoothPerformanceEnabled ? 0.10 : 0.065
+        if abs(diff) < 8.0, (nowT - self.lastHeadingPublish) < minGap { return }
+        self.lastHeadingPublish = nowT
 
         let a: Double
         switch abs(diff) {

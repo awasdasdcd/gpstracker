@@ -80,7 +80,7 @@ struct RadarDial: View {
     var body: some View {
         // 【v2.18.7】统一时钟：揭示蒙版 / 光带 / 前缘亮线三层共用同一帧算出的 scanAngle，
         // 彻底消除旧版 @State + withAnimation 在「mask 内渐变」与「形状 transform」之间插值不同步的问题。
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let scanAngle = (t.truncatingRemainder(dividingBy: 5.6) / 5.6) * 360
             ZStack {

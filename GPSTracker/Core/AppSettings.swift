@@ -170,6 +170,18 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(signalWarnEnabled, forKey: "gpstracker.signalWarn") }
     }
 
+    /// 【v2.18.52 旧系统流畅】流畅模式（默认按系统版本自动开：iOS 15/16 开，iOS 17+ 关）。
+    /// 降低 GPS/航向采样与界面发布频率、动画限帧、去毛玻璃，减轻旧设备 SwiftUI/Canvas 卡顿。
+    @Published var smoothPerformanceEnabled: Bool {
+        didSet { UserDefaults.standard.set(smoothPerformanceEnabled, forKey: "gpstracker.smoothPerf") }
+    }
+
+    /// 旧系统判定：iOS 15/16 上 SwiftUI Canvas 合成与毛玻璃明显更慢
+    static var isLegacySystem: Bool {
+        if #available(iOS 17.0, *) { return false }
+        return true
+    }
+
     /// 【v2.18.27】内置桌面宠物总开关（默认开，不用导皮肤包即显示）。
     @Published var petFaceEnabled: Bool {
         didSet { UserDefaults.standard.set(petFaceEnabled, forKey: "gpstracker.petFace") }
@@ -540,6 +552,8 @@ final class AppSettings: ObservableObject {
         // 【v2.18.25】省电与信号提示开关，均默认开（object(forKey:) 区分"未设置"与 false）
         lowPowerWhenStill = (UserDefaults.standard.object(forKey: "gpstracker.lowPowerStill") as? Bool) ?? true
         signalWarnEnabled = (UserDefaults.standard.object(forKey: "gpstracker.signalWarn") as? Bool) ?? true
+        // 【v2.18.52】旧系统流畅模式：iOS 15/16 默认开，新系统默认关；用户手动设置优先
+        smoothPerformanceEnabled = (UserDefaults.standard.object(forKey: "gpstracker.smoothPerf") as? Bool) ?? Self.isLegacySystem
         // v2.18.39：桌面宠物选项已移除，强制关闭（忽略旧持久化值，didSet 会写回 false）
         petFaceEnabled = false
         UserDefaults.standard.set(false, forKey: "gpstracker.petFace")

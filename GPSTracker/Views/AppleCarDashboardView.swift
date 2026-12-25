@@ -170,7 +170,15 @@ struct AppleCarDashboardView: View {
             .coordinateSpace(name: "carSpace")
             .onAppear { restoreLayout(); wakeTiltControls() }
             .onReceive(clockTimer) { _ in showClockTick.toggle() }
-            .onReceive(alertTimer) { _ in alertBlink.toggle() }
+            // 【v2.18.52 旧系统流畅】仅在超速/GPS弱时才翻转闪烁状态，
+            // 避免正常行驶时每 0.5s 触发整棵视图树重算
+            .onReceive(alertTimer) { _ in
+                if overSpeed || gpsWeak {
+                    alertBlink.toggle()
+                } else if alertBlink {
+                    alertBlink = false
+                }
+            }
         }
     }
 
@@ -226,7 +234,8 @@ struct AppleCarDashboardView: View {
                 .foregroundColor(.white)
                 .padding(.horizontal, base * 0.030)
                 .padding(.vertical, base * 0.006)
-                .background(Capsule().fill(.ultraThinMaterial).opacity(0.92))
+                // 【v2.18.52 旧系统流畅】纯色半透明替代毛玻璃，旧系统合成开销大幅降低
+                .background(Capsule().fill(Color.black.opacity(0.45)))
                 .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 0.8))
                 .shadow(color: .black.opacity(0.40), radius: 6, y: 2)
 

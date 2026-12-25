@@ -46,7 +46,7 @@ struct ConsoleGameLayer: View {
             vignette.opacity(0.46 * intensity * ambient)
 
             // ===== 动态 HUD + 角色层（金币翻转 / 小人跑动 / 能量条流光）=====
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
                     // 5) 顶部像素游戏 HUD（金币 + 分数 + LV.3）

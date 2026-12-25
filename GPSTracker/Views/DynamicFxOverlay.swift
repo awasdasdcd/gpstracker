@@ -52,7 +52,7 @@ private struct SpeedFlowRing: View {
     let intensity: Double
 
     var body: some View {
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             // 转速：底速 6s/圈 → 高速 1.4s/圈
             let period = 6.0 - intensity * 4.6

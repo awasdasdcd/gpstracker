@@ -46,7 +46,7 @@ private struct RainLayer: View {
         let drops: [(x: Double, y: Double, len: Double, speed: Double, alpha: Double)]
 
         var body: some View {
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 Canvas { ctx, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     for d in drops {
@@ -84,7 +84,7 @@ private struct SnowLayer: View {
         let flakes: [(x: Double, y: Double, r: Double, speed: Double, sway: Double)]
 
         var body: some View {
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 Canvas { ctx, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     for f in flakes {
@@ -113,7 +113,7 @@ private struct FogLayer: View {
                 .init(color: Color.white.opacity(0.10), location: 0.45),
                 .init(color: Color.white.opacity(0.18), location: 1)
             ], startPoint: .top, endPoint: .bottom)
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 Canvas { ctx, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     for i in 0..<4 {
@@ -149,7 +149,7 @@ private struct SandLayer: View {
         let grains: [(x: Double, y: Double, r: Double, speed: Double)]
 
         var body: some View {
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 Canvas { ctx, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     for g in grains {

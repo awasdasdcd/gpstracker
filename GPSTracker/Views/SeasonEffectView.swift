@@ -172,7 +172,7 @@ private struct SnowScene: View {
 
     var body: some View {
         GeometryReader { _ in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false)) { timeline in
                 Canvas { ctx, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     // 飘雪（落到盘顶弧附近时淡出，视觉上"并入雪堆"，对齐桌面落雪）
@@ -509,7 +509,7 @@ private struct RainScene: View {
 
     var body: some View {
         GeometryReader { _ in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false)) { timeline in
                 Canvas { ctx, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     // 全屏雨丝
@@ -597,7 +597,7 @@ private struct FallingScene: View {
 
     var body: some View {
         GeometryReader { _ in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false)) { timeline in
                 Canvas { ctx, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     for f in items {

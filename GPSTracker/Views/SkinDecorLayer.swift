@@ -39,7 +39,7 @@ struct SkinDecorLayer: View {
 
     // MARK: ===== 江南烟雨 =====
     private var yanyuBody: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
             let t = animated ? timeline.date.timeIntervalSinceReferenceDate : 0
             Canvas { ctx, s in
                 let K = fit(s)
@@ -229,7 +229,7 @@ struct SkinDecorLayer: View {
 
     // MARK: ===== 白地青花（浅色） =====
     private var whiteBody: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
             let t = animated ? timeline.date.timeIntervalSinceReferenceDate : 0
             Canvas { ctx, s in
                 let K = fit(s)

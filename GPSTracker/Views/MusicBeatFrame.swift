@@ -18,7 +18,7 @@ struct MusicBeatFrame: View {
                 .frame(width: side * 0.965, height: side * 0.965)
 
             // 声波柱：沿圆周排布，半径方向伸缩（Timeline 驱动公转 + 呼吸）
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 let t = playing ? timeline.date.timeIntervalSinceReferenceDate : 0
                 Canvas { ctx, sz in
                     let c = CGPoint(x: sz.width / 2, y: sz.height / 2)

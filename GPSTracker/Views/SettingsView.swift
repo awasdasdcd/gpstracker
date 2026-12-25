@@ -1761,6 +1761,19 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
+                    // 【v2.18.52 旧系统流畅】旧设备流畅模式
+                    HStack {
+                        label("speedometer", "旧设备流畅模式")
+                        Spacer()
+                        Toggle("", isOn: $settings.smoothPerformanceEnabled)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+                    Text("合并定位/航向高频刷新、动画限帧、去毛玻璃，明显改善 iOS 15/16 旧系统卡顿。iOS 15/16 默认开、新系统默认关；若仍觉卡顿可再手动关闭「3D 建筑」")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+                    Divider().background(Theme.stroke)
+
                     // 【v2.18.25】GPS 信号弱提示
                     HStack {
                         label("location.slash", "信号弱提示")

@@ -288,7 +288,7 @@ struct GenericDecorLayer: View {
         GeometryReader { geo in
             let scale = min(geo.size.width / designSize.width,
                             geo.size.height / designSize.height)
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false)) { timeline in
                 Canvas { ctx, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     // 等比缩放并居中（对应网页 preserveAspectRatio="xMidYMid meet"）
