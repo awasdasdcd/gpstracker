@@ -71,6 +71,10 @@ final class LocationService: NSObject, ObservableObject {
     private var lastPublishedSpeed: Double = -1
     private var lastPublishedStill = false
     private var lastHeadingPublish: TimeInterval = 0
+    /// 节流期间暂存的里程，下次放行时一并喂给 MotionStats，确保零丢失
+    private var pendingDeltaKm: Double = 0
+    /// 节流期间暂存的最新位置/海拔/精度（GPS 无气压计时），放行时统一写入 @Published
+    private var pendingAltitude: Double = 0
     /// 当前全速档定位精度：流畅模式用 Best，省去 BestForNavigation 的高频传感器融合开销
     private var fullAccuracy: CLLocationAccuracy {
         AppSettings.shared.smoothPerformanceEnabled
@@ -494,21 +498,6 @@ extension LocationService: CLLocationManagerDelegate {
         self.applyPowerMode(isStationary: self.isStationary)
 
         DispatchQueue.main.async {
-            // 【v2.18.52 旧系统流畅】合并高频定位发布：GPS 每秒 10~20 点，每点连续写
-            // 8+ 个 @Published 会触发整棵 SwiftUI 视图树重算，是旧设备卡顿主因。
-            // 限到 ~11Hz（流畅模式 ~7Hz）；速度突变≥3 / 静止翻转 / 首次 fix 立即放行。
-            let nowT = Date().timeIntervalSinceReferenceDate
-            let minGap: TimeInterval = AppSettings.shared.smoothPerformanceEnabled ? 0.14 : 0.09
-            let bigJump = abs(kmh - self.lastPublishedSpeed) >= 3.0
-            let stateFlip = self.isStationary != self.lastPublishedStill
-            if self.hasFix, (nowT - self.lastPublishTime) < minGap, !bigJump, !stateFlip {
-                return
-            }
-            self.lastPublishTime = nowT
-            self.lastPublishedSpeed = kmh
-            self.lastPublishedStill = self.isStationary
-
-            self.hasFix = true
             // 【v2.18.15】精度 EMA 平滑：精度好时跟得快、差时稳住，避免数字狂跳
             let ha = loc.horizontalAccuracy
             if !self.accuracyInit {
@@ -518,9 +507,6 @@ extension LocationService: CLLocationManagerDelegate {
                 let a = ha < self.smoothedAccuracy ? 0.4 : 0.15  // 变好快速反映，变差缓慢跟随
                 self.smoothedAccuracy = self.smoothedAccuracy * (1 - a) + ha * a
             }
-            self.accuracy = self.smoothedAccuracy
-            self.latitude = loc.coordinate.latitude
-            self.longitude = loc.coordinate.longitude
             // 【v2.18.20 优化②】海拔融合：
             //  - 气压计就绪：GPS 绝对高度只慢速校正气压计基准（抵消天气漂移），
             //    海拔值由气压计回调写入（相对变化快、无 GPS 垂直噪声）。
@@ -538,7 +524,7 @@ extension LocationService: CLLocationManagerDelegate {
                     // 慢速把气压计基准拉向 GPS 绝对高度（0.05 系数，避免 GPS 噪声带飞）
                     self.baroBaseAltitude = self.baroBaseAltitude * 0.95 + self.smoothedAltitude * 0.05
                 } else {
-                    self.altitude = self.smoothedAltitude
+                    self.pendingAltitude = self.smoothedAltitude
                 }
             }
 
@@ -592,9 +578,9 @@ extension LocationService: CLLocationManagerDelegate {
             // 【v2.18.15 跳变抑制】限制相邻点的物理加减速：单点 GPS 跳变（隧道出口、多路径反射）
             // 常被系统误报成瞬间 +40km/h，直接喂给平滑会带动表盘猛跳。按 dt 计算合理变化上限，
             // 超出部分截断（加速 ≤ 12km/h/s、减速 ≤ 20km/h/s，留足急刹车余量）。
-            let nowT = loc.timestamp.timeIntervalSince1970
+            let spdT = loc.timestamp.timeIntervalSince1970
             if !self.isStationary, kmh > 0, self.smoothed > 0, self.lastSpeedTick > 0 {
-                let dt = nowT - self.lastSpeedTick
+                let dt = spdT - self.lastSpeedTick
                 if dt > 0 && dt < 2.0 {
                     let riseCap = 12.0 * dt + 3.0    // 加速：普通车 + 余量
                     let fallCap = 20.0 * dt + 5.0    // 减速：允许急刹
@@ -602,8 +588,7 @@ extension LocationService: CLLocationManagerDelegate {
                     if kmh < self.smoothed - fallCap { kmh = max(0, self.smoothed - fallCap) }
                 }
             }
-            self.lastSpeedTick = nowT
-            self.rawSpeedKmh = kmh
+            self.lastSpeedTick = spdT
             // 【v2.18.20 优化④】记录最近一次有效速度，供隧道丢星段做速度积分补里程
             if !self.isStationary, kmh > 15 {
                 self.lastValidSpeedKmh = kmh
@@ -623,15 +608,42 @@ extension LocationService: CLLocationManagerDelegate {
             // 表盘/顶部状态栏/超速提醒/行程统计/地图全部读取同一个校准后速度，保持一致。
             // 用户可调倍率+偏移补偿 GPS 地速与车机轮速的系统性偏差；未开启时原样透传。
             let displaySpeed = AppSettings.shared.calibratedSpeed(self.smoothed)
-            self.speedKmh = displaySpeed
-            // 【v2.18.25】向导用：校准前的平滑速度，用于"对照车机自动算倍率"
-            self.uncalibratedSpeedKmh = self.smoothed
 
+            // 里程逐点累加：consumeDeltaKm 内含 defer{lastLocation=current}，
+            // 绝不能随 UI 节流跳过，否则跨点位移/隧道补偿/行程里程都会失真。
             let delta = self.consumeDeltaKm(current: loc)
-            MotionStats.shared.ingest(speedKmh: displaySpeed, deltaKm: delta)
-
+            self.pendingDeltaKm += delta
             // 道路名反查（服务内部每 50m 一次），供仪表内车道级显示
             RoadService.shared.update(loc)
+
+            // 【v2.18.52 旧系统流畅】只节流「UI 发布」：GPS 每秒 10~20 点，每点连续写
+            // 8+ 个 @Published 会触发整棵 SwiftUI 视图树重算，是旧设备卡顿主因。
+            // 限到 ~11Hz（流畅模式 ~7Hz）；速度突变≥3 / 静止翻转 / 首次 fix 立即放行。
+            // 里程/统计在上面已逐点处理，节流绝不影响数据准确性。
+            let pubNow = Date().timeIntervalSinceReferenceDate
+            let minGap: TimeInterval = AppSettings.shared.smoothPerformanceEnabled ? 0.14 : 0.09
+            let bigJump = abs(displaySpeed - self.lastPublishedSpeed) >= 3.0
+            let stateFlip = self.isStationary != self.lastPublishedStill
+            guard !self.hasFix || (pubNow - self.lastPublishTime) >= minGap || bigJump || stateFlip else {
+                return
+            }
+            self.lastPublishTime = pubNow
+            self.lastPublishedSpeed = displaySpeed
+            self.lastPublishedStill = self.isStationary
+
+            self.hasFix = true
+            self.accuracy = self.smoothedAccuracy
+            self.latitude = loc.coordinate.latitude
+            self.longitude = loc.coordinate.longitude
+            if !self.baroReady { self.altitude = self.pendingAltitude }
+            self.rawSpeedKmh = kmh
+            self.speedKmh = displaySpeed
+            self.uncalibratedSpeedKmh = self.smoothed
+
+            // 把节流期间累计的里程一次性喂给统计（含 moving/maxSpeed/时长判定）
+            let batchDelta = self.pendingDeltaKm
+            self.pendingDeltaKm = 0
+            MotionStats.shared.ingest(speedKmh: displaySpeed, deltaKm: batchDelta)
         }
     }
 
