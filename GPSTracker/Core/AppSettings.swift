@@ -234,6 +234,15 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(cuteSkinStyle.rawValue, forKey: "gpstracker.cuteStyle") }
     }
 
+    /// 【v2.18.54】Motuan 虚拟车载伙伴（受立创开源 Motuan 车载机器人启发）：
+    /// CoreMotion 驾驶行为反馈 + 音乐律动。默认关，避免改变现有简洁车机界面、不挡地图。
+    @Published var motuanEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(motuanEnabled, forKey: "gpstracker.motuanEnabled")
+            MotuanBuddyService.shared.setEnabled(motuanEnabled)
+        }
+    }
+
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
         guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
@@ -576,6 +585,8 @@ final class AppSettings: ObservableObject {
         // 【v2.18.50】卡通主题默认橘猫奶油
         let cuteStyleRaw = UserDefaults.standard.string(forKey: "gpstracker.cuteStyle") ?? CuteSkinStyle.catCream.rawValue
         cuteSkinStyle = CuteSkinStyle(rawValue: cuteStyleRaw) ?? .catCream
+        // 【v2.18.54】Motuan 虚拟伙伴默认关（用户主动开启才显示，纯视觉不挡地图）
+        motuanEnabled = (UserDefaults.standard.object(forKey: "gpstracker.motuanEnabled") as? Bool) ?? false
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {

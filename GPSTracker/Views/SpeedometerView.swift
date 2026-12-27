@@ -171,6 +171,8 @@ struct SpeedometerView: View {
             // 开窗拖动缩放(windowScale)不再带动表盘/音乐盘。
             let faceR = baseR * CGFloat(effectiveScale) * navFactor * fineFactor
             // 左右盘各自独立位置（v2.1.3）：左盘 dialOffsetX/Y，右盘 dialRightOffsetX/Y
+            // 【v2.18.54】Motuan 伙伴尺寸
+            let buddySize = min(geo.size.width * 0.13, 76)
             let dyL = geo.size.height * CGFloat(settings.dialOffsetY)
             let dxL = geo.size.width * CGFloat(settings.dialOffsetX)
             let dyR = geo.size.height * CGFloat(settings.dialRightOffsetY)
@@ -399,6 +401,12 @@ struct SpeedometerView: View {
                 if !navigationActive {
                     MapZoomControls(compact: true)
                         .position(x: geo.size.width * 0.545, y: geo.size.height * 0.655)
+                }
+
+                // 【v2.18.54】Motuan 虚拟车载伙伴（默认关，左下角不挡地图与双盘）
+                if settings.motuanEnabled && !navigationActive {
+                    MotuanBuddyView(size: buddySize)
+                        .position(x: geo.size.width * 0.10, y: geo.size.height * 0.86)
                 }
 
                 // 【v2.18.31】苹果车机风：整屏状态栏改为车机样式（顶部时间温度 / 底部里程挡位油量 / 音乐盘氛围环）

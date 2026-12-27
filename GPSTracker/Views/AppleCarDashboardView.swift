@@ -90,6 +90,8 @@ struct AppleCarDashboardView: View {
             let puckAnchor = CarPuckAnchor.point(width: W, height: H)
             let puckX = puckAnchor.x * W
             let puckY = puckAnchor.y * H
+            // 【v2.18.54】Motuan 伙伴尺寸
+            let buddySize = min(base * 0.135, 82)
 
             // 【v2.18.40】真实告警状态：超速（巡航限速）与 GPS 信号弱
             let overSpeed = cruise.isOverSpeed
@@ -166,6 +168,13 @@ struct AppleCarDashboardView: View {
                 // ===== 屏幕左右边缘警告灯（接真实超速/GPS信号）=====
                 edgeWarnings(W: W, H: H, overSpeed: overSpeed, gpsWeak: gpsWeak)
                     .allowsHitTesting(false)
+
+                // ===== 【v2.18.54】Motuan 虚拟车载伙伴（默认关，左下角不挡地图/俯角控件）=====
+                if settings.motuanEnabled {
+                    MotuanBuddyView(size: buddySize)
+                        .position(x: W * 0.12, y: H - botH - buddySize * 0.62)
+                        .allowsHitTesting(true)
+                }
             }
             .coordinateSpace(name: "carSpace")
             .onAppear { restoreLayout(); wakeTiltControls() }
