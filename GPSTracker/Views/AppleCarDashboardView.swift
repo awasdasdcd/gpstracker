@@ -169,11 +169,15 @@ struct AppleCarDashboardView: View {
                 edgeWarnings(W: W, H: H, overSpeed: overSpeed, gpsWeak: gpsWeak)
                     .allowsHitTesting(false)
 
-                // ===== 【v2.18.54】Motuan 虚拟车载伙伴（默认关，左下角不挡地图/俯角控件）=====
+                // ===== 【v2.18.55】Motuan 虚拟车载伙伴（可拖动+位置记忆，默认左下角）=====
                 if settings.motuanEnabled {
-                    MotuanBuddyView(size: buddySize)
-                        .position(x: W * 0.12, y: H - botH - buddySize * 0.62)
-                        .allowsHitTesting(true)
+                    MotuanBuddyView(
+                        size: buddySize,
+                        screen: CGSize(width: W, height: H),
+                        defaultPos: CGPoint(x: 0.12,
+                                            y: (H - botH - buddySize * 0.62) / max(1, H))
+                    )
+                    .allowsHitTesting(true)
                 }
             }
             .coordinateSpace(name: "carSpace")

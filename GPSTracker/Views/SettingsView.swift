@@ -750,10 +750,16 @@ struct SettingsView: View {
                                 Text("当前：\(motuanBuddy.state.label)")
                                     .font(.system(size: 10)).foregroundColor(Theme.textDim)
                                 Spacer()
+                                Button("复位位置") { motuanBuddy.resetPos() }
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(Theme.textDim)
+                                Text("·").foregroundColor(Theme.textFaint).font(.system(size: 10))
                                 Button("清零统计") { motuanBuddy.resetStats() }
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundColor(Theme.cyan)
                             }
+                            Text("可直接拖动小伙伴到任意位置，位置自动记忆；点它摸头互动")
+                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                         }
                     }
 

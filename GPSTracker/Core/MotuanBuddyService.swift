@@ -101,6 +101,13 @@ final class MotuanBuddyService: ObservableObject {
         didSet { UserDefaults.standard.set(sensitivity, forKey: "gpstracker.motuanSens") }
     }
 
+    // MARK: - 拖动位置（归一化 0...1，相对整屏；nil=用默认角落）
+    @Published private(set) var displayPosX: Double? = nil
+    @Published private(set) var displayPosY: Double? = nil
+    private let kPosX = "gpstracker.motuanPosX"
+    private let kPosY = "gpstracker.motuanPosY"
+    var hasCustomPos: Bool { displayPosX != nil && displayPosY != nil }
+
     // MARK: - 输入缓存（由 RootView 注入）
     private var speedKmh: Double = 0
     private var headingDeg: Double = 0
@@ -128,6 +135,11 @@ final class MotuanBuddyService: ObservableObject {
 
     private init() {
         sensitivity = (UserDefaults.standard.object(forKey: kSens) as? Int) ?? 1
+        let ud = UserDefaults.standard
+        if let px = ud.object(forKey: kPosX) as? Double,
+           let py = ud.object(forKey: kPosY) as? Double {
+            displayPosX = px; displayPosY = py
+        }
         // 订阅正在播放状态：播放中才进入律动模式
         NowPlayingService.shared.$playing
             .receive(on: DispatchQueue.main)
@@ -271,6 +283,25 @@ final class MotuanBuddyService: ObservableObject {
     func poke() {
         bubble = ["嘿嘿~", "我在我在！", "一起出发吧♪", "摸摸头~"].randomElement() ?? "嘿嘿~"
         bubbleStamp = Date()
+    }
+
+    /// 拖动到归一化坐标并记忆
+    func moveTo(nx: Double, ny: Double, screen: CGSize) {
+        let half = 46.0 / max(1.0, screen.width)
+        displayPosX = min(1 - half, max(half, nx))
+        displayPosY = min(0.92, max(0.10, ny))
+        let ud = UserDefaults.standard
+        ud.set(displayPosX, forKey: kPosX)
+        ud.set(displayPosY, forKey: kPosY)
+    }
+
+    /// 复位到默认左下角
+    func resetPos() {
+        displayPosX = nil; displayPosY = nil
+        let ud = UserDefaults.standard
+        ud.removeObject(forKey: kPosX)
+        ud.removeObject(forKey: kPosY)
+        poke()
     }
 
     /// 平稳驾驶评分（0~100，按急刹/急转扣分）
