@@ -37,11 +37,12 @@ final class DynamicFxService: ObservableObject {
         // 强度：低速平滑起步，高速封顶
         let clamped = max(0, min(120, speed))
         let newIntensity = clamped / 120.0
-        // 轻度平滑，避免表盘边界抖霓
-        speedIntensity = speedIntensity * 0.7 + newIntensity * 0.3
+        // 轻度平滑，避免表盘边界抖霓；【v2.18.56】变化极小则跳过 @Published 写入，减少无效重绘
+        let smoothed = speedIntensity * 0.7 + newIntensity * 0.3
+        if abs(smoothed - speedIntensity) >= 0.001 { speedIntensity = smoothed }
 
-        // 超速状态 + 翻转脉冲
-        isOverspeed = isOverSpeed
+        // 超速状态 + 翻转脉冲（仅在状态真正翻转时写 @Published）
+        if isOverspeed != isOverSpeed { isOverspeed = isOverSpeed }
         if isOverSpeed && !lastWasOverspeed {
             overspeedPulse += 1
         }

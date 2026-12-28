@@ -41,6 +41,10 @@ struct AppleCarDashboardView: View {
     /// 方向按钮点击脉冲
     @State private var puckPulse = false
 
+    /// 【v2.18.56】速度数字滞回稳定值：只在真正越过 ±0.55km/h 时翻转整数，
+    /// 消除 59↔60 临界抖动，不影响底层精确速度/统计/超速判定。
+    @State private var stableSpeedInt: Int = 0
+
     /// 【v2.18.44】俯角控件：空闲自动淡出，触摸唤回，避免长期遮挡地图
     @State private var tiltOpacity: Double = 1.0
     @State private var tiltFadeWork: DispatchWorkItem?
@@ -90,9 +94,6 @@ struct AppleCarDashboardView: View {
             let puckAnchor = CarPuckAnchor.point(width: W, height: H)
             let puckX = puckAnchor.x * W
             let puckY = puckAnchor.y * H
-            // 【v2.18.54】Motuan 伙伴尺寸
-            let buddySize = min(base * 0.135, 82)
-
             // 【v2.18.40】真实告警状态：超速（巡航限速）与 GPS 信号弱
             let overSpeed = cruise.isOverSpeed
             let gpsWeak: Bool = loc.signalLevel == .weak || loc.signalLevel == .none || loc.signalLevel == .denied
@@ -108,7 +109,7 @@ struct AppleCarDashboardView: View {
                     .allowsHitTesting(false)
 
                 // ===== 左侧简洁速度卡（可拖拽 + 双指缩放）=====
-                speedCard(base: base, limit: cruise.speedLimit, overSpeed: overSpeed)
+                speedCard(base: base, limit: cruise.speedLimit, overSpeed: overSpeed, displayInt: stableSpeedInt)
                     .scaleEffect(speedScale)
                     .position(x: scx, y: scy)
                     .simultaneousGesture(
@@ -169,19 +170,10 @@ struct AppleCarDashboardView: View {
                 edgeWarnings(W: W, H: H, overSpeed: overSpeed, gpsWeak: gpsWeak)
                     .allowsHitTesting(false)
 
-                // ===== 【v2.18.55】Motuan 虚拟车载伙伴（可拖动+位置记忆，默认左下角）=====
-                if settings.motuanEnabled {
-                    MotuanBuddyView(
-                        size: buddySize,
-                        screen: CGSize(width: W, height: H),
-                        defaultPos: CGPoint(x: 0.12,
-                                            y: (H - botH - buddySize * 0.62) / max(1, H))
-                    )
-                    .allowsHitTesting(true)
-                }
             }
             .coordinateSpace(name: "carSpace")
-            .onAppear { restoreLayout(); wakeTiltControls() }
+            .onAppear { restoreLayout(); wakeTiltControls(); stableSpeedInt = Int(settings.unit.value(fromKmh: loc.speedKmh).rounded()) }
+            .onChange(of: loc.speedKmh) { updateStableSpeed($0) }
             .onReceive(clockTimer) { _ in showClockTick.toggle() }
             // 【v2.18.52 旧系统流畅】仅在超速/GPS弱时才翻转闪烁状态，
             // 避免正常行驶时每 0.5s 触发整棵视图树重算
@@ -196,6 +188,17 @@ struct AppleCarDashboardView: View {
     }
 
     // MARK: - 布局记忆
+
+    /// 【v2.18.56】整数速度滞回更新：避免临界值反复跳 59↔60
+    private func updateStableSpeed(_ kmh: Double) {
+        let v = settings.unit.value(fromKmh: kmh)
+        let cur = Int(v.rounded())
+        if cur > stableSpeedInt, v >= Double(stableSpeedInt) + 0.55 {
+            stableSpeedInt = cur
+        } else if cur < stableSpeedInt, v <= Double(stableSpeedInt) - 0.55 {
+            stableSpeedInt = cur
+        }
+    }
 
     private func restoreLayout() {
         let ud = UserDefaults.standard
@@ -269,8 +272,7 @@ struct AppleCarDashboardView: View {
 
     // MARK: - 左侧简洁速度卡（内容；位置由外部 position 控制以便拖拽）
 
-    private func speedCard(base: CGFloat, limit: Int?, overSpeed: Bool) -> some View {
-        let spd = settings.unit.value(fromKmh: loc.speedKmh)
+    private func speedCard(base: CGFloat, limit: Int?, overSpeed: Bool, displayInt: Int) -> some View {
         let rpm = Self.rpmText(speedKmh: loc.speedKmh)
         // 【v2.18.50】卡通皮肤独立生效（不再依赖苹果车机风）：文字/图标随主题配色
         let cute = settings.cuteSkinEnabled
@@ -296,7 +298,7 @@ struct AppleCarDashboardView: View {
                 .frame(width: base * 0.080, height: base * 0.065)
 
                 // 车速大数字（细体深灰）
-                Text(String(format: "%d", Int(spd.rounded())))
+                Text(String(format: "%d", displayInt))
                     .font(.system(size: base * 0.145, weight: .regular, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(speedColor)

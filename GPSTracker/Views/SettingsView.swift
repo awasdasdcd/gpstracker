@@ -16,8 +16,6 @@ struct SettingsView: View {
     @ObservedObject private var skinMgr = CustomSkinManager.shared
     // 【v2.18.43】六时段天空主题（手动预览选中态）
     @ObservedObject private var sky = SkyThemeService.shared
-    // 【v2.18.54】Motuan 车载伙伴状态
-    @ObservedObject private var motuanBuddy = MotuanBuddyService.shared
     @State private var logText: String = ""
     @State private var showWallpaperPicker = false
     @State private var pickedWallpaper: UIImage? = nil
@@ -722,47 +720,6 @@ struct SettingsView: View {
                         }
                     }
 
-                    // 【v2.18.54】Motuan 虚拟车载伙伴（受立创开源 Motuan 车载机器人启发）
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            label("face.smiling.fill", "Motuan 车载伙伴")
-                            Spacer()
-                            Toggle("", isOn: $settings.motuanEnabled)
-                                .labelsHidden()
-                                .tint(Theme.cyan)
-                        }
-                        Text("灵感来自开源硬件「Motuan 车载机器人」，把驾驶行为反馈与音乐律动做成屏幕里的虚拟小伙伴：急刹/急转/加速时歪头瞪眼并冒台词，放歌时跟着节拍摇摆，配色跟随当前可爱主题；点它可摸头互动。纯视觉不挡地图、不改测速。双麦声源定位与电机驱动需 ESP32 实物，软件版不模拟")
-                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-                        if settings.motuanEnabled {
-                            HStack {
-                                label("gauge.with.dots.needle.33percent", "识别灵敏度")
-                                Spacer()
-                                SegmentedTune(options: [("柔和", 0), ("标准", 1), ("灵敏", 2)],
-                                              selection: $motuanBuddy.sensitivity, width: 200)
-                            }
-                            HStack(spacing: 8) {
-                                motuanStat("急刹", "\(motuanBuddy.hardBrakeCount)")
-                                motuanStat("急转", "\(motuanBuddy.sharpTurnCount)")
-                                motuanStat("加速", "\(motuanBuddy.accelCount)")
-                                motuanStat("平稳分", "\(motuanBuddy.driveScore)")
-                            }
-                            HStack {
-                                Text("当前：\(motuanBuddy.state.label)")
-                                    .font(.system(size: 10)).foregroundColor(Theme.textDim)
-                                Spacer()
-                                Button("复位位置") { motuanBuddy.resetPos() }
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundColor(Theme.textDim)
-                                Text("·").foregroundColor(Theme.textFaint).font(.system(size: 10))
-                                Button("清零统计") { motuanBuddy.resetStats() }
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundColor(Theme.cyan)
-                            }
-                            Text("可直接拖动小伙伴到任意位置，位置自动记忆；点它摸头互动")
-                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-                        }
-                    }
-
                     // 【v2.18.43】六时段山水天空主题（车机风下生效）
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -1242,6 +1199,17 @@ struct SettingsView: View {
                         label("ruler", "比例尺")
                         Spacer()
                         Toggle("", isOn: $settings.showScale)
+                            .labelsHidden()
+                            .tint(Theme.cyan)
+                    }
+
+                    Divider().background(Theme.stroke)
+
+                    // 【v2.18.56】POI 兴趣点标注：关闭后只留路网，驾驶视野更清爽
+                    HStack {
+                        label("mappin.circle", "POI 标注")
+                        Spacer()
+                        Toggle("", isOn: $settings.showPOI)
                             .labelsHidden()
                             .tint(Theme.cyan)
                     }
@@ -2167,21 +2135,6 @@ struct SettingsView: View {
                     .frame(width: 14, height: 14).rotationEffect(.degrees(90))
             }
         }
-    }
-
-    /// 【v2.18.54】Motuan 驾驶行为统计小卡
-    private func motuanStat(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.system(size: 15, weight: .bold)).monospacedDigit()
-                .foregroundColor(Theme.cyan)
-            Text(title)
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundColor(Theme.textFaint)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.06)))
     }
 
     private func label(_ icon: String, _ title: String) -> some View {

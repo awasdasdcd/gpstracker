@@ -27,6 +27,7 @@ struct MapSurface: View {
     var show3DBuildings: Bool = true
     var showTraffic: Bool = false
     var showScale: Bool = false
+    var showPOI: Bool = true
     /// 【v2.18.6】地图类型 + 动态跟车视角
     var mapTypeMode: MapTypeMode = .auto
     var dynamicFollowView: Bool = false
@@ -55,6 +56,7 @@ struct MapSurface: View {
                                          show3DBuildings: show3DBuildings,
                                          showTraffic: showTraffic,
                                          showScale: showScale,
+                                         showPOI: showPOI,
                                          mapTypeMode: mapTypeMode,
                                          dynamicFollowView: dynamicFollowView,
                                          autoFollow: !mapMode,

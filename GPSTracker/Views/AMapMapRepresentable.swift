@@ -18,6 +18,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
     var show3DBuildings: Bool = true
     var showTraffic: Bool = false
     var showScale: Bool = false
+    /// 【v2.18.56】POI 兴趣点标注（默认开；关闭后路网更清爽）
+    var showPOI: Bool = true
     /// 【v2.18.6】地图类型：auto/standard/satellite/night
     var mapTypeMode: MapTypeMode = .auto
     /// 【v2.18.6】动态跟车视角：按车速调俯角/缩放
@@ -69,6 +71,12 @@ struct AMapMapRepresentable: UIViewRepresentable {
         // 还没进层级、高德内部 delegate/weak 引用未就绪，KVC 会触发 objc_initWeak 崩溃。
         // 全部延后到 updateUIView 首次调用再设（车头朝上 + 俯角 + 车道级缩放）。
         AMapBridge.setProperty(map, "showsCompass", false) // 指南针交给底部方位尺，避免遮挡画面
+        // 【v2.18.56】显示细节：比例尺真正接入开关、POI 标注可控、关闭室内地图避免驾车弹层
+        AMapBridge.setProperty(map, "showsScale", showScale)
+        AMapBridge.setProperty(map, "showsPointsOfInterest", showPOI)
+        AMapBridge.setProperty(map, "showsIndoorMap", false)
+        context.coordinator.appliedScale = showScale
+        context.coordinator.appliedPOI = showPOI
         // 【v2.18.6】地图类型：auto 跟随日夜；否则按用户选的标准/卫星/夜间
         let night = Self.isNighttime()
         applyMapStyle(map, night: night)
@@ -128,6 +136,15 @@ struct AMapMapRepresentable: UIViewRepresentable {
             c.appliedBuildings = effectiveShow3DBuildings
             AMapBridge.setProperty(uiView, "showsBuildings", effectiveShow3DBuildings)
         }
+        // 【v2.18.56】比例尺 / POI 开关即时生效（修复此前比例尺开关未接线的问题）
+        if c.appliedScale != showScale {
+            c.appliedScale = showScale
+            AMapBridge.setProperty(uiView, "showsScale", showScale)
+        }
+        if c.appliedPOI != showPOI {
+            c.appliedPOI = showPOI
+            AMapBridge.setProperty(uiView, "showsPointsOfInterest", showPOI)
+        }
 
         // 【v2.18.6】动态跟车视角（按车速调俯角/缩放）
         applyDynamicView(uiView, context: c)
@@ -150,6 +167,12 @@ struct AMapMapRepresentable: UIViewRepresentable {
         case .recenter:
             AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
             setNumber(uiView, "zoomLevel", Self.defaultZoom)
+            // 【v2.18.56】回中时恢复用户设定的俯角，避免被动态/手势改歪后回中不复位
+            if forceHeadingUp {
+                c.appliedTilt = cameraTilt
+                setNumber(uiView, "cameraDegree", cameraTilt)
+            }
+            c.lastDynZoom = Self.defaultZoom
         case .zoomIn:
             let now = floatNumber(uiView, "zoomLevel") ?? Self.defaultZoom
             setNumber(uiView, "zoomLevel", min(now + 1, 20))
@@ -247,6 +270,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
         var skipCamera = false        // 降级创建时跳过 cameraDegree（避免裸对象 weak 崩溃）
         var appliedAnchor: CGPoint? = nil  // v2.18.38 高德蓝点当前锚点
         var appliedTilt: Float = -1        // v2.18.38 上次写入的手动俯角
+        var appliedScale: Bool? = nil      // v2.18.56 比例尺开关上次写入值
+        var appliedPOI: Bool? = nil        // v2.18.56 POI 开关上次写入值
         // 跟随、车头朝上、坐标转换全部由 SDK 内部处理，不设 delegate，
         // 避免依赖不同 SDK 版本的方法签名。
     }

@@ -171,8 +171,6 @@ struct SpeedometerView: View {
             // 开窗拖动缩放(windowScale)不再带动表盘/音乐盘。
             let faceR = baseR * CGFloat(effectiveScale) * navFactor * fineFactor
             // 左右盘各自独立位置（v2.1.3）：左盘 dialOffsetX/Y，右盘 dialRightOffsetX/Y
-            // 【v2.18.54】Motuan 伙伴尺寸
-            let buddySize = min(geo.size.width * 0.13, 76)
             let dyL = geo.size.height * CGFloat(settings.dialOffsetY)
             let dxL = geo.size.width * CGFloat(settings.dialOffsetX)
             let dyR = geo.size.height * CGFloat(settings.dialRightOffsetY)
@@ -403,15 +401,6 @@ struct SpeedometerView: View {
                         .position(x: geo.size.width * 0.545, y: geo.size.height * 0.655)
                 }
 
-                // 【v2.18.55】Motuan 虚拟车载伙伴（可拖动+位置记忆，默认左下角）
-                if settings.motuanEnabled && !navigationActive {
-                    MotuanBuddyView(
-                        size: buddySize,
-                        screen: geo.size,
-                        defaultPos: CGPoint(x: 0.10, y: 0.86)
-                    )
-                }
-
                 // 【v2.18.31】苹果车机风：整屏状态栏改为车机样式（顶部时间温度 / 底部里程挡位油量 / 音乐盘氛围环）
                 if settings.carMachineEnabled && !navigationActive {
                     CarMachineChrome(speed: loc.speedKmh,
@@ -457,8 +446,6 @@ struct SpeedometerView: View {
                         if isInWindow(g.startLocation, geo.size) { return }
                         // 【v2.18.30】起手点落在宠物上时交给宠物自己拖动，不移动表盘
                         if petHit(g.startLocation, geo.size, speedX: speedX, speedY: speedY, faceR: faceR) { return }
-                        // 【v2.18.55】起手点落在 Motuan 伙伴上时交给它自己拖动
-                        if motuanHit(g.startLocation, geo.size, buddySize: buddySize) { return }
                         settings.isLiveTransforming = true
                         if dragStartY == 0 && dragStartX == 0 {
                             dragStartY = g.startLocation.y
@@ -559,14 +546,6 @@ struct SpeedometerView: View {
         return abs(p.x - px) <= half && abs(p.y - py) <= half * 1.5
     }
 
-    /// 【v2.18.55】起手点是否落在 Motuan 伙伴上（含天线/手臂余量），避免拖伙伴时误拖表盘
-    private func motuanHit(_ p: CGPoint, _ s: CGSize, buddySize: CGFloat) -> Bool {
-        guard settings.motuanEnabled else { return false }
-        let bx = s.width * CGFloat(MotuanBuddyService.shared.displayPosX ?? 0.10)
-        let by = s.height * CGFloat(MotuanBuddyService.shared.displayPosY ?? 0.86)
-        let half = buddySize * 0.72
-        return abs(p.x - bx) <= half && abs(p.y - by) <= half * 1.25
-    }
 }
 
 /// 表盘内天气角标：小图标 + 天气文字（+ 温度），跟随实时天气自动变化

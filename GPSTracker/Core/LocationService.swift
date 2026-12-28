@@ -234,7 +234,10 @@ final class LocationService: NSObject, ObservableObject {
                 let a = motion.userAcceleration
                 let raw = sqrt(a.x * a.x + a.y * a.y + a.z * a.z) / 9.80665
                 let g = self.speedKmh < 2 ? 0 : min(2.0, raw)
-                MotionStats.shared.gForce = g
+                // 【v2.18.56】静止时 g 恒为 0，跳过重复 @Published 写入，避免 10Hz 无谓重绘
+                if abs(MotionStats.shared.gForce - g) >= 0.02 {
+                    MotionStats.shared.gForce = g
+                }
 
                 // 【v2.18.20 优化④】IMU 起步感知：静止中若连续多帧检测到明显水平加速度
                 // （起步/给油），提前解冻静止锁，消除 GPS 判定滞后造成的起步头几秒压 0。
@@ -594,13 +597,19 @@ extension LocationService: CLLocationManagerDelegate {
                 self.lastValidSpeedKmh = kmh
             }
 
-            // 自适应指数平滑：静止立即归零；加速快跟（0.8），减速稍缓（0.6）防止急停拖尾
+            // 【v2.18.56】自适应指数平滑：静止立即归零；低速段（<25km/h）启停更跟手，
+            // 高速段保持平稳抑制颠簸抖动，兼顾"跟脚"与"不跳数"。
             if kmh == 0 {
                 self.smoothed = 0
             } else if self.smoothed == 0 {
                 self.smoothed = kmh
             } else {
-                let w = kmh > self.smoothed ? 0.8 : 0.6
+                let w: Double
+                if kmh > self.smoothed {
+                    w = kmh < 25 ? 0.92 : 0.82
+                } else {
+                    w = kmh < 25 ? 0.80 : 0.60
+                }
                 self.smoothed = self.smoothed * (1 - w) + kmh * w
             }
 
@@ -621,8 +630,10 @@ extension LocationService: CLLocationManagerDelegate {
             // 限到 ~11Hz（流畅模式 ~7Hz）；速度突变≥3 / 静止翻转 / 首次 fix 立即放行。
             // 里程/统计在上面已逐点处理，节流绝不影响数据准确性。
             let pubNow = Date().timeIntervalSinceReferenceDate
-            let minGap: TimeInterval = AppSettings.shared.smoothPerformanceEnabled ? 0.14 : 0.09
-            let bigJump = abs(displaySpeed - self.lastPublishedSpeed) >= 3.0
+            // 【v2.18.56】提速响应：标准档 ~12.5Hz、流畅档 ~8Hz；速度变化 ≥1.5km/h 立即放行，
+            // 让急加速/急刹首帧更快上屏，稳态抖动仍被节流压制。
+            let minGap: TimeInterval = AppSettings.shared.smoothPerformanceEnabled ? 0.12 : 0.08
+            let bigJump = abs(displaySpeed - self.lastPublishedSpeed) >= 1.5
             let stateFlip = self.isStationary != self.lastPublishedStill
             guard !self.hasFix || (pubNow - self.lastPublishTime) >= minGap || bigJump || stateFlip else {
                 return
@@ -692,7 +703,8 @@ extension LocationService: CLLocationManagerDelegate {
 
         let smoothed = self.lastHeading + diff * a
         self.lastHeading = (smoothed + 360).truncatingRemainder(dividingBy: 360)
-        self.heading = self.lastHeading
+        // 【v2.18.56】亚 0.06° 微调不可见，跳过 @Published 写入减轻地图重绘压力
+        if abs(diff) >= 0.06 { self.heading = self.lastHeading }
         self.lastHeadingUpdate = Date().timeIntervalSince1970
     }
 

@@ -65,8 +65,6 @@ struct RootView: View {
     /// 【v2.18.22】停车静止计时需要稳定心跳推进（原地不动时速度 onChange 不再触发），
     /// 每秒驱动一次停车/行程判定，确保静止满阈值后能落盘。
     private let driveTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-    /// 【v2.18.54】Motuan 驾驶行为反馈采样（0.5s）：仅在伙伴开关开启时喂速度/航向并分类
-    private let motuanTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { geo in
@@ -87,6 +85,7 @@ struct RootView: View {
                                    show3DBuildings: settings.show3DBuildings,
                                    showTraffic: settings.showTraffic,
                                    showScale: settings.showScale,
+                                   showPOI: settings.showPOI,
                                    mapTypeMode: settings.mapTypeMode,
                                    dynamicFollowView: settings.dynamicFollowView,
                                    mapMode: tab == .map,
@@ -247,13 +246,6 @@ struct RootView: View {
                                  avgKmh: stats.avgSpeed, maxKmh: stats.maxSpeed,
                                  lat: location.latitude, lng: location.longitude)
                 }
-            }
-            // 【v2.18.54】Motuan 驾驶行为识别（纯视觉，仅开关开启时工作）
-            .onReceive(motuanTimer) { _ in
-                guard settings.motuanEnabled else { return }
-                let buddy = MotuanBuddyService.shared
-                buddy.feed(speed: location.speedKmh, heading: location.heading)
-                buddy.tick()
             }
         }
     }
