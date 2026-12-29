@@ -36,7 +36,10 @@ struct AMapMapRepresentable: UIViewRepresentable {
     var cameraTilt: Float = 62
 
     /// 车道级默认缩放级别（高德 3~20，越大越近）
-    static let defaultZoom: Float = 18.5
+    /// 【v2.18.57】18.5→16.5：视野扩大约 3 倍，巡航可提前看到路口/拥堵
+    static let defaultZoom: Float = 16.5
+    /// 【v2.18.57】用户在设置页选的视野档位对应的基准 zoom（近/标准/远）
+    private var baseZoom: Float { AppSettings.shared.mapDefaultZoom }
     /// 【v2.1.8 巡航模拟】改用 MAUserTrackingModeFollowWithHeading = 2（车头朝上，地图随手机方向转），
     /// 车标高德原生贴路、地图跟着车头转，模拟真实巡航/行车记录仪效果。
     /// 注：导航态由 NavigationService 的 DriveView 独立控制，此处只作用于非导航的车速表巡航地图。
@@ -97,7 +100,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
             AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
             // 【v2.18.38】俯角用用户设定值（默认 62，车机风可 +/- 调节）
             setNumber(uiView, "cameraDegree", cameraTilt)
-            setNumber(uiView, "zoomLevel", Self.defaultZoom)
+            setNumber(uiView, "zoomLevel", baseZoom)
+            c.appliedBaseZoom = baseZoom
             // 【v2.18.38】把高德原生蓝点钉到与 SwiftUI 火箭相同的锚点，两者合一
             if let a = puckAnchor {
                 AMapBridge.setProperty(uiView, "screenAnchor", NSValue(cgPoint: a))
@@ -145,6 +149,12 @@ struct AMapMapRepresentable: UIViewRepresentable {
             c.appliedPOI = showPOI
             AMapBridge.setProperty(uiView, "showsPointsOfInterest", showPOI)
         }
+        // 【v2.18.57】设置页切换视野档位即时生效，无需重启 App
+        if c.appliedBaseZoom != baseZoom {
+            c.appliedBaseZoom = baseZoom
+            c.lastDynZoom = baseZoom
+            setNumber(uiView, "zoomLevel", baseZoom)
+        }
 
         // 【v2.18.6】动态跟车视角（按车速调俯角/缩放）
         applyDynamicView(uiView, context: c)
@@ -166,18 +176,18 @@ struct AMapMapRepresentable: UIViewRepresentable {
         switch command.action {
         case .recenter:
             AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
-            setNumber(uiView, "zoomLevel", Self.defaultZoom)
+            setNumber(uiView, "zoomLevel", baseZoom)
             // 【v2.18.56】回中时恢复用户设定的俯角，避免被动态/手势改歪后回中不复位
             if forceHeadingUp {
                 c.appliedTilt = cameraTilt
                 setNumber(uiView, "cameraDegree", cameraTilt)
             }
-            c.lastDynZoom = Self.defaultZoom
+            c.lastDynZoom = baseZoom
         case .zoomIn:
-            let now = floatNumber(uiView, "zoomLevel") ?? Self.defaultZoom
+            let now = floatNumber(uiView, "zoomLevel") ?? baseZoom
             setNumber(uiView, "zoomLevel", min(now + 1, 20))
         case .zoomOut:
-            let now = floatNumber(uiView, "zoomLevel") ?? Self.defaultZoom
+            let now = floatNumber(uiView, "zoomLevel") ?? baseZoom
             setNumber(uiView, "zoomLevel", max(now - 1, 3))
         case .none:
             break
@@ -233,10 +243,11 @@ struct AMapMapRepresentable: UIViewRepresentable {
     private func applyDynamicView(_ obj: NSObject, context c: Coordinator) {
         // 只在车速表巡航页（自动跟随）生效；地图 tab 自由浏览时不抢用户手动缩放
         guard dynamicFollowView, autoFollow else { return }
-        // 【v2.18.42】0km/h→俯角62/zoom18.5；120km/h→俯角54/zoom16.6，线性插值（基准抬高 4° 增强立体感）
+        // 【v2.18.57】基准视野随档位（近17.8/标准16.5/远15.2），
+        // 车速 0→120km/h 再拉远 2.0 级（标准档 16.5→14.5），俯角 62→54 保留立体感
         let v = min(max(speedKmh, 0), 120)
         let degree: Float = 62 - Float(v / 120) * 8
-        let zoom: Float = Self.defaultZoom - Float(v / 120) * 1.9
+        let zoom: Float = baseZoom - Float(v / 120) * 2.0
         let dRound = round(degree)
         let zRound = round(zoom * 2) / 2   // zoom 0.5 步进，减少写入次数
         if c.lastDynDegree != dRound || c.lastDynZoom != zRound {
@@ -272,6 +283,7 @@ struct AMapMapRepresentable: UIViewRepresentable {
         var appliedTilt: Float = -1        // v2.18.38 上次写入的手动俯角
         var appliedScale: Bool? = nil      // v2.18.56 比例尺开关上次写入值
         var appliedPOI: Bool? = nil        // v2.18.56 POI 开关上次写入值
+        var appliedBaseZoom: Float = -1    // v2.18.57 视野档位上次写入值
         // 跟随、车头朝上、坐标转换全部由 SDK 内部处理，不设 delegate，
         // 避免依赖不同 SDK 版本的方法签名。
     }

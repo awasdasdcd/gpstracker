@@ -326,6 +326,17 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 【v2.18.57】地图视野远近：0=近(17.8) / 1=标准(16.5) / 2=远(15.2)
+    /// high zoom=更近；标准档默认拉远约 3 倍，巡航能提前看到路口与拥堵。
+    @Published var mapViewRange: Int {
+        didSet { UserDefaults.standard.set(mapViewRange, forKey: "gpstracker.mapViewRange") }
+    }
+    /// 当前档位对应的高德基准 zoomLevel（3~20，越小视野越广）
+    var mapDefaultZoom: Float {
+        let table: [Float] = [17.8, 16.5, 15.2]
+        return table[min(max(mapViewRange, 0), table.count - 1)]
+    }
+
     /// 【v2.18.56】POI 标注（商铺/学校/景点等兴趣点图标）：驾驶时可关闭让路网更清爽
     @Published var showPOI: Bool {
         didSet {
@@ -621,6 +632,9 @@ final class AppSettings: ObservableObject {
         } else {
             showScale = false
         }
+        // 【v2.18.57】默认标准档（视野拉远）；老用户无存档时同步获得更远视野
+        let rangeRaw = UserDefaults.standard.object(forKey: "gpstracker.mapViewRange") as? Int
+        mapViewRange = min(max(rangeRaw ?? 1, 0), 2)
         showPOI = (UserDefaults.standard.object(forKey: "gpstracker.showPOI") as? Bool) ?? true
         // 【v2.18.6】地图优化开关读档
         let mtRaw = UserDefaults.standard.integer(forKey: "gpstracker.mapTypeMode")

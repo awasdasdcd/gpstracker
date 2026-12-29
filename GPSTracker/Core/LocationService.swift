@@ -258,6 +258,9 @@ final class LocationService: NSObject, ObservableObject {
                                 self.stationaryAnchor = nil
                                 self.imuMoving = true
                                 self.launchAccelFrames = 0
+                                // 【v2.18.57】红灯久停降档后，IMU 感知起步瞬间立刻恢复全速定位，
+                                // 不等下一个 GPS 点/降档计数，提高起步首秒坐标与速度精度
+                                self.restoreFullPower()
                                 // 【v2.18.25 省电】IMU 提前解冻时立即恢复全速定位/罗盘
                                 self.restoreFullPower()
                             }
@@ -400,7 +403,9 @@ extension LocationService: CLLocationManagerDelegate {
             self.updateSignalLevel(accuracy: loc.horizontalAccuracy, fix: false)
             return
         }
-        let accuracyOK = loc.horizontalAccuracy < 60
+        // 【v2.18.57】速度源精度门槛 60→50m：50m 以上点位速度噪声大，
+        // 只保位置更新与弱信号提示，不参与车速融合，减少高楼/隧道跳速。
+        let accuracyOK = loc.horizontalAccuracy < 50
         self.updateSignalLevel(accuracy: loc.horizontalAccuracy, fix: true)
 
         // 系统速度：iOS 内部已用 Kalman 滤波，静止最稳、加速也跟手，作为首选速度源。
@@ -578,15 +583,15 @@ extension LocationService: CLLocationManagerDelegate {
             if self.isStationary { kmh = 0 }
             if kmh > 260 { kmh = 260 }               // 异常跳点封顶
 
-            // 【v2.18.15 跳变抑制】限制相邻点的物理加减速：单点 GPS 跳变（隧道出口、多路径反射）
-            // 常被系统误报成瞬间 +40km/h，直接喂给平滑会带动表盘猛跳。按 dt 计算合理变化上限，
-            // 超出部分截断（加速 ≤ 12km/h/s、减速 ≤ 20km/h/s，留足急刹车余量）。
+            // 【v2.18.57】跳变抑制放宽：原上限 12km/h/s 会误伤大马力车真实急加速
+            // （0-100km/h 约 3s ≈ 33km/h/s），提到 20km/h/s；减速 28km/h/s 仍留足急刹余量。
+            // 单点 GPS 跳变（隧道出口、多路径反射）依旧被截断，不带动表盘猛跳。
             let spdT = loc.timestamp.timeIntervalSince1970
             if !self.isStationary, kmh > 0, self.smoothed > 0, self.lastSpeedTick > 0 {
                 let dt = spdT - self.lastSpeedTick
                 if dt > 0 && dt < 2.0 {
-                    let riseCap = 12.0 * dt + 3.0    // 加速：普通车 + 余量
-                    let fallCap = 20.0 * dt + 5.0    // 减速：允许急刹
+                    let riseCap = 20.0 * dt + 4.0    // 加速：兼容真实急加速
+                    let fallCap = 28.0 * dt + 6.0    // 减速：允许急刹
                     if kmh > self.smoothed + riseCap { kmh = self.smoothed + riseCap }
                     if kmh < self.smoothed - fallCap { kmh = max(0, self.smoothed - fallCap) }
                 }

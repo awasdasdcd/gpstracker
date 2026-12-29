@@ -35,8 +35,8 @@ struct MapRepresentable: UIViewRepresentable {
 
     /// 镜头俯角（度）。车道级导航一般在 50~60°。
     static let pitchDeg: CGFloat = 55
-    /// 默认视距（米）：约等于地面 200m 的视野
-    static let defaultDistance: CLLocationDistance = 240
+    /// 【v2.18.57】默认视距（米）：240→480，与高德底图视野拉远保持一致
+    static let defaultDistance: CLLocationDistance = 480
     /// 车在画面里的位置比例（0.5 = 正中心）。
     /// 车标画在屏幕哪个比例上，镜头中心就必须和车坐标严格重合，否则箭头会离开道路。
     static let anchorY: CGFloat = 0.5

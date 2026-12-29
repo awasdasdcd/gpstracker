@@ -1230,6 +1230,20 @@ struct SettingsView: View {
 
                     Divider().background(Theme.stroke)
 
+                    // 【v2.18.57】地图视野远近：真正写入高德 zoomLevel，即时生效
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            label("arrow.up.left.and.arrow.down.right", "地图视野")
+                            Spacer()
+                            SegmentedTune(options: [("近", 0), ("标准", 1), ("远", 2)],
+                                          selection: $settings.mapViewRange, width: 200)
+                        }
+                        Text("标准档默认看前方约 500 米，远档适合高速巡航提前预判路口；开启动态跟车后车速越高会继续拉远")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                    }
+
+                    Divider().background(Theme.stroke)
+
                     // 【v2.18.6】动态跟车视角
                     HStack {
                         label("arrow.up.right.and.arrow.down.left", "动态跟车视角")
