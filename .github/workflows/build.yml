@@ -29,15 +29,13 @@ jobs:
           restore-keys: |
             pods-${{ runner.os }}-
 
-      # 【v2.18.56】缓存 DerivedData，Swift 增量编译从 ~15 分钟降到几分钟，
-      # 避开 macOS runner 启动后 ~15 分钟的强制回收窗口
+      # 【v2.18.56】缓存 DerivedData：key 不含 sha，保证每次能命中上一次成功/落盘的编译产物
       - name: 缓存编译产物
         uses: actions/cache@v4
         with:
           path: build
-          key: build-${{ runner.os }}-${{ hashFiles('Podfile', 'project.yml') }}-${{ github.sha }}
+          key: build-${{ runner.os }}-${{ hashFiles('Podfile', 'project.yml') }}
           restore-keys: |
-            build-${{ runner.os }}-${{ hashFiles('Podfile', 'project.yml') }}-
             build-${{ runner.os }}-
 
       - name: 安装 XcodeGen（已装则跳过）
@@ -72,7 +70,18 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             COMPILER_INDEXES=NO \
+            SWIFT_OPTIMIZATION_LEVEL=-Onone \
+            SWIFT_COMPILATION_MODE=incremental \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            ONLY_ACTIVE_ARCH=YES \
             build
+
+      # 编译一完成立即落盘缓存，不等 job 结束（被取消的 job 不会执行 cache post 步骤）
+      - name: 立即保存编译产物
+        uses: actions/cache/save@v4
+        with:
+          path: build
+          key: build-${{ runner.os }}-${{ hashFiles('Podfile', 'project.yml') }}-${{ github.run_id }}
 
       - name: 打包 IPA
         run: |
