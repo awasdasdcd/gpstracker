@@ -170,10 +170,17 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(signalWarnEnabled, forKey: "gpstracker.signalWarn") }
     }
 
+    /// 初始化完成标记：避免 init 读档时的 didSet 提前实例化 LocationService
+    private static var ready = false
+
     /// 【v2.18.52 旧系统流畅】流畅模式（默认按系统版本自动开：iOS 15/16 开，iOS 17+ 关）。
     /// 降低 GPS/航向采样与界面发布频率、动画限帧、去毛玻璃，减轻旧设备 SwiftUI/Canvas 卡顿。
     @Published var smoothPerformanceEnabled: Bool {
-        didSet { UserDefaults.standard.set(smoothPerformanceEnabled, forKey: "gpstracker.smoothPerf") }
+        didSet {
+            UserDefaults.standard.set(smoothPerformanceEnabled, forKey: "gpstracker.smoothPerf")
+            // 【v2.18.58】切换流畅模式即时生效：同步更新定位精度与 CoreMotion 采样率，无需重启 App
+            if Self.ready { LocationService.shared.refreshPerformanceMode() }
+        }
     }
 
     /// 旧系统判定：iOS 15/16 上 SwiftUI Canvas 合成与毛玻璃明显更慢
@@ -348,7 +355,8 @@ final class AppSettings: ObservableObject {
     @Published var mapTypeMode: MapTypeMode {
         didSet { UserDefaults.standard.set(mapTypeMode.rawValue, forKey: "gpstracker.mapTypeMode") }
     }
-    /// 【v2.18.6】动态跟车视角：高速镜头拉远（看得远）、低速拉近（看得细），默认关保持原固定视角
+    /// 【v2.18.6】动态跟车视角：高速镜头拉远（看得远）、低速拉近（看得细）
+    /// 【v2.18.58】默认开：让 v2.18.57 的高速动态拉远真正生效，老用户一次性迁移；手动关闭后永久尊重
     @Published var dynamicFollowView: Bool {
         didSet { UserDefaults.standard.set(dynamicFollowView, forKey: "gpstracker.dynamicFollowView") }
     }
@@ -639,7 +647,14 @@ final class AppSettings: ObservableObject {
         // 【v2.18.6】地图优化开关读档
         let mtRaw = UserDefaults.standard.integer(forKey: "gpstracker.mapTypeMode")
         mapTypeMode = MapTypeMode(rawValue: mtRaw) ?? .auto
-        dynamicFollowView = (UserDefaults.standard.object(forKey: "gpstracker.dynamicFollowView") as? Bool) ?? false
+        // 【v2.18.58】一次性迁移：v2.18.57 的高速动态拉远此前被默认关挡住，
+        // 老用户升级后默认打开；迁移标记落盘后，用户再手动关闭不会被重新覆盖。
+        if !UserDefaults.standard.bool(forKey: "gpstracker.dynamicFollowMigrated") {
+            dynamicFollowView = true
+            UserDefaults.standard.set(true, forKey: "gpstracker.dynamicFollowMigrated")
+        } else {
+            dynamicFollowView = (UserDefaults.standard.object(forKey: "gpstracker.dynamicFollowView") as? Bool) ?? true
+        }
         showCrossView = (UserDefaults.standard.object(forKey: "gpstracker.showCrossView") as? Bool) ?? true
         showNativeSpeedView = (UserDefaults.standard.object(forKey: "gpstracker.showNativeSpeedView") as? Bool) ?? false
         // 【v2.18.11】行车电脑 HUD 默认开
@@ -748,6 +763,7 @@ final class AppSettings: ObservableObject {
         webSkinEnabled = false
         UserDefaults.standard.set(false, forKey: "gpstracker.webSkinEnabled")
         webSkinPreset = UserDefaults.standard.string(forKey: "gpstracker.webSkinPreset") ?? "set_console"
+        Self.ready = true
     }
 
     /// 最终开窗形状：用户手动覆盖优先，否则跟随当前皮肤

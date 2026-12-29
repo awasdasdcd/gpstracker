@@ -34,7 +34,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build
-          key: build-${{ runner.os }}-${{ hashFiles('Podfile', 'project.yml') }}
+          # 【v2.18.58】key 只随 Podfile 变化：升级版本号不失效，命中更稳
+          key: build-${{ runner.os }}-${{ hashFiles('Podfile') }}
           restore-keys: |
             build-${{ runner.os }}-
 
@@ -81,7 +82,8 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build
-          key: build-${{ runner.os }}-${{ hashFiles('Podfile', 'project.yml') }}-${{ github.run_id }}
+          # 固定 key 覆盖，避免每次 run 累积一份缓存占满配额
+          key: build-${{ runner.os }}-${{ hashFiles('Podfile') }}
 
       - name: 打包 IPA
         run: |

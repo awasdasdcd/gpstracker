@@ -258,10 +258,8 @@ final class LocationService: NSObject, ObservableObject {
                                 self.stationaryAnchor = nil
                                 self.imuMoving = true
                                 self.launchAccelFrames = 0
-                                // 【v2.18.57】红灯久停降档后，IMU 感知起步瞬间立刻恢复全速定位，
+                                // 【v2.18.25 省电 / v2.18.57】IMU 提前解冻时立即恢复全速定位/罗盘，
                                 // 不等下一个 GPS 点/降档计数，提高起步首秒坐标与速度精度
-                                self.restoreFullPower()
-                                // 【v2.18.25 省电】IMU 提前解冻时立即恢复全速定位/罗盘
                                 self.restoreFullPower()
                             }
                         } else {
@@ -289,7 +287,14 @@ final class LocationService: NSObject, ObservableObject {
         guard let prev = lastLocation else { return 0 }
         let dist = current.distance(from: prev)
         let dt = current.timestamp.timeIntervalSince(prev.timestamp)
-        let noiseFloor = max(0.5, Double(current.horizontalAccuracy) * 0.2)
+        // 【v2.18.58】按当前车速自适应噪声地板：原先固定 accuracy*0.2 在精度 30~50m 时
+        // 地板达 6~10m，堵车/低速跟车每秒位移不足 1m 会被整段判 0，里程明显少算。
+        // 低速（<15km/h）收紧地板并封顶 1.2m，高速仍按精度放大抗漂移、封顶 8m；
+        // 静止漂移仍被 0.5m 下限与静止锁挡住，不虚增里程。
+        let vKmh = current.speed >= 0 ? current.speed * 3.6 : 0
+        let slow = vKmh < 15
+        let noiseFloor = min(slow ? 1.2 : 8.0,
+                             max(0.5, Double(current.horizontalAccuracy) * (slow ? 0.03 : 0.20)))
 
         // 【v2.18.20 优化④】隧道/丢星补偿：GPS 丢失 >5s 时系统旧逻辑直接丢弃，
         // 长隧道十几秒会少算里程。这里改用速度积分补：用丢星前后的平均速度 × 时长估算。
@@ -348,6 +353,21 @@ final class LocationService: NSObject, ObservableObject {
             guard let self = self else { return }
             self.manager.desiredAccuracy = self.fullAccuracy
             if CLLocationManager.headingAvailable() { self.manager.startUpdatingHeading() }
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
+    /// 【v2.18.58】设置页切换「旧系统流畅模式」后即时生效：更新定位精度与 CoreMotion 采样率，
+    /// 不必重启 App；若正处于静止低功耗降档，则保持降档不动，等解冻再恢复全速。
+    func refreshPerformanceMode() {
+        let apply = { [weak self] in
+            guard let self = self else { return }
+            if !self.lowPowerActive {
+                self.manager.desiredAccuracy = self.fullAccuracy
+            }
+            self.motionManager.deviceMotionUpdateInterval = AppSettings.shared.smoothPerformanceEnabled
+                ? 1.0 / 15.0 : 1.0 / 20.0
+            Diagnostics.shared.write("perf: smooth=\(AppSettings.shared.smoothPerformanceEnabled) accuracy=\(self.manager.desiredAccuracy) motionHz=\(1.0 / self.motionManager.deviceMotionUpdateInterval)")
         }
         if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
     }

@@ -185,10 +185,15 @@ struct AMapMapRepresentable: UIViewRepresentable {
             c.lastDynZoom = baseZoom
         case .zoomIn:
             let now = floatNumber(uiView, "zoomLevel") ?? baseZoom
-            setNumber(uiView, "zoomLevel", min(now + 1, 20))
+            let z = min(now + 1, 20)
+            setNumber(uiView, "zoomLevel", z)
+            // 【v2.18.58】同步动态视角记忆值：手动 +/- 后速度不变时不再被下一帧动态 zoom 覆盖
+            c.lastDynZoom = round(z * 2) / 2
         case .zoomOut:
             let now = floatNumber(uiView, "zoomLevel") ?? baseZoom
-            setNumber(uiView, "zoomLevel", max(now - 1, 3))
+            let z = max(now - 1, 3)
+            setNumber(uiView, "zoomLevel", z)
+            c.lastDynZoom = round(z * 2) / 2
         case .none:
             break
         }
