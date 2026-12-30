@@ -18,8 +18,8 @@ permissions:
 
 jobs:
   build:
-    # 【v2.18.59 通道优化】macos-15-intel 高峰排队严重；改走当前 GA 的 macos-26 池（arm64，工程本身强制 ARCHS=arm64）
-    runs-on: macos-26
+    # 【v2.18.59 通道优化】工程强制 ARCHS=arm64，macos-15(arm64) 与 intel 为独立池，可避开 intel 池拥堵
+    runs-on: macos-15
     timeout-minutes: 45
 
     steps:
