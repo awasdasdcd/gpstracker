@@ -171,11 +171,11 @@ final class SkyThemeService: ObservableObject {
         let cosHA = cos(zenith) / (cos(latRad) * cos(decl)) - tan(latRad) * tan(decl)
         guard cosHA >= -1, cosHA <= 1 else { return (6, 18) }
         let haDeg = acos(cosHA) * 180.0 / Double.pi
-        // 真太阳时换算为本地时区钟点
+        // 太阳时角 → 本地时区钟点：LT = UTC + tzHours，UTC = 12 ± H0/15 - longitude/15 - eqtime/60
         let tzHours = Double(TimeZone.current.secondsFromGMT(for: date)) / 3600.0
-        let correction = tzHours - longitude / 15.0
-        let sunrise = (720 - 4 * (longitude + haDeg) - eqtime) / 60.0 + correction
-        let sunset  = (720 - 4 * (longitude - haDeg) - eqtime) / 60.0 + correction
+        let correction = 60.0 * tzHours - 4.0 * longitude
+        let sunrise = (720.0 - 4.0 * haDeg - eqtime + correction) / 60.0
+        let sunset  = (720.0 + 4.0 * haDeg - eqtime + correction) / 60.0
         return (min(max(sunrise, 3), 10), min(max(sunset, 14), 22))
     }
 
