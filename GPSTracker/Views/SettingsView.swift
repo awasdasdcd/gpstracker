@@ -36,6 +36,8 @@ struct SettingsView: View {
     @State private var skinLoading = false
     @State private var skinMessage: String = ""
     @State private var skinVersion: Int = 0  // 选皮肤后强制刷新选中态
+    /// 【v2.18.59】「皮肤与主题」折叠抽屉：默认收起，减少设置页杂乱
+    @State private var skinFoldExpanded = false
     @State private var showSkinFileImporter = false  // v2.1.9：从文件导入换肤源码
     // 【v2.2.9】链接生成皮肤选项
     @State private var generatingOptions = false
@@ -393,7 +395,7 @@ struct SettingsView: View {
     private var skinLibrarySection: some View {
         // 【v2.17.0 精简】官方皮肤库网格（47 套预设）已移除；
         // 保留：已导入皮肤分区 + 表盘大小/精细调节/开窗形状/指针样式等全部 tuneRow。
-        return section("皮肤包与表盘调节") {
+        return subGroup("square.stack.3d.up.fill", "皮肤包与表盘调节") {
             VStack(alignment: .leading, spacing: 10) {
                 let cols = [GridItem(.adaptive(minimum: 96), spacing: 10)]
                 // 【v2.11.8】已导入皮肤分区（zip 丢进"皮肤包"文件夹后自动注册到这里）
@@ -658,93 +660,6 @@ struct SettingsView: View {
                             .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                     }
 
-                    // 【v2.18.50】原创卡通可爱皮肤（独立生效）：3 套主题 + 车标 + 卡通云天
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            label("pawprint.fill", "卡通可爱皮肤")
-                            Spacer()
-                            Toggle("", isOn: $settings.cuteSkinEnabled)
-                                .labelsHidden()
-                                .tint(Theme.cyan)
-                        }
-                        .onChange(of: settings.cuteSkinEnabled) { _ in NavigationService.shared.refreshCuteCarImage() }
-                        Text("原创卡通主题：动物车标 + 卡通云天 + 配套仪表配色，仿全景地图可爱观感（原创形象，非官方 IP）。独立生效，无需开启「苹果车机风」，横屏时速表页即可看到；导航时自车图标也同步换为主题车标。纯视觉不影响测速")
-                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-                        if settings.cuteSkinEnabled {
-                            // 3 套主题选择
-                            HStack(spacing: 8) {
-                                ForEach(CuteSkinStyle.allCases) { st in
-                                    Button {
-                                        settings.cuteSkinStyle = st
-                                        NavigationService.shared.refreshCuteCarImage()
-                                    } label: {
-                                        VStack(spacing: 4) {
-                                            Text(st.emoji).font(.system(size: 24))
-                                            Text(st.name)
-                                                .font(.system(size: 10, weight: settings.cuteSkinStyle == st ? .bold : .regular))
-                                                .foregroundColor(settings.cuteSkinStyle == st ? Theme.cyan : Theme.textDim)
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 10)
-                                                .fill(settings.cuteSkinStyle == st ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.06))
-                                        )
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 10)
-                                                .stroke(settings.cuteSkinStyle == st ? Theme.cyan.opacity(0.7) : Color.clear, lineWidth: 1)
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            Text(settings.cuteSkinStyle.desc)
-                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-                            // 当前主题预览：车标 + 卡通云天
-                            HStack(spacing: 10) {
-                                if let puck = settings.cuteSkinStyle.puckImage {
-                                    Image(uiImage: puck).resizable().scaledToFit()
-                                        .frame(width: 54, height: 54)
-                                        .background(Color.white.opacity(0.9)).cornerRadius(10)
-                                }
-                                if let skyDay = SkyThemeService.cuteImage(for: .daytime) {
-                                    Image(uiImage: skyDay).resizable().scaledToFill()
-                                        .frame(width: 100, height: 54).clipped().cornerRadius(10)
-                                        .colorMultiply(settings.cuteSkinStyle.skyTint)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("主题车标").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
-                                    Text("卡通云天").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
-                                }
-                            }
-                        }
-                    }
-
-                    // 【v2.18.43】六时段山水天空主题（车机风下生效）
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            label("sunrise.fill", "六时段天空")
-                            Spacer()
-                            Toggle("", isOn: $settings.skyThemeEnabled)
-                                .labelsHidden()
-                                .tint(Theme.cyan)
-                        }
-                        Text("车机地图顶部叠加原创水墨山水，随本地时间自动切换早晨/日出/白昼/落日/黄昏/夜间。下方点选可手动预览，选「自动」恢复跟随时间")
-                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-                        if settings.skyThemeEnabled {
-                            // 【v2.18.45】天空强度：淡雅(默认,不挡地图)/标准/浓郁
-                            HStack {
-                                label("slider.horizontal.3", "天空强度")
-                                Spacer()
-                                SegmentedTune(options: [("淡雅", 0), ("标准", 1), ("浓郁", 2)],
-                                              selection: $settings.skyThemeIntensity, width: 200)
-                            }
-                            Text("淡雅只在顶部露一条窄带、POI 清晰；浓郁接近整片山水（可能压住地图标签）")
-                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
-                            skyThemePicker
-                        }
-                    }
-
                     Divider().background(Theme.stroke)
 
                     // 【v2.18.5】速度校准：补偿 GPS 地速与车机轮速的系统性偏差
@@ -923,12 +838,161 @@ struct SettingsView: View {
                 // 【v2.7.0】网页皮肤已取消：横竖屏统一使用原生表盘（真实地图 + 双盘 + 图标）
                 // 保留"网址换肤"导入：粘贴 ?skin= 链接即可把红蓝掌机等套系套到原生表盘。
 
-                // 【v2.17.0 精简】skinLibrarySection 内已移除官方皮肤库网格，
-                // 保留「已导入皮肤」分区与表盘调节项（导入的皮肤包永久保留、照常显示切换）。
-                skinLibrarySection
+                // 【v2.18.59】皮肤相关全部收进默认折叠的「皮肤与主题」抽屉
+                skinFoldSection
 
-                // 网址换肤：粘贴皮肤预览台网址，解析其中的配色并重启生效
-                section("网址换肤") {
+                // 音乐盘风格：原生封面 / 黑胶唱片 / 全息声波
+    }
+
+    /// 【v2.18.59】「皮肤与主题」折叠抽屉：默认收起；抽屉内集中可爱皮肤/六时段天空/皮肤包/换肤导入
+    private var skinFoldSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                skinFoldExpanded.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Text("皮肤与主题")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Theme.textFaint)
+                    Text(skinFoldSummary)
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.textFaint.opacity(0.75))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    Image(systemName: skinFoldExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Theme.textFaint)
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if skinFoldExpanded {
+                VStack(alignment: .leading, spacing: 12) {
+                    cuteSkinBlock
+                    Divider().background(Theme.stroke)
+                    skyThemeBlock
+                    Divider().background(Theme.stroke)
+                    skinLibrarySection
+                    Divider().background(Theme.stroke)
+                    webSkinImportSection
+                }
+                .padding(14)
+                .panel(radius: 16)
+            }
+        }
+    }
+
+    /// 折叠标题右侧的状态摘要，不用展开也知道当前皮肤开关
+    private var skinFoldSummary: String {
+        var parts: [String] = []
+        parts.append(settings.cuteSkinEnabled ? "可爱皮肤 开" : "可爱皮肤 关")
+        parts.append(settings.skyThemeEnabled ? "六时段天空 开" : "六时段天空 关")
+        let imported = CustomSkinManager.shared.importedSkins.count
+        if imported > 0 { parts.append("已导入 \(imported) 套") }
+        if CustomSkinManager.shared.isActive { parts.append("外链皮肤") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 【v2.18.59】卡通可爱皮肤设置块（折叠进「皮肤与主题」）
+    private var cuteSkinBlock: some View {
+                    // 【v2.18.50】原创卡通可爱皮肤（独立生效）：3 套主题 + 车标 + 卡通云天
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            label("pawprint.fill", "卡通可爱皮肤")
+                            Spacer()
+                            Toggle("", isOn: $settings.cuteSkinEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        .onChange(of: settings.cuteSkinEnabled) { _ in NavigationService.shared.refreshCuteCarImage() }
+                        Text("原创卡通主题：动物车标 + 卡通云天 + 配套仪表配色，仿全景地图可爱观感（原创形象，非官方 IP）。独立生效，无需开启「苹果车机风」，横屏时速表页即可看到；导航时自车图标也同步换为主题车标。纯视觉不影响测速")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                        if settings.cuteSkinEnabled {
+                            // 3 套主题选择
+                            HStack(spacing: 8) {
+                                ForEach(CuteSkinStyle.allCases) { st in
+                                    Button {
+                                        settings.cuteSkinStyle = st
+                                        NavigationService.shared.refreshCuteCarImage()
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            Text(st.emoji).font(.system(size: 24))
+                                            Text(st.name)
+                                                .font(.system(size: 10, weight: settings.cuteSkinStyle == st ? .bold : .regular))
+                                                .foregroundColor(settings.cuteSkinStyle == st ? Theme.cyan : Theme.textDim)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .fill(settings.cuteSkinStyle == st ? Theme.cyan.opacity(0.16) : Color.white.opacity(0.06))
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .stroke(settings.cuteSkinStyle == st ? Theme.cyan.opacity(0.7) : Color.clear, lineWidth: 1)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            Text(settings.cuteSkinStyle.desc)
+                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                            // 当前主题预览：车标 + 卡通云天
+                            HStack(spacing: 10) {
+                                if let puck = settings.cuteSkinStyle.puckImage {
+                                    Image(uiImage: puck).resizable().scaledToFit()
+                                        .frame(width: 54, height: 54)
+                                        .background(Color.white.opacity(0.9)).cornerRadius(10)
+                                }
+                                if let skyDay = SkyThemeService.cuteImage(for: .daytime) {
+                                    Image(uiImage: skyDay).resizable().scaledToFill()
+                                        .frame(width: 100, height: 54).clipped().cornerRadius(10)
+                                        .colorMultiply(settings.cuteSkinStyle.skyTint)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("主题车标").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
+                                    Text("卡通云天").font(.system(size: 11, weight: .medium)).foregroundColor(Theme.textDim)
+                                }
+                            }
+                        }
+                    }
+    }
+
+    /// 【v2.18.59】六时段天空设置块（折叠进「皮肤与主题」）
+    private var skyThemeBlock: some View {
+                    // 【v2.18.43】六时段山水天空主题（车机风下生效）
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            label("sunrise.fill", "六时段天空")
+                            Spacer()
+                            Toggle("", isOn: $settings.skyThemeEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        Text("车机地图顶部叠加原创水墨山水，随本地时间自动切换早晨/日出/白昼/落日/黄昏/夜间。下方点选可手动预览，选「自动」恢复跟随时间")
+                            .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                        if settings.skyThemeEnabled {
+                            // 【v2.18.45】天空强度：淡雅(默认,不挡地图)/标准/浓郁
+                            HStack {
+                                label("slider.horizontal.3", "天空强度")
+                                Spacer()
+                                SegmentedTune(options: [("淡雅", 0), ("标准", 1), ("浓郁", 2)],
+                                              selection: $settings.skyThemeIntensity, width: 200)
+                            }
+                            Text("淡雅只在顶部露一条窄带、POI 清晰；浓郁接近整片山水（可能压住地图标签）")
+                                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+                            skyThemePicker
+                        }
+                    }
+    }
+
+    /// 【v2.18.59】网址换肤 / 相册壁纸 / 皮肤包导入（折叠进「皮肤与主题」）
+    private var webSkinImportSection: some View {
+        subGroup("link.badge.plus", "网址换肤 / 壁纸 / 皮肤包导入") {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 6) {
                             Image(systemName: "link.badge.plus")
@@ -1088,8 +1152,26 @@ struct SettingsView: View {
                         }
                     }
                 }
+    }
 
-                // 音乐盘风格：原生封面 / 黑胶唱片 / 全息声波
+    /// 【v2.18.59】折叠面板内的轻量分组：小标题 + 淡底圆角，避免嵌套多层大卡片
+    private func subGroup<Content: View>(_ icon: String, _ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.cyan)
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.text)
+            }
+            VStack(spacing: 12) {
+                content()
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.035)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.06), lineWidth: 0.8))
+        }
     }
 
     /// 【v2.18.43】六时段天空主题选择器：自动 + 六个时段缩略图

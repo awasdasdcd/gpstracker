@@ -142,6 +142,19 @@ enum AMapBridge {
         return true
     }
 
+    /// 【v2.18.59】实例方法：单个 CGFloat/Double + 布尔参数（如高德 setZoomLevel:animated:）
+    /// 64 位下 CGFloat 与 double ABI 一致；调用前先 responds(to:) 校验，缺方法时安全回退。
+    @discardableResult
+    static func callInstanceDoubleBool(_ obj: NSObject, _ selName: String,
+                                       _ d: Double, _ flag: Bool) -> Bool {
+        let sel = NSSelectorFromString(selName)
+        guard obj.responds(to: sel) else { return false }
+        guard let cls = object_getClass(obj), let m = class_getInstanceMethod(cls, sel) else { return false }
+        typealias F = @convention(c) (AnyObject, Selector, Double, Bool) -> Void
+        unsafeBitCast(method_getImplementation(m), to: F.self)(obj, sel, d, flag)
+        return true
+    }
+
     /// 【v2.18.51】实例方法：单个可空对象参数（setCarImage:nil 恢复默认车标）
     @discardableResult
     static func callInstanceObjectOpt(_ obj: NSObject, _ selName: String, _ value: AnyObject?) -> Bool {

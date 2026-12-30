@@ -186,6 +186,12 @@ final class LocationService: NSObject, ObservableObject {
         lowPowerActive = false
         stationaryTicks = 0
         manager.desiredAccuracy = fullAccuracy
+        // 【v2.18.59】停止时复位隧道补偿/IMU 状态，避免残留旧速度被误用
+        lastValidSpeedKmh = 0
+        imuMoving = false
+        launchAccelFrames = 0
+        lastLocation = nil
+        speedSample = nil
     }
 
     /// 【v2.18.20 优化②】气压计：相对高度变化快且稳（不受 GPS 垂直噪声影响），
@@ -264,6 +270,8 @@ final class LocationService: NSObject, ObservableObject {
                             }
                         } else {
                             self.launchAccelFrames = 0
+                            // 【v2.18.59】轻柔给油（0.05~0.18g）也保持运动标记，供 GPS 辅助解冻判断
+                            self.imuMoving = horizontal > 0.05
                         }
                     } else {
                         // 运动中：持续无加速度则清标记（配合 GPS 速度判定）
@@ -298,14 +306,18 @@ final class LocationService: NSObject, ObservableObject {
 
         // 【v2.18.20 优化④】隧道/丢星补偿：GPS 丢失 >5s 时系统旧逻辑直接丢弃，
         // 长隧道十几秒会少算里程。这里改用速度积分补：用丢星前后的平均速度 × 时长估算。
-        // 只在「两端都有较高可信速度」时补偿，避免静止/丢星来回跳跃虚增。
-        if dt > 5.0 && dt <= 30.0 {
+        // 【v2.18.59】延长到 120s（长隧道不再整段丢失），且出口仍丢星(v1<0)时按最后速度
+        // 0.88 衰减估算；静止时不补（防停车后丢星把旧速度当里程）。
+        if dt > 5.0 {
             let v0 = lastValidSpeedKmh
             let v1 = current.speed >= 0 ? current.speed * 3.6 : -1
-            if v0 > 15, v1 > 15, current.horizontalAccuracy < 100 {
-                let avgKmh = (v0 + v1) / 2.0
-                let estimateKm = avgKmh * dt / 3600.0
-                return min(estimateKm, 1.2)  // 单段封顶 1.2km，防异常虚增
+            if !self.isStationary, dt <= 120.0, v0 > 15, current.horizontalAccuracy < 100 {
+                if v1 > 15 {
+                    let avgKmh = (v0 + v1) / 2.0
+                    return min(avgKmh * dt / 3600.0, 3.0)  // 单段封顶 3km，防异常虚增
+                } else if v1 < 0 {
+                    return min(v0 * 0.88 * dt / 3600.0, 3.0)
+                }
             }
             return 0
         }
@@ -489,14 +501,22 @@ extension LocationService: CLLocationManagerDelegate {
 
         if isStationary {
             // 静止中：锚点固定不跟随漂移。只有净位移持续变大且系统速度持续偏高才解冻。
-            if netDist > moveDist && gpsSpeed > 8.0 {
+            // 【v2.18.59】完成解冻时清掉旧的 lastValidSpeedKmh，避免静止后丢星误补里程
+            // 【v2.18.59】IMU 辅助解冻：IMU 也感知到水平加速度（轻柔给油）时，放宽到
+            // 0.6 倍净位移 + 4km/h 且 3 帧确认，让地下车库/高架下起步更跟得上；
+            // 静止漂移时 imuMoving=false，不会误解冻。
+            let normalMove = netDist > moveDist && gpsSpeed > 8.0
+            let imuAssist = imuMoving && netDist > moveDist * 0.6 && gpsSpeed > 4.0
+            if normalMove || imuAssist {
                 moveConfirm += 1
-                if moveConfirm >= 5 {
+                let need = (imuAssist && !normalMove) ? 3 : 5
+                if moveConfirm >= need {
                     isStationary = false
                     moveConfirm = 0
                     stillCounter = 0
                     stationaryAnchor = loc
                     speedWindow.removeAll()
+                    lastValidSpeedKmh = 0
                 }
             } else {
                 moveConfirm = max(0, moveConfirm - 1)
@@ -514,6 +534,8 @@ extension LocationService: CLLocationManagerDelegate {
                 moveConfirm = 0
                 stationaryAnchor = loc   // 锁定净位移基准，静止期间不再跟随漂移
                 speedWindow.removeAll()
+                lastValidSpeedKmh = 0    // 【v2.18.59】静止即清，防止旧速度被隧道补偿误用
+                imuMoving = false        // 【v2.18.59】静止时清 IMU 运动标记，起步后再由回调更新
             }
         }
 
@@ -655,6 +677,8 @@ extension LocationService: CLLocationManagerDelegate {
             // 限到 ~11Hz（流畅模式 ~7Hz）；速度突变≥3 / 静止翻转 / 首次 fix 立即放行。
             // 里程/统计在上面已逐点处理，节流绝不影响数据准确性。
             let pubNow = Date().timeIntervalSinceReferenceDate
+            // 【v2.18.59】距上次发布的真实间隔（含被节流合并的时段），供 MotionStats 精确累计移动时长
+            let publishElapsed = self.lastPublishTime > 0 ? pubNow - self.lastPublishTime : 0
             // 【v2.18.56】提速响应：标准档 ~12.5Hz、流畅档 ~8Hz；速度变化 ≥1.5km/h 立即放行，
             // 让急加速/急刹首帧更快上屏，稳态抖动仍被节流压制。
             let minGap: TimeInterval = AppSettings.shared.smoothPerformanceEnabled ? 0.12 : 0.08
@@ -679,7 +703,7 @@ extension LocationService: CLLocationManagerDelegate {
             // 把节流期间累计的里程一次性喂给统计（含 moving/maxSpeed/时长判定）
             let batchDelta = self.pendingDeltaKm
             self.pendingDeltaKm = 0
-            MotionStats.shared.ingest(speedKmh: displaySpeed, deltaKm: batchDelta)
+            MotionStats.shared.ingest(speedKmh: displaySpeed, deltaKm: batchDelta, elapsed: publishElapsed)
         }
     }
 

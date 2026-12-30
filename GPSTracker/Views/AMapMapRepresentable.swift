@@ -153,7 +153,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
         if c.appliedBaseZoom != baseZoom {
             c.appliedBaseZoom = baseZoom
             c.lastDynZoom = baseZoom
-            setNumber(uiView, "zoomLevel", baseZoom)
+            // 【v2.18.59】档位切换带过渡动画
+            setZoom(uiView, baseZoom, animated: true)
         }
 
         // 【v2.18.6】动态跟车视角（按车速调俯角/缩放）
@@ -176,23 +177,27 @@ struct AMapMapRepresentable: UIViewRepresentable {
         switch command.action {
         case .recenter:
             AMapBridge.setProperty(uiView, "userTrackingMode", Self.trackingFollowHeading)
-            setNumber(uiView, "zoomLevel", baseZoom)
+            // 【v2.18.59】回中缩放用过渡动画，镜头回去不突兀
+            setZoom(uiView, baseZoom, animated: true)
             // 【v2.18.56】回中时恢复用户设定的俯角，避免被动态/手势改歪后回中不复位
-            if forceHeadingUp {
-                c.appliedTilt = cameraTilt
-                setNumber(uiView, "cameraDegree", cameraTilt)
-            }
-            c.lastDynZoom = baseZoom
+            // 【v2.18.59】非车机风也统一复位俯角；动态视角开启时下一帧会按车速重新接管
+            c.appliedTilt = cameraTilt
+            setNumber(uiView, "cameraDegree", cameraTilt)
+            // 重置动态视角记忆值，保证回中后按当前车速重新计算
+            c.lastDynDegree = -1
+            c.lastDynZoom = -1
         case .zoomIn:
             let now = floatNumber(uiView, "zoomLevel") ?? baseZoom
             let z = min(now + 1, 20)
-            setNumber(uiView, "zoomLevel", z)
+            // 【v2.18.59】手动 ＋ 缩放带过渡动画
+            setZoom(uiView, z, animated: true)
             // 【v2.18.58】同步动态视角记忆值：手动 +/- 后速度不变时不再被下一帧动态 zoom 覆盖
             c.lastDynZoom = round(z * 2) / 2
         case .zoomOut:
             let now = floatNumber(uiView, "zoomLevel") ?? baseZoom
             let z = max(now - 1, 3)
-            setNumber(uiView, "zoomLevel", z)
+            // 【v2.18.59】手动 － 缩放带过渡动画
+            setZoom(uiView, z, animated: true)
             c.lastDynZoom = round(z * 2) / 2
         case .none:
             break
@@ -262,8 +267,17 @@ struct AMapMapRepresentable: UIViewRepresentable {
             if !forceHeadingUp {
                 setNumber(obj, "cameraDegree", dRound)
             }
-            setNumber(obj, "zoomLevel", zRound)
+            // 【v2.18.59】车速驱动的缩放缓动过渡（每 0.5 级才触发一次，动画不互相打架）
+            setZoom(obj, zRound, animated: true)
         }
+    }
+
+    /// 【v2.18.59】带过渡动画设置缩放：优先走高德 setZoomLevel:animated:，方法不存在时安全回退为直接赋值
+    private func setZoom(_ obj: NSObject, _ z: Float, animated: Bool) {
+        if animated, AMapBridge.callInstanceDoubleBool(obj, "setZoomLevel:animated:", Double(z), true) {
+            return
+        }
+        setNumber(obj, "zoomLevel", z)
     }
 
     private func setNumber(_ obj: NSObject, _ key: String, _ value: Float) {

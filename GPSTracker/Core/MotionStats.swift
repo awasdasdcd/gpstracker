@@ -37,9 +37,11 @@ final class MotionStats: ObservableObject {
     /// 2) 最高速需连续 2 帧确认，抑制单点尖峰；
     /// 3) 平均速度只在移动中按真实里程/时长算，停车保持最后有效值；
     /// 4) 里程噪声地板收紧，静止微漂移不累加。
-    func ingest(speedKmh: Double, deltaKm: Double) {
+    /// elapsed：距上一次发布的真实时隔（UI 节流期间的累计时长）。不传则回退用墙上时钟。
+    /// 【v2.18.59】由定位服务传入 GPS 发布间隔，后台/稀疏回调时移动时长不再少算，平均速度更准。
+    func ingest(speedKmh: Double, deltaKm: Double, elapsed: TimeInterval? = nil) {
         let now = Date()
-        let dt = lastTick.map { now.timeIntervalSince($0) } ?? 0
+        let dt = elapsed ?? (lastTick.map { now.timeIntervalSince($0) } ?? 0)
         lastTick = now
 
         let movingNow = speedKmh > 2.0
@@ -58,7 +60,7 @@ final class MotionStats: ObservableObject {
             distanceKm += deltaKm
             movingDistanceKm += deltaKm
         }
-        movingTime += min(max(dt, 0), 5)
+        movingTime += min(max(dt, 0), 10)
         duration = movingTime
 
         // 平均速度：用真实移动里程 / 移动时长，停车时因 guard 已 return，保持最后值不跳
