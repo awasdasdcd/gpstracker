@@ -2,6 +2,9 @@ import Foundation
 import UIKit
 import Darwin
 
+/// 【v2.18.61】信号崩溃日志路径（C 字符串，供异步信号安全的 handler 直接 open/write）
+private var diagSignalPath: UnsafeMutablePointer<CChar>? = nil
+
 /// 轻量诊断：启动面包屑 + 崩溃自愈（安全模式）。
 /// 日志写到沙盒 Documents/gpstracker.log，设置页可直接查看/复制。
 final class Diagnostics {
@@ -33,6 +36,34 @@ final class Diagnostics {
 
         NSSetUncaughtExceptionHandler { ex in
             Diagnostics.shared.write("💥 NSException \(ex.name.rawValue): \(ex.reason ?? "-")")
+        }
+
+        // 【v2.18.61】同时捕获底层信号崩溃（野指针/异常指令/中止），
+        // 用异步信号安全的 open/write 落盘后立即恢复默认处理并重抛，不改变系统崩溃行为
+        diagSignalPath = strdup(logURL.path)
+        for sig in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP] {
+            signal(sig) { s in
+                if let p = diagSignalPath {
+                    let fd = open(p, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+                    if fd >= 0 {
+                        let head: StaticString = "DIAG_SIGNAL "
+                        _ = write(fd, head.utf8Start, head.utf8CodeUnitCount)
+                        var digits: (UInt8, UInt8, UInt8, UInt8) = (48, 48, 48, 10)
+                        var v = UInt32(s)
+                        withUnsafeMutablePointer(to: &digits) { ptr in
+                            let b = UnsafeMutableRawPointer(ptr).assumingMemoryBound(to: UInt8.self)
+                            for i in stride(from: 2, through: 0, by: -1) {
+                                b[i] = UInt8(48 + (v % 10))
+                                v /= 10
+                            }
+                            _ = write(fd, b, 4)
+                        }
+                        _ = close(fd)
+                    }
+                }
+                signal(s, SIG_DFL)
+                raise(s)
+            }
         }
 
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"

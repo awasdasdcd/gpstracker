@@ -442,6 +442,16 @@ final class NavigationService: NSObject, ObservableObject {
         // 导航根本没启动、didStartNavi 也不会回调，表现为「点了没反应」。
         let started = AMapBridge.callInstance(m, "startGPSNavi", [])
         Diagnostics.shared.write("navi: startGPSNavi call=\(started)")
+        // 【v2.18.61】反射调用失败时不要伪造导航态，明确回退并提示
+        guard started else {
+            Diagnostics.shared.write("navi: startGPSNavi 接口不可用，放弃进入导航态")
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.phase = .failed
+                self.errorText = "无法启动实时导航（高德导航接口不可用）"
+            }
+            return
+        }
 
         // 【车头朝向修复】高德在 startGPSNavi 内部会重建/重置 DriveView 的 trackingMode
         // 与 cameraDegree，导致之前设的「车头朝上」被冲掉（表现为转手机地图不跟随）。
@@ -482,9 +492,20 @@ final class NavigationService: NSObject, ObservableObject {
         }
     }
 
+    /// 【v2.18.61】退出导航时归还音频会话，避免长期占用 playback 影响音乐与其它 App
+    private func deactivateAudioSession() {
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            Diagnostics.shared.write("navi: 音频会话已释放")
+        } catch {
+            Diagnostics.shared.write("navi: 音频会话释放失败 \(error.localizedDescription)")
+        }
+    }
+
     func stopNavi() {
         // 停止语音播报，避免退出导航后还在念
         speechSynthesizer.stopSpeaking(at: .immediate)
+        deactivateAudioSession()
         guard let m = manager else { return }
         AMapBridge.callInstance(m, "stopNavi", [])
         // 归还 delegate 给巡航服务，恢复电子狗播报能力

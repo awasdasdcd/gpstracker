@@ -48,8 +48,17 @@ final class WeatherService: ObservableObject {
     private var lastFetch: Date? = nil
     private var lastCoord: CLLocationCoordinate2D? = nil
     private var inFlight = false
+    /// 【v2.18.61】请求超时兜底与期间新坐标排队，避免 inFlight 卡死或天气滞后
+    private var inFlightSince: Date? = nil
+    private var pendingCoord: CLLocationCoordinate2D? = nil
 
-    private let session = URLSession(configuration: .ephemeral)
+    private let session: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 8
+        cfg.timeoutIntervalForResource = 12
+        cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
 
     private init() {}
 
@@ -62,7 +71,14 @@ final class WeatherService: ObservableObject {
                 .distance(from: CLLocation(latitude: coord.latitude, longitude: coord.longitude))
             if moved < 3000 { return }   // 10 分钟内、移动不到 3km：跳过
         }
-        if inFlight { return }
+        if inFlight {
+            let stuck = inFlightSince.map { Date().timeIntervalSince($0) > 15 } ?? false
+            if !stuck {
+                pendingCoord = coord   // 记下期间新坐标，请求结束后补拉一次
+                return
+            }
+            inFlight = false           // 系统回调丢失时自愈，不让天气永久卡住
+        }
         fetch(coord)
     }
 
@@ -72,12 +88,20 @@ final class WeatherService: ObservableObject {
         fetch(CLLocationCoordinate2D(latitude: latitude, longitude: longitude))
     }
 
+    private func flushPending() {
+        guard let p = pendingCoord else { return }
+        pendingCoord = nil
+        updateIfNeeded(latitude: p.latitude, longitude: p.longitude)
+    }
+
     private func fetch(_ coord: CLLocationCoordinate2D) {
         inFlight = true
+        inFlightSince = Date()
+        pendingCoord = nil
         let lat = coord.latitude
         let lon = coord.longitude
         guard var comps = URLComponents(string: "https://api.open-meteo.com/v1/forecast") else {
-            inFlight = false; return
+            inFlight = false; inFlightSince = nil; return
         }
         comps.queryItems = [
             URLQueryItem(name: "latitude", value: String(format: "%.4f", lat)),
@@ -85,27 +109,34 @@ final class WeatherService: ObservableObject {
             URLQueryItem(name: "current", value: "weather_code,temperature_2m,relative_humidity_2m"),
             URLQueryItem(name: "timezone", value: "auto")
         ]
-        guard let url = comps.url else { inFlight = false; return }
+        guard let url = comps.url else { inFlight = false; inFlightSince = nil; return }
 
-        session.dataTask(with: url) { [weak self] data, _, error in
+        // 【v2.18.61】限流 + 状态回主线程统一更新，消除 inFlight 跨线程竞态
+        let request = URLRequest(url: url)
+        session.dataTask(with: request) { [weak self] data, _, error in
             guard let self = self else { return }
-            defer { self.inFlight = false }
-            guard error == nil, let data = data,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let current = json["current"] as? [String: Any] else { return }
-
-            let code = (current["weather_code"] as? Int) ?? -1
-            let temp = (current["temperature_2m"] as? Double).map { Int($0.rounded()) }
-            let humidity = (current["relative_humidity_2m"] as? Int) ?? 50
-            let kind = Self.map(code: code, humidity: humidity)
-
             DispatchQueue.main.async {
+                self.inFlight = false
+                self.inFlightSince = nil
+                guard error == nil, let data = data,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let current = json["current"] as? [String: Any] else {
+                    self.flushPending()
+                    return
+                }
+
+                let code = (current["weather_code"] as? Int) ?? -1
+                let temp = (current["temperature_2m"] as? Double).map { Int($0.rounded()) }
+                let humidity = (current["relative_humidity_2m"] as? Int) ?? 50
+                let kind = Self.map(code: code, humidity: humidity)
+
                 self.code = code
                 self.temperature = temp
                 self.kind = kind
                 self.updatedAt = Date()
                 self.lastFetch = Date()
                 self.lastCoord = coord
+                self.flushPending()
             }
         }.resume()
     }

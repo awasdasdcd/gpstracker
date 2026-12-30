@@ -9,6 +9,7 @@
 
 import SwiftUI
 import Combine
+import Foundation
 
 /// 六时段枚举：rawValue 与持久化值对应
 enum SkyPeriod: Int, CaseIterable, Identifiable {
@@ -147,6 +148,49 @@ final class SkyThemeService: ObservableObject {
         if let url = Bundle.main.url(forResource: period.imageName, withExtension: "jpg"),
            let img = UIImage(contentsOfFile: url.path) { return img }
         return nil
+    }
+
+    // MARK: - 【v2.18.61】按经纬度估算日出日落，日夜地图不再固定 18:00–06:00
+
+    /// NOAA 简化日照公式：返回本地钟点的日出/日落小时数；无效坐标或极昼极夜回退 6/18。
+    /// 纯本地计算，无网络、无额外权限。
+    static func daylightWindow(latitude: Double, longitude: Double, date: Date = Date()) -> (sunrise: Double, sunset: Double) {
+        let cal = Calendar.current
+        guard latitude.isFinite, longitude.isFinite, abs(latitude) <= 66.0,
+              let dayOfYear = cal.ordinality(of: .day, in: .year, for: date) else {
+            return (6, 18)
+        }
+        let gamma = 2 * Double.pi / 365.0 * Double(dayOfYear - 1)
+        let eqtime = 229.18 * (0.000075 + 0.001868 * cos(gamma) - 0.032077 * sin(gamma)
+                               - 0.014615 * cos(2 * gamma) - 0.040849 * sin(2 * gamma))
+        let decl = 0.006918 - 0.399912 * cos(gamma) + 0.070257 * sin(gamma)
+                   - 0.006758 * cos(2 * gamma) + 0.000907 * sin(2 * gamma)
+                   - 0.002697 * cos(3 * gamma) + 0.00148 * sin(3 * gamma)
+        let latRad = latitude * Double.pi / 180.0
+        let zenith = 90.833 * Double.pi / 180.0
+        let cosHA = cos(zenith) / (cos(latRad) * cos(decl)) - tan(latRad) * tan(decl)
+        guard cosHA >= -1, cosHA <= 1 else { return (6, 18) }
+        let haDeg = acos(cosHA) * 180.0 / Double.pi
+        // 真太阳时换算为本地时区钟点
+        let tzHours = Double(TimeZone.current.secondsFromGMT(for: date)) / 3600.0
+        let correction = tzHours - longitude / 15.0
+        let sunrise = (720 - 4 * (longitude + haDeg) - eqtime) / 60.0 + correction
+        let sunset  = (720 - 4 * (longitude - haDeg) - eqtime) / 60.0 + correction
+        return (min(max(sunrise, 3), 10), min(max(sunset, 14), 22))
+    }
+
+    /// 地图/行车电脑统一日夜判定：强制夜间优先；有效坐标按日照±30分钟，否则回退 18–06
+    static func isNighttime(latitude: Double? = nil, longitude: Double? = nil, date: Date = Date()) -> Bool {
+        if (UserDefaults.standard.object(forKey: "gpstracker.forceNightMap") as? Bool) ?? false { return true }
+        let cal = Calendar.current
+        let hour = Double(cal.component(.hour, from: date)) + Double(cal.component(.minute, from: date)) / 60.0
+        guard let lat = latitude, let lng = longitude,
+              lat.isFinite, lng.isFinite,
+              abs(lat) > 0.01 || abs(lng) > 0.01 else {
+            return hour >= 18 || hour < 6
+        }
+        let (sr, ss) = daylightWindow(latitude: lat, longitude: lng, date: date)
+        return hour < sr - 0.5 || hour > ss + 0.5
     }
 
     /// 【v2.18.46】卡通皮肤天空：白天/夜间两张原创卡通云图，按时段映射

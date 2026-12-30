@@ -89,8 +89,18 @@ final class ParkingService: ObservableObject {
     /// 统一落库（自动/手动共用）
     private func record(lat: Double, lng: Double, address: String) {
         lastRecordedAt = Date()
-        let note = lastSpot?.note ?? ""   // 手动重记时保留原备注
-        let spot = Spot(lat: lat, lng: lng, time: Date(), address: address, note: note)
+        // 【v2.18.61】仅同一停车点（50m 内且 30 分钟内）重记才保留备注；
+        // 换了停车场/楼层必须清空，避免上一处车位号串到新停车点
+        let keepNote: String
+        if let prev = lastSpot,
+           CLLocation(latitude: prev.lat, longitude: prev.lng)
+            .distance(from: CLLocation(latitude: lat, longitude: lng)) < 50,
+           abs(prev.time.timeIntervalSinceNow) < 1800 {
+            keepNote = prev.note
+        } else {
+            keepNote = ""
+        }
+        let spot = Spot(lat: lat, lng: lng, time: Date(), address: address, note: keepNote)
         lastSpot = spot
         persist(spot)
     }

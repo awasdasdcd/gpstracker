@@ -6,7 +6,12 @@ enum AppConfig {
     static let amapKey = "fb1398e23ca6745174ba99df1f958b33"
     /// 天地图 key：仅用于「目的地关键字搜索」与坐标获取（不含红绿灯数据）
     static let tiandituKey = "f7cb41f77a011c2bd024e7074152a960"
-    static let appVersion = "1.7.0 (车道级引导 · 实时道路 · 红绿灯)"
+    /// 【v2.18.61】直接读取实际构建版本，杜绝设置页显示过期版本号
+    static var appVersion: String {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "v\(v) (build \(b))"
+    }
 }
 
 struct CameraAlert: Equatable {
@@ -59,7 +64,9 @@ final class CruiseService: NSObject, ObservableObject {
     /// 【v2.18.60】生效限速：优先高德巡航识别到的限速；没有时回退到用户手动限速。
     /// 这样没有摄像头/巡航未开的普通路段也能按手动限速判断超速。
     var effectiveSpeedLimit: Int? {
-        if let l = speedLimit, l > 0 { return l }
+        // 【v2.18.61】双重保险：除定时器清过期限速外，读取时再核一次时效
+        if let l = speedLimit, l > 0,
+           let t = lastLimitAt, Date().timeIntervalSince(t) <= 30 { return l }
         let s = AppSettings.shared
         if s.manualSpeedLimitEnabled, s.manualSpeedLimit > 0 { return s.manualSpeedLimit }
         return nil
@@ -68,6 +75,9 @@ final class CruiseService: NSObject, ObservableObject {
     private var manager: NSObject?
     private var configured = false
     private var clearTimer: Timer?
+    /// 【v2.18.61】巡航限速最后更新时间与过期定时器：防止旧限速长期残留，手动兜底不生效
+    private var lastLimitAt: Date?
+    private var limitExpireTimer: Timer?
 
     // MARK: - 初始化
 
@@ -169,6 +179,9 @@ final class CruiseService: NSObject, ObservableObject {
         congestionText = nil
         laneText = nil
         clearTimer?.invalidate()
+        limitExpireTimer?.invalidate()
+        limitExpireTimer = nil
+        lastLimitAt = nil
     }
 
     func toggle() {
@@ -220,8 +233,21 @@ extension CruiseService {
                 self.cruiseMinutes = Int(seconds / 60)
             }
             if let limit = AMapBridge.intProperty(info, "speedLimit"), limit > 0, limit < 200 {
-                self.speedLimit = limit
+                self.setSpeedLimit(limit)
             }
+        }
+    }
+
+    /// 【v2.18.61】写入限速并设 30 秒过期：巡航不再回调时清空，让手动限速兜底接管
+    private func setSpeedLimit(_ limit: Int) {
+        speedLimit = limit
+        lastLimitAt = Date()
+        limitExpireTimer?.invalidate()
+        limitExpireTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
+            guard let self = self, self.active else { return }
+            self.speedLimit = nil
+            self.lastLimitAt = nil
+            Diagnostics.shared.write("cruise: 限速已过期清空，回退手动限速")
         }
     }
 

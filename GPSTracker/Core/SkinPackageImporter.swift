@@ -39,6 +39,13 @@ enum SkinPackageImporter {
         let data: Data
     }
 
+    // 【v2.18.61 安全加固】ZIP / 目录导入上限：防损坏中央目录越界、解压 OOM 与 ZIP 炸弹
+    private static let maxZipBytes = 60 * 1024 * 1024
+    private static let maxEntryUncompressed = 25 * 1024 * 1024
+    private static let maxTotalUncompressed = 80 * 1024 * 1024
+    private static let maxEntryCount = 120
+    private static let maxCompressionRatio = 250
+
     // MARK: - 入口
 
     /// 统一入口：既接受 zip 文件，也接受已解压的文件夹（iOS 文件 App 点 zip 只会展开，
@@ -51,11 +58,19 @@ enum SkinPackageImporter {
         if exists && isDir.boolValue {
             files = filesInDirectory(url)
         } else {
+            // 先查文件大小，避免把几百 MB 的文件直接读进内存
+            let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+            if fileSize > maxZipBytes {
+                return .failure(PackageError("皮肤包超过 60MB，已拒绝导入"))
+            }
             let data: Data
             do {
                 data = try Data(contentsOf: url)
             } catch {
                 return .failure(PackageError("读取皮肤包失败：\(error.localizedDescription)"))
+            }
+            guard data.count <= maxZipBytes else {
+                return .failure(PackageError("皮肤包超过 60MB，已拒绝导入"))
             }
             switch unzip(data) {
             case .failure(let msg):
@@ -84,8 +99,13 @@ enum SkinPackageImporter {
         guard let enumerator = fm.enumerator(at: dir, includingPropertiesForKeys: nil, options: enumOpts) else {
             return out
         }
+        var total = 0
         for case let fileURL as URL in enumerator {
+            if out.count >= Self.maxEntryCount || total >= Self.maxTotalUncompressed { break }
+            let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
+            guard size <= Self.maxEntryUncompressed, total + size <= Self.maxTotalUncompressed else { continue }
             guard let data = try? Data(contentsOf: fileURL) else { continue }
+            total += data.count
             out.append(UnzippedFile(name: fileURL.lastPathComponent, data: data))
         }
         return out
@@ -96,6 +116,9 @@ enum SkinPackageImporter {
                 ($0.name as NSString).lastPathComponent.lowercased() == "skin.json"
             }) else {
                 return .failure(PackageError("皮肤包里缺少 skin.json（请用压缩软件把 skin.json 打进包内）"))
+            }
+            guard jsonFile.data.count <= 512 * 1024 else {
+                return .failure(PackageError("skin.json 超过 512KB，已拒绝导入"))
             }
             guard let obj = try? JSONSerialization.jsonObject(with: jsonFile.data, options: []),
                   var dict = obj as? [String: Any] else {
@@ -233,68 +256,93 @@ enum SkinPackageImporter {
 
     // MARK: - ZIP 解析（central directory 方式，稳定取到准确大小）
 
-    private static func u16(_ b: [UInt8], _ i: Int) -> UInt16 {
-        UInt16(b[i]) | (UInt16(b[i + 1]) << 8)
+    /// 带边界检查的小端读取，损坏 ZIP 绝不越界访问
+    private static func u16(_ b: [UInt8], _ i: Int) -> UInt16? {
+        guard i >= 0, i + 2 <= b.count else { return nil }
+        return UInt16(b[i]) | (UInt16(b[i + 1]) << 8)
     }
 
-    private static func u32(_ b: [UInt8], _ i: Int) -> UInt32 {
-        UInt32(b[i]) | (UInt32(b[i + 1]) << 8) | (UInt32(b[i + 2]) << 16) | (UInt32(b[i + 3]) << 24)
+    private static func u32(_ b: [UInt8], _ i: Int) -> UInt32? {
+        guard i >= 0, i + 4 <= b.count else { return nil }
+        return UInt32(b[i]) | (UInt32(b[i + 1]) << 8) | (UInt32(b[i + 2]) << 16) | (UInt32(b[i + 3]) << 24)
     }
 
     private static func unzip(_ data: Data) -> Result<[UnzippedFile], PackageError> {
         let bytes = [UInt8](data)
         guard bytes.count >= 22 else { return .failure(PackageError("皮肤包文件过小或已损坏")) }
 
-        // 从尾部回扫 EOCD（End of Central Directory）
+        // 从尾部回扫 EOCD（End of Central Directory），签名起始最大位置 = count - 22
         var eocd: Int? = nil
         let lower = max(0, bytes.count - (65535 + 22))
-        if bytes.count >= 4 {
-            for i in stride(from: bytes.count - 4, through: lower, by: -1) {
-                if u32(bytes, i) == 0x06054b50 { eocd = i; break }
-            }
+        for i in stride(from: bytes.count - 22, through: lower, by: -1) {
+            if u32(bytes, i).map({ $0 == 0x06054b50 }) == true { eocd = i; break }
         }
-        guard let eo = eocd else { return .failure(PackageError("不是有效的 zip 皮肤包（缺少中央目录）")) }
-
-        let count = Int(u16(bytes, eo + 10))
-        let cdOffset = Int(u32(bytes, eo + 16))
-        guard cdOffset >= 0, cdOffset < bytes.count else { return .failure(PackageError("皮肤包目录偏移异常")) }
+        guard let eo = eocd,
+              let rawCount = u16(bytes, eo + 10),
+              let rawCdOffset = u32(bytes, eo + 16),
+              let commentLen = u16(bytes, eo + 20),
+              eo + 22 + Int(commentLen) <= bytes.count else {
+            return .failure(PackageError("不是有效的 zip 皮肤包（缺少中央目录）"))
+        }
+        let count = Int(rawCount)
+        let cdOffset = Int(rawCdOffset)
+        guard count > 0, count <= maxEntryCount, cdOffset >= 0, cdOffset < bytes.count else {
+            return .failure(PackageError("皮肤包目录偏移或条目数异常"))
+        }
 
         var files: [UnzippedFile] = []
+        var totalUncompressed = 0
         var p = cdOffset
         for _ in 0..<count {
-            guard p + 46 <= bytes.count, u32(bytes, p) == 0x02014b50 else { break }
-            let method = Int(u16(bytes, p + 10))
-            let compSize = Int(u32(bytes, p + 20))
-            let uncompSize = Int(u32(bytes, p + 24))
-            let nameLen = Int(u16(bytes, p + 28))
-            let extraLen = Int(u16(bytes, p + 30))
-            let commentLen = Int(u16(bytes, p + 32))
-            let localOffset = Int(u32(bytes, p + 42))
-            let advance = 46 + nameLen + extraLen + commentLen
+            guard u32(bytes, p).map({ $0 == 0x02014b50 }) == true,
+                  let method32 = u16(bytes, p + 10),
+                  let comp32 = u32(bytes, p + 20),
+                  let uncomp32 = u32(bytes, p + 24),
+                  let nameLen32 = u16(bytes, p + 28),
+                  let extraLen32 = u16(bytes, p + 30),
+                  let commentLen32 = u16(bytes, p + 32),
+                  let localOffset32 = u32(bytes, p + 42) else { break }
+            let method = Int(method32)
+            let compSize = Int(comp32)
+            let uncompSize = Int(uncomp32)
+            let nameLen = Int(nameLen32)
+            let extraLen = Int(extraLen32)
+            let entryCommentLen = Int(commentLen32)
+            let localOffset = Int(localOffset32)
+            let advance = 46 + nameLen + extraLen + entryCommentLen
 
-            guard p + 46 + nameLen <= bytes.count else { break }
+            // ZIP 炸弹防护：单条目与累计解压上限 + 异常压缩比
+            guard compSize <= maxZipBytes,
+                  uncompSize <= maxEntryUncompressed,
+                  totalUncompressed + uncompSize <= maxTotalUncompressed else {
+                return .failure(PackageError("皮肤包解压后体积过大，已拒绝导入"))
+            }
+            if method == 8, compSize > 0, uncompSize / max(1, compSize) > maxCompressionRatio {
+                return .failure(PackageError("皮肤包压缩比异常，已拒绝导入"))
+            }
+            guard p + 46 + nameLen <= bytes.count, advance > 0, p + advance <= bytes.count else { break }
             let nameBytes = Array(bytes[(p + 46)..<(p + 46 + nameLen)])
             let name = String(bytes: nameBytes, encoding: .utf8)
                 ?? String(bytes: nameBytes, encoding: .isoLatin1) ?? ""
 
             if !name.hasSuffix("/") {
                 // 定位 local header 的数据区
-                if localOffset + 30 <= bytes.count,
-                   u32(bytes, localOffset) == 0x04034b50 {
-                    let lNameLen = Int(u16(bytes, localOffset + 26))
-                    let lExtraLen = Int(u16(bytes, localOffset + 28))
-                    let dataStart = localOffset + 30 + lNameLen + lExtraLen
-                    if dataStart + compSize <= bytes.count {
+                if u32(bytes, localOffset).map({ $0 == 0x04034b50 }) == true,
+                   let lNameLen32 = u16(bytes, localOffset + 26),
+                   let lExtraLen32 = u16(bytes, localOffset + 28) {
+                    let dataStart = localOffset + 30 + Int(lNameLen32) + Int(lExtraLen32)
+                    if dataStart >= 0, compSize >= 0, dataStart + compSize <= bytes.count {
                         let comp = Data(bytes[dataStart..<(dataStart + compSize)])
                         let content: Data?
                         if method == 0 {
-                            content = comp
+                            content = compSize == uncompSize ? comp : nil
                         } else if method == 8 {
                             content = inflate(comp, expected: uncompSize)
                         } else {
                             content = nil
                         }
-                        if let c = content {
+                        if let c = content, c.count == uncompSize {
+                            totalUncompressed += c.count
                             files.append(UnzippedFile(name: name, data: c))
                         }
                     }
@@ -312,6 +360,7 @@ enum SkinPackageImporter {
     // MARK: - deflate 解压
 
     private static func inflate(_ data: Data, expected: Int) -> Data? {
+        guard expected > 0, expected <= maxEntryUncompressed else { return nil }
         if let d = inflateOnce(data, expected: expected) { return d }
         // 部分工具产出的是 raw deflate，补一个 zlib 头再试
         var wrapped = Data([0x78, 0x01])
@@ -320,18 +369,21 @@ enum SkinPackageImporter {
     }
 
     private static func inflateOnce(_ data: Data, expected: Int) -> Data? {
-        let size = max(expected, 1)
-        var output = [UInt8](repeating: 0, count: size)
-        var count = 0
-        output.withUnsafeMutableBytes { dst in
-            data.withUnsafeBytes { src in
-                count = compression_decode_buffer(
-                    dst.baseAddress!.assumingMemoryBound(to: UInt8.self), size,
-                    src.baseAddress!.assumingMemoryBound(to: UInt8.self), data.count,
+        guard expected > 0, expected <= maxEntryUncompressed, !data.isEmpty else { return nil }
+        // 多留 1 字节容量：若真实解压长度超过声明长度，解码返回 0，直接拒绝而不截断或越界
+        let capacity = expected + 1
+        var output = [UInt8](repeating: 0, count: capacity)
+        let count = output.withUnsafeMutableBytes { dst -> Int in
+            guard let dBase = dst.baseAddress else { return 0 }
+            return data.withUnsafeBytes { src -> Int in
+                guard let sBase = src.baseAddress else { return 0 }
+                return compression_decode_buffer(
+                    dBase.assumingMemoryBound(to: UInt8.self), capacity,
+                    sBase.assumingMemoryBound(to: UInt8.self), data.count,
                     nil, COMPRESSION_ZLIB)
             }
         }
-        guard count > 0 else { return nil }
-        return Data(output[0..<min(count, output.count)])
+        guard count == expected else { return nil }
+        return Data(output[0..<count])
     }
 }

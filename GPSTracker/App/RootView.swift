@@ -227,6 +227,10 @@ struct RootView: View {
             .onChange(of: location.latitude) { _ in
                 refreshWeatherIfPossible()
             }
+            // 【v2.18.61】东西向移动也刷新天气（此前只监听纬度，纯东西向行驶永远不更新）
+            .onChange(of: location.longitude) { _ in
+                refreshWeatherIfPossible()
+            }
             // 【v2.18.22】速度变化：全局注入超速判断 + 超速提醒 + 行程快照 + 停车计时刷新
             .onChange(of: location.speedKmh) { _ in
                 syncDrivingFeatures()
@@ -420,6 +424,8 @@ struct RootView: View {
                 }
                 .padding(.top, landscape ? 8 : 44)   // 竖屏避开刘海/状态栏
                 .frame(maxWidth: .infinity, alignment: .top)
+                // 【v2.18.61】纯展示区透传地图手势
+                .allowsHitTesting(false)
 
                 // ===== 右上角：控制钮小列（罗盘/车头/2D3D/语音/关闭），收拢避让转向卡 =====
                 VStack(spacing: 8) {
@@ -471,8 +477,8 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
             }
         }
-        // 空白区透传地图手势，仅按钮/卡片自身接收点击
-        .allowsHitTesting(true)
+        // 【v2.18.61】不给 HUD 铺可点击背景：空白区透传地图手势，仅顶部展示区禁用命中、
+        // 右上角与底部按钮列自身响应点击（父级禁用会连带禁按钮，故不在此层统一关闭）
     }
 
     /// 剩余里程（公里，数字部分）
@@ -496,8 +502,8 @@ struct RootView: View {
 
     private var naviCardBackground: some View {
         RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(.ultraThinMaterial)
-            .opacity(0.9)
+            // 【v2.18.61】导航 HUD 改实色半透明底：去掉毛玻璃实时采样，旧系统导航更流畅
+            .fill(Color.black.opacity(0.64))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .stroke(Color.white.opacity(0.18), lineWidth: 0.8))
             .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
@@ -593,11 +599,10 @@ struct RootView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            // 【v2.1.3 视觉融合】毛玻璃 + 渐变描边替代生硬纯黑块，让顶部条融进地图
+            // 【v2.18.61】改实色半透明底，去毛玻璃采样开销，旧系统更流畅
             .background(
                 RoundedRectangle(cornerRadius: 15)
-                    .fill(.ultraThinMaterial)
-                    .opacity(0.82)
+                    .fill(Color.black.opacity(0.58))
                     .overlay(RoundedRectangle(cornerRadius: 15)
                         .stroke(Color.white.opacity(0.16), lineWidth: 0.8))
                     .shadow(color: .black.opacity(0.35), radius: 10, y: 3)

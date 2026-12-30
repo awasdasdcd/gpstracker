@@ -126,6 +126,8 @@ final class LocationService: NSObject, ObservableObject {
 
     // 【v2.18.20 精准度优化④】隧道/丢星里程补偿：最后有效速度，用于 dt>5s 时速度积分补里程
     private var lastValidSpeedKmh: Double = 0
+    /// 【v2.18.61】已补偿到的 GPS 时间戳（纪元秒）：弱信号与恢复首点之间不重算、不漏算
+    private var compensatedUntil: TimeInterval = 0
 
     private override init() {
         super.init()
@@ -142,7 +144,11 @@ final class LocationService: NSObject, ObservableObject {
         manager.headingFilter = 1
     }
 
+    /// 【v2.18.61】定位服务运行状态：防止授权回调在 stop 之后又把定位重启
+    private var isRunning = false
+
     func start() {
+        isRunning = true
         // 【v2.18.24】后台定位续里程：开关打开时请求 Always 权限并允许后台更新，
         // 锁屏/切 App 后继续记录里程；关闭时维持 WhenInUse，不耗后台电。
         applyBackgroundLocation()
@@ -174,6 +180,7 @@ final class LocationService: NSObject, ObservableObject {
     }
 
     func stop() {
+        isRunning = false
         manager.stopUpdatingLocation()
         manager.stopUpdatingHeading()
         motionManager.stopDeviceMotionUpdates()
@@ -188,6 +195,7 @@ final class LocationService: NSObject, ObservableObject {
         manager.desiredAccuracy = fullAccuracy
         // 【v2.18.59】停止时复位隧道补偿/IMU 状态，避免残留旧速度被误用
         lastValidSpeedKmh = 0
+        compensatedUntil = 0
         imuMoving = false
         launchAccelFrames = 0
         lastLocation = nil
@@ -308,17 +316,19 @@ final class LocationService: NSObject, ObservableObject {
         // 长隧道十几秒会少算里程。这里改用速度积分补：用丢星前后的平均速度 × 时长估算。
         // 【v2.18.59】延长到 120s（长隧道不再整段丢失），且出口仍丢星(v1<0)时按最后速度
         // 0.88 衰减估算；静止时不补（防停车后丢星把旧速度当里程）。
+        // 【v2.18.61】弱信号段可能已按末速补过里程，用 compensatedUntil 对齐起点，
+        // 保证「弱信号→恢复」整个过程只补一次，既不重复也不留空档。
         if dt > 5.0 {
+            let start = max(prev.timestamp.timeIntervalSince1970, compensatedUntil)
+            let gap = current.timestamp.timeIntervalSince1970 - start
             let v0 = lastValidSpeedKmh
             let v1 = current.speed >= 0 ? current.speed * 3.6 : -1
-            if !self.isStationary, dt <= 120.0, v0 > 15, current.horizontalAccuracy < 100 {
-                if v1 > 15 {
-                    let avgKmh = (v0 + v1) / 2.0
-                    return min(avgKmh * dt / 3600.0, 3.0)  // 单段封顶 3km，防异常虚增
-                } else if v1 < 0 {
-                    return min(v0 * 0.88 * dt / 3600.0, 3.0)
-                }
+            if !self.isStationary, gap > 5.0, gap <= 120.0, v0 > 15 {
+                let avgKmh = v1 > 15 ? (v0 + v1) / 2.0 : v0 * 0.88
+                compensatedUntil = current.timestamp.timeIntervalSince1970
+                return min(avgKmh * gap / 3600.0, 3.0)  // 单段封顶 3km，防异常虚增
             }
+            compensatedUntil = max(compensatedUntil, current.timestamp.timeIntervalSince1970)
             return 0
         }
 
@@ -326,6 +336,34 @@ final class LocationService: NSObject, ObservableObject {
         // 避免重新定位后把两次之间的直线距离错误累加。
         guard dt > 0, dt <= 5.0, dist > noiseFloor else { return 0 }
         return (dist - noiseFloor) / 1000.0
+    }
+
+    /// 【v2.18.61】精度 >=150m 的丢星点：不用它更新坐标/车速，但对长隧道/高架下的
+    /// 连续弱信号段按末速做有限积分补里程，避免恢复定位后整段里程消失。
+    /// 全部在主线程执行，与 consumeDeltaKm 共用 compensatedUntil，杜绝重复补偿。
+    private func compensateWeakSignal(_ loc: CLLocation) {
+        let now = loc.timestamp.timeIntervalSince1970
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let fallback = self.lastLocation?.timestamp.timeIntervalSince1970 ?? now
+            let start = max(fallback, self.compensatedUntil)
+            let gap = now - start
+            guard gap > 0 else { return }
+            if gap > 5.0, gap <= 120.0, !self.isStationary, self.lastValidSpeedKmh > 15 {
+                let comp = min(self.lastValidSpeedKmh * 0.88 * gap / 3600.0, 3.0)
+                self.compensatedUntil = now
+                self.pendingDeltaKm += comp
+                let pubNow = Date().timeIntervalSinceReferenceDate
+                let elapsed = self.lastPublishTime > 0 ? pubNow - self.lastPublishTime : 0
+                self.lastPublishTime = pubNow
+                let batch = self.pendingDeltaKm
+                self.pendingDeltaKm = 0
+                MotionStats.shared.ingest(speedKmh: self.lastValidSpeedKmh, deltaKm: batch,
+                                          elapsed: min(gap, 120))
+            } else {
+                self.compensatedUntil = max(self.compensatedUntil, now)
+            }
+        }
     }
 
     /// 【v2.18.25 省电】低功耗档开关状态（防止每帧重复设置）
@@ -431,8 +469,10 @@ extension LocationService: CLLocationManagerDelegate {
         // 精度过滤分级：精度越差越不可信。>150m 直接丢；>60m 只更新位置不更新速度，
         // 避免高楼/隧道里跳点把速度带飞，但定位仍保住。
         guard loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 150 else {
-            // 精度 >150m 的点仍告诉界面"信号弱"，但不用它更新任何数据
+            // 精度 >150m 的点仍告诉界面"信号弱"，不用它更新坐标/车速；
+            // 但长丢星段按末速补里程，恢复定位后不会整段漏计
             self.updateSignalLevel(accuracy: loc.horizontalAccuracy, fix: false)
+            self.compensateWeakSignal(loc)
             return
         }
         // 【v2.18.57】速度源精度门槛 60→50m：50m 以上点位速度噪声大，
@@ -764,6 +804,8 @@ extension LocationService: CLLocationManagerDelegate {
             case .authorizedWhenInUse, .authorizedAlways:
                 self.authorized = true
                 self.denied = false
+                // 【v2.18.61】只在服务已启动时随授权变化重启，避免 stop 后被系统回调复活
+                guard self.isRunning else { return }
                 manager.startUpdatingLocation()
                 if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
                 self.startMotionHeading()

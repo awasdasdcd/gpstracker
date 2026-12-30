@@ -40,6 +40,13 @@ struct SettingsView: View {
     @State private var skinFoldExpanded = false
     /// 【v2.18.60】「高级与诊断」折叠抽屉：高德数据采集 + 诊断日志收起，减少界面杂乱
     @State private var advancedFoldExpanded = false
+    /// 【v2.18.61】iOS 15 避开 withAnimation/transition，规避底层 swift_dynamicCast 崩溃
+    private var foldTransition: AnyTransition {
+        if #available(iOS 16, *) { return .opacity.combined(with: .move(edge: .top)) }
+        return .identity
+    }
+    /// 【v2.18.61】分享诊断日志
+    @State private var showLogShare = false
     @State private var showSkinFileImporter = false  // v2.1.9：从文件导入换肤源码
     // 【v2.2.9】链接生成皮肤选项
     @State private var generatingOptions = false
@@ -114,6 +121,10 @@ struct SettingsView: View {
         // 【v2.18.25】速度校准向导：对照车机一键算倍率
         .sheet(isPresented: $showCalGuide) {
             calGuideSheet
+        }
+        // 【v2.18.61】分享诊断日志
+        .sheet(isPresented: $showLogShare) {
+            LogShareSheet(items: [Diagnostics.shared.text()])
         }
     }
 
@@ -359,41 +370,7 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    /// 【v2.4.0】网页皮肤：WebView 显示换肤台 embed 皮肤（横屏全屏，真实数据注入）
-    private var webSkinSection: some View {
-        section("网页皮肤 · 横屏") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "rectangle.on.rectangle.angled")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Theme.cyan)
-                    Text("横屏车速表页用官方网页皮肤，真实车速/歌词注入。竖屏仍用原生表盘")
-                        .font(.system(size: 11))
-                        .foregroundColor(Theme.textDim)
-                }
-                HStack {
-                    Text("启用网页皮肤").font(.system(size: 12, weight: .medium))
-                    Spacer()
-                    Toggle("", isOn: $settings.webSkinEnabled)
-                        .labelsHidden().tint(Theme.cyan)
-                }
-                if settings.webSkinEnabled {
-                    Text("选择皮肤套系：").font(.system(size: 11)).foregroundColor(Theme.textFaint)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8)], spacing: 8) {
-                        ForEach(Self.webSkinOptions, id: \.key) { opt in
-                            webSkinOptionCell(opt)
-                        }
-                    }
-                }
-            }
-            // 旧版本保存过无效 id：自动回到默认套系，避免"点了没反应"
-            .onAppear {
-                if !Self.webSkinValidIDs.contains(settings.webSkinPreset) {
-                    settings.webSkinPreset = "set_console"
-                }
-            }
-        }
-    }
+    /// 【v2.18.61】清理 v2.7.0 已废弃的网页皮肤分区（保留网址换肤导入，见 webSkinImportSection）
 
     private var skinLibrarySection: some View {
         // 【v2.17.0 精简】官方皮肤库网格（47 套预设）已移除；
@@ -852,7 +829,12 @@ struct SettingsView: View {
     private var skinFoldSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.easeInOut(duration: 0.22)) { skinFoldExpanded.toggle() }
+                // 【v2.18.61】iOS 15 上直接切换，不做动画，规避视图树重算崩溃
+                if #available(iOS 16, *) {
+                    withAnimation(.easeInOut(duration: 0.22)) { skinFoldExpanded.toggle() }
+                } else {
+                    skinFoldExpanded.toggle()
+                }
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "paintpalette.fill")
@@ -902,7 +884,7 @@ struct SettingsView: View {
                 }
                 .padding(14)
                 .panel(radius: 16)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(foldTransition)
             }
         }
     }
@@ -1631,17 +1613,19 @@ struct SettingsView: View {
                                 .labelsHidden()
                                 .tint(Theme.cyan)
                         }
+                        // 【v2.18.61】补齐国内常见限速档位（30–130），改菜单避免横排拥挤
                         if settings.manualSpeedLimitEnabled {
                             HStack(spacing: 8) {
                                 Text("限速值")
                                     .font(.system(size: 11)).foregroundColor(Theme.textDim)
-                                Picker("", selection: $settings.manualSpeedLimit) {
-                                    ForEach([40, 60, 80, 100, 120], id: \.self) { v in
-                                        Text("\(v)").tag(v)
+                                Picker("限速值", selection: $settings.manualSpeedLimit) {
+                                    ForEach([30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130], id: \.self) { v in
+                                        Text("\(v) km/h").tag(v)
                                     }
                                 }
-                                .pickerStyle(.segmented)
-                                .frame(maxWidth: 240)
+                                .pickerStyle(.menu)
+                                .tint(Theme.cyan)
+                                Spacer()
                             }
                         }
                         HStack(spacing: 8) {
@@ -1673,7 +1657,11 @@ struct SettingsView: View {
     private var advancedFoldSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.easeInOut(duration: 0.22)) { advancedFoldExpanded.toggle() }
+                if #available(iOS 16, *) {
+                    withAnimation(.easeInOut(duration: 0.22)) { advancedFoldExpanded.toggle() }
+                } else {
+                    advancedFoldExpanded.toggle()
+                }
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "wrench.and.screwdriver.fill")
@@ -1714,7 +1702,7 @@ struct SettingsView: View {
                     gaoDeDataSection
                     diagnosticsSection
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(foldTransition)
             }
         }
     }
@@ -1798,6 +1786,33 @@ struct SettingsView: View {
                     Text("复制").font(.system(size: 13, weight: .semibold))
                 }
                 .foregroundColor(Theme.cyan)
+            }
+            .buttonStyle(.plain)
+            // 【v2.18.61】分享日志，便于反馈定位/崩溃问题
+            Button {
+                logText = Diagnostics.shared.text()
+                showLogShare = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.and.arrow.up")
+                    Text("分享").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(Theme.cyan)
+            }
+            .buttonStyle(.plain)
+        }
+        // 【v2.18.61】安全模式需用户显式解除，避免音乐开关等路径自破崩溃自愈
+        if Diagnostics.shared.safeMode {
+            Divider().background(Theme.stroke)
+            Button {
+                Diagnostics.shared.clearSafeMode()
+                logText = Diagnostics.shared.text()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.shield")
+                    Text("确认已修复，解除安全模式").font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundColor(Theme.orange)
             }
             .buttonStyle(.plain)
         }
@@ -2343,4 +2358,17 @@ struct SettingsView: View {
             .panel(radius: 16)
         }
     }
+}
+
+/// 【v2.18.61】诊断日志系统分享面板
+struct LogShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        vc.popoverPresentationController?.sourceView = UIView()
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

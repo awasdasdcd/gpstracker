@@ -21,11 +21,9 @@ struct SpeedComputerView: View {
     /// 一键清零后的短暂反馈
     @State private var showCleared = false
 
-    /// 【v2.18.19】日夜判断：跟随 App 地图同一套（强制夜间 或 本地时间 18-6 点）
+    /// 【v2.18.61】日夜判断：与地图统一，按当前位置日出日落动态判定
     private var isNight: Bool {
-        if settings.forceNightMap { return true }
-        let h = Calendar.current.component(.hour, from: Date())
-        return h >= 18 || h < 6
+        AMapMapRepresentable.isNighttime()
     }
     /// 数据卡片：实色深底 + 白字，日间浅色地图上也清晰；夜间更透、描边更收敛
     private var cardFill: Color { isNight ? Color.black.opacity(0.56) : Color.black.opacity(0.66) }

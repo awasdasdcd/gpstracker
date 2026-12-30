@@ -6,7 +6,7 @@ import UIKit
 /// 超速瞬间：系统 TTS 播报「超速，请减速」+ 震动；带节流（默认 20s 内不重复），
 /// 回落到达阈值以下后可再次提醒。复用系统语音合成器，无需联网/语音包。
 /// iOS 15 兼容：只用 AVSpeechSynthesizer / AudioServicesPlaySystemSound，无 iOS16-only API。
-final class OverSpeedAlertService: ObservableObject {
+final class OverSpeedAlertService: ObservableObject, AVSpeechSynthesizerDelegate {
 
     static let shared = OverSpeedAlertService()
 
@@ -40,6 +40,8 @@ final class OverSpeedAlertService: ObservableObject {
         voiceEnabled = (UserDefaults.standard.object(forKey: "gpstracker.overspeedVoice") as? Bool) ?? true
         let c = UserDefaults.standard.double(forKey: "gpstracker.overspeedCooldown")
         cooldown = c > 0 ? c : 20
+        // 【v2.18.61】播报结束/取消后及时释放音频会话
+        synthesizer.delegate = self
     }
 
     /// 由 RootView 全局注入当前超速状态（已含限速+容差判断）。
@@ -76,8 +78,7 @@ final class OverSpeedAlertService: ObservableObject {
         guard voiceEnabled else { return }
         // 【v2.18.60】导航播报进行中不抢音频通道：只保留震动，避免两条语音互相打断
         if NavigationService.shared.phase == .navigating { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        activateAudio()
         let text = "超速，当前时速 \(speed) 公里，限速 \(limit) 公里，请减速"
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
@@ -95,12 +96,30 @@ final class OverSpeedAlertService: ObservableObject {
     func testAlert() {
         if vibrateEnabled { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
         guard voiceEnabled else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        activateAudio()
         let u = AVSpeechUtterance(string: "超速提醒测试，请减速慢行")
         u.voice = AVSpeechSynthesisVoice(language: "zh-CN")
         u.rate = AVSpeechUtteranceDefaultSpeechRate
         if Thread.isMainThread { synthesizer.speak(u) }
         else { DispatchQueue.main.async { [weak self] in self?.synthesizer.speak(u) } }
+    }
+
+    private func activateAudio() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
+        try? AVAudioSession.sharedInstance().setActive(true)
+    }
+
+    /// 【v2.18.61】播报完成归还音频通道，避免长期占用影响音乐/导航
+    private func deactivateAudio() {
+        guard NavigationService.shared.phase != .navigating else { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { [weak self] in self?.deactivateAudio() }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { [weak self] in self?.deactivateAudio() }
     }
 }

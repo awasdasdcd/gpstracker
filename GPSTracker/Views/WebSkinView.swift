@@ -98,11 +98,14 @@ struct WebSkinView: UIViewRepresentable {
         init(_ p: WebSkinView) { self.parent = p }
 
         func startTimer() {
+            // 【v2.18.61】用 Timer(timeInterval:) 单次加入 .common，
+            // 不再用 scheduledTimer 后再 add 导致同一 timer 重复注册 RunLoop
             timer?.invalidate()
-            timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
                 self?.pushData()
             }
-            if let t = timer { RunLoop.main.add(t, forMode: .common) }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
         }
         func stopTimer() { timer?.invalidate(); timer = nil }
 

@@ -68,9 +68,9 @@ final class NowPlayingService: ObservableObject {
     /// 由 RootView 在启动 2.5s 后调用；重复调用无副作用
     func start() {
         guard enabled else { source = "已关闭"; return }
-        // 【音乐卡片丢失修复】旧版这里遇到「安全模式」直接 return，导致上次崩溃后
-        // 音乐抓取被永久关停、卡片消失。私有符号读取本身已是 dlopen 延后 + 参数用
-        // NSDictionary 桥接的安全做法，安全模式下仍照常抓取，只是不重试危险路径。
+        // 【v2.18.61】安全模式下不主动解除，也不加载私有 MediaRemote：
+        // 改用 MPNowPlayingInfoCenter 系统兜底，保证「崩溃自愈」真正生效；
+        // 用户可在 设置→高级与诊断 显式解除安全模式。
         guard !started else { return }
         started = true
 
@@ -106,7 +106,6 @@ final class NowPlayingService: ObservableObject {
         UserDefaults.standard.set(on, forKey: Self.enabledKey)
         enabled = on
         if on {
-            Diagnostics.shared.clearSafeMode()
             start()
         } else {
             stop()
@@ -114,6 +113,11 @@ final class NowPlayingService: ObservableObject {
     }
 
     private func loadSymbols() {
+        // 【v2.18.61】安全模式：跳过 dlopen 私有符号与系统通知注册，只用公开 MPNowPlayingInfoCenter
+        if Diagnostics.shared.safeMode {
+            Diagnostics.shared.write("music: 安全模式，停用私有 MediaRemote，改用系统兜底")
+            return
+        }
         guard let h = Self.mrHandle else {
             Diagnostics.shared.write("music: dlopen 失败")
             return

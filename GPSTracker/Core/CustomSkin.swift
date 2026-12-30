@@ -264,6 +264,17 @@ final class CustomSkinManager: ObservableObject {
 
     static let shared = CustomSkinManager()
 
+    /// 【v2.18.61】外链换肤超时与体积上限：防止外网卡死或超大响应占满内存
+    private static let remoteTimeout: TimeInterval = 10
+    private static let maxRemoteBytes = 2 * 1024 * 1024
+    private static let remoteSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = remoteTimeout
+        cfg.timeoutIntervalForResource = 15
+        cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
+
     private let urlKey = "gpstracker.customSkinURL"
     private let archiveKey = "gpstracker.customSkinArchive"  // 存解析后的字段字典
 
@@ -502,10 +513,14 @@ final class CustomSkinManager: ObservableObject {
         // 【v2.1.9】解析 ?skin=set_memphis 这类 query，直接指定 PRESETS 里的成套皮肤 key
         let presetKey = URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "skin" })?.value
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, error in
+        Self.remoteSession.dataTask(with: URLRequest(url: url)) { [weak self] data, _, error in
             guard let self = self else { return }
             guard let data = data, error == nil else {
                 self.finish(false, "下载失败：\(error?.localizedDescription ?? "无数据")", completion)
+                return
+            }
+            guard data.count <= Self.maxRemoteBytes else {
+                self.finish(false, "外链内容超过 2MB，已拒绝导入", completion)
                 return
             }
             let html = String(data: data, encoding: .utf8)
@@ -1054,10 +1069,13 @@ final class CustomSkinManager: ObservableObject {
         // 情形①：网址
         if !trimmed.hasPrefix("http://") && !trimmed.hasPrefix("https://") { trimmed = "https://" + trimmed }
         guard let url = URL(string: trimmed) else { finish(false, "网址格式不正确", completion); return }
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, error in
+        Self.remoteSession.dataTask(with: URLRequest(url: url)) { [weak self] data, _, error in
             guard let self = self else { return }
             guard let data = data, error == nil else {
                 self.finish(false, "下载失败：\(error?.localizedDescription ?? "无数据")", completion); return
+            }
+            guard data.count <= Self.maxRemoteBytes else {
+                self.finish(false, "外链内容超过 2MB，已拒绝导入", completion); return
             }
             let html = String(data: data, encoding: .utf8)
                 ?? String(data: data, encoding: .unicode)

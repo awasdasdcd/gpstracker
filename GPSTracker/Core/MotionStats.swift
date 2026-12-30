@@ -56,11 +56,16 @@ final class MotionStats: ObservableObject {
 
         // —— 移动中：才累加里程/时长/更新统计 ——
         wasMoving = true
-        if deltaKm > 0.005 && deltaKm < 2.0 {
+        // 【v2.18.61】上限与 LocationService 隧道补偿单段 3km 对齐，避免长隧道补算被截断
+        if deltaKm > 0.005 && deltaKm <= 3.2 {
             distanceKm += deltaKm
             movingDistanceKm += deltaKm
         }
-        movingTime += min(max(dt, 0), 10)
+        // 【v2.18.61】后台稀疏 GPS 回调时移动时长不再被 10s 腰斩（会让平均速度虚高）；
+        // 超过 120s 视为定位中断，不计入移动时长，防后台挂起后虚高
+        if dt > 0, dt <= 120 {
+            movingTime += dt
+        }
         duration = movingTime
 
         // 平均速度：用真实移动里程 / 移动时长，停车时因 guard 已 return，保持最后值不跳
