@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    # 【v2.18.59 通道优化】macos-15-intel 高峰排队严重；改走当前 GA 的 macos-26 池（arm64，工程本身强制 ARCHS=arm64）
+    runs-on: macos-26
     timeout-minutes: 45
 
     steps:
@@ -49,8 +50,31 @@ jobs:
           restore-keys: |
             build-${{ runner.os }}-
 
-      - name: 安装 XcodeGen（已装则跳过）
-        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+      # 【v2.18.59 通道优化】原来 brew install xcodegen 要 7~9 分钟；改为直接拉预编译 zip（几秒），
+      # 失败时再自动降级到 brew（禁用自动更新，避免卡在索引刷新）。
+      - name: 安装 XcodeGen（预编译包直下）
+        run: |
+          set -e
+          if command -v xcodegen >/dev/null 2>&1; then
+            echo "已预装：$(xcodegen --version)"
+            exit 0
+          fi
+          D="$RUNNER_TEMP/xcodegen"
+          mkdir -p "$D"
+          if curl -fsSL --retry 3 --retry-delay 2 -o "$D/xcodegen.zip" \
+               "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip"; then
+            unzip -q "$D/xcodegen.zip" -d "$D/pkg"
+            BIN=$(find "$D/pkg" -type f -name xcodegen | head -1)
+            echo "BIN=$BIN"
+            test -n "$BIN"
+            chmod +x "$BIN"
+            # 直接把 bin 目录加入 PATH：xcodegen 会按 ../share/xcodegen/SettingPresets 找到同名预设
+            echo "$(dirname "$BIN")" >> "$GITHUB_PATH"
+            "$BIN" --version
+          else
+            echo "预编译包下载失败，降级 brew"
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          fi
 
       - name: 生成 Xcode 工程
         run: xcodegen generate
