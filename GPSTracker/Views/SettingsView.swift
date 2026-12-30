@@ -38,6 +38,8 @@ struct SettingsView: View {
     @State private var skinVersion: Int = 0  // 选皮肤后强制刷新选中态
     /// 【v2.18.59】「皮肤与主题」折叠抽屉：默认收起，减少设置页杂乱
     @State private var skinFoldExpanded = false
+    /// 【v2.18.60】「高级与诊断」折叠抽屉：高德数据采集 + 诊断日志收起，减少界面杂乱
+    @State private var advancedFoldExpanded = false
     @State private var showSkinFileImporter = false  // v2.1.9：从文件导入换肤源码
     // 【v2.2.9】链接生成皮肤选项
     @State private var generatingOptions = false
@@ -55,6 +57,7 @@ struct SettingsView: View {
                 settingsStyleMap
                 settingsCruise
                 settingsSystem
+                advancedFoldSection
                 settingsFooter
             }
             .padding(18)
@@ -844,29 +847,46 @@ struct SettingsView: View {
                 // 音乐盘风格：原生封面 / 黑胶唱片 / 全息声波
     }
 
-    /// 【v2.18.59】「皮肤与主题」折叠抽屉：默认收起；抽屉内集中可爱皮肤/六时段天空/皮肤包/换肤导入
+    /// 【v2.18.59】「皮肤与主题」折叠抽屉
+    /// 【v2.18.60】入口改为独立高亮卡片（图标 + 标题 + 摘要 + 展开胶囊），默认收起也一眼可见
     private var skinFoldSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                skinFoldExpanded.toggle()
+                withAnimation(.easeInOut(duration: 0.22)) { skinFoldExpanded.toggle() }
             } label: {
-                HStack(spacing: 6) {
-                    Text("皮肤与主题")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Theme.textFaint)
-                    Text(skinFoldSummary)
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.textFaint.opacity(0.75))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                HStack(spacing: 10) {
+                    Image(systemName: "paintpalette.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.cyan)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(Theme.cyan.opacity(0.14)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("皮肤与主题")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(Theme.text)
+                        Text(skinFoldSummary)
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.textDim)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                    }
                     Spacer(minLength: 4)
-                    Image(systemName: skinFoldExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Theme.textFaint)
+                    HStack(spacing: 4) {
+                        Text(skinFoldExpanded ? "收起" : "展开")
+                            .font(.system(size: 11, weight: .semibold))
+                        Image(systemName: skinFoldExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(Theme.cyan)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Theme.cyan.opacity(0.14)))
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
-                .contentShape(Rectangle())
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.055)))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.cyan.opacity(0.26), lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 16))
             }
             .buttonStyle(.plain)
 
@@ -882,6 +902,7 @@ struct SettingsView: View {
                 }
                 .padding(14)
                 .panel(radius: 16)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -1602,6 +1623,27 @@ struct SettingsView: View {
                                 .labelsHidden()
                                 .tint(Theme.cyan)
                         }
+                        // 【v2.18.60】手动限速兜底：无摄像头/巡航未识别到时按此限速判断超速
+                        HStack {
+                            label("speedometer", "手动限速")
+                            Spacer()
+                            Toggle("", isOn: $settings.manualSpeedLimitEnabled)
+                                .labelsHidden()
+                                .tint(Theme.cyan)
+                        }
+                        if settings.manualSpeedLimitEnabled {
+                            HStack(spacing: 8) {
+                                Text("限速值")
+                                    .font(.system(size: 11)).foregroundColor(Theme.textDim)
+                                Picker("", selection: $settings.manualSpeedLimit) {
+                                    ForEach([40, 60, 80, 100, 120], id: \.self) { v in
+                                        Text("\(v)").tag(v)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(maxWidth: 240)
+                            }
+                        }
                         HStack(spacing: 8) {
                             Text("提醒间隔")
                                 .font(.system(size: 11)).foregroundColor(Theme.textDim)
@@ -1622,52 +1664,154 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    Text("超速（限速+5）持续约 1.5 秒后播报「超速请减速」并震动；间隔内不重复。需巡航开启并识别到限速。")
+                    Text("超速（限速+5）持续约 1.5 秒后播报「超速请减速」并震动；间隔内不重复。优先用巡航识别的限速，没有时用「手动限速」兜底。导航播报期间只震动不播语音，避免打断导航")
                         .font(.system(size: 10)).foregroundColor(Theme.textFaint)
                 }
+    }
 
-                section("高德数据采集") {
-                    HStack {
-                        label("antenna.radiowaves.left.and.right", "已采集设施")
-                        Spacer()
-                        Text("\(cruise.facilityCount) 条")
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundColor(Theme.cyan)
-                    }
-
-                    Divider().background(Theme.stroke)
-
-                    HStack {
-                        label("location.north.line", "当前道路")
-                        Spacer()
-                        Text(Self.roadText(cruise: cruise, road: road))
-                            .font(.system(size: 12, weight: .medium))
+    /// 【v2.18.60】「高级与诊断」折叠抽屉：默认收起，收纳高德采集与诊断信息
+    private var advancedFoldSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.22)) { advancedFoldExpanded.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "wrench.and.screwdriver.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.textDim)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(Color.white.opacity(0.07)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("高级与诊断")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.text)
+                        Text("高德数据采集 · 启动日志与安全模式")
+                            .font(.system(size: 10))
                             .foregroundColor(Theme.textDim)
-                            .lineLimit(1)
                     }
-
-                    Divider().background(Theme.stroke)
-
-                    HStack {
-                        label("square.on.circle", "车道建议")
-                        Spacer()
-                        Text(cruise.laneText ?? "巡航模式不提供")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(Theme.textDim)
-                            .lineLimit(1)
+                    Spacer(minLength: 4)
+                    HStack(spacing: 4) {
+                        Text(advancedFoldExpanded ? "收起" : "展开")
+                            .font(.system(size: 11, weight: .semibold))
+                        Image(systemName: advancedFoldExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
                     }
-
-                    Divider().background(Theme.stroke)
-
-                    HStack {
-                        label("text.bubble", "最近设施")
-                        Spacer()
-                        Text(cruise.records.first.map { "\($0.title) \($0.distance)m" } ?? "暂无")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(Theme.textDim)
-                            .lineLimit(1)
-                    }
+                    .foregroundColor(Theme.textDim)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.09), lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+
+            if advancedFoldExpanded {
+                VStack(alignment: .leading, spacing: 14) {
+                    gaoDeDataSection
+                    diagnosticsSection
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    /// 【v2.18.60】高德数据采集（折叠进「高级与诊断」，原「巡航电子狗」分区末尾）
+    private var gaoDeDataSection: some View {
+    section("高德数据采集") {
+        HStack {
+            label("antenna.radiowaves.left.and.right", "已采集设施")
+            Spacer()
+            Text("\(cruise.facilityCount) 条")
+            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            .foregroundColor(Theme.cyan)
+        }
+        Divider().background(Theme.stroke)
+        HStack {
+            label("location.north.line", "当前道路")
+            Spacer()
+            Text(Self.roadText(cruise: cruise, road: road))
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(Theme.textDim)
+            .lineLimit(1)
+        }
+        Divider().background(Theme.stroke)
+        HStack {
+            label("square.on.circle", "车道建议")
+            Spacer()
+            Text(cruise.laneText ?? "巡航模式不提供")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(Theme.textDim)
+            .lineLimit(1)
+        }
+        Divider().background(Theme.stroke)
+        HStack {
+            label("text.bubble", "最近设施")
+            Spacer()
+            Text(cruise.records.first.map { "\($0.title) \($0.distance)m" } ?? "暂无")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(Theme.textDim)
+            .lineLimit(1)
+        }
+    }
+    }
+
+    /// 【v2.18.60】诊断（折叠进「高级与诊断」）
+    private var diagnosticsSection: some View {
+    section("诊断") {
+        HStack {
+            label("waveform.path.ecg", "上次启动")
+            Spacer()
+            Text(Diagnostics.shared.lastLaunchCrashed ? "崩溃过（已自动降级）" : "正常")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundColor(Diagnostics.shared.lastLaunchCrashed ? Theme.orange : Theme.green)
+        }
+        Divider().background(Theme.stroke)
+        HStack {
+            label("shield.lefthalf.fill", "安全模式")
+            Spacer()
+            Text(Diagnostics.shared.safeMode ? "开启（私有接口已停用）" : "关闭")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundColor(Diagnostics.shared.safeMode ? Theme.orange : Theme.green)
+        }
+        Divider().background(Theme.stroke)
+        HStack(spacing: 16) {
+            Button {
+                logText = Diagnostics.shared.text()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.text.magnifyingglass")
+                    Text("查看启动日志").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(Theme.cyan)
+            }
+            .buttonStyle(.plain)
+            Button {
+                logText = Diagnostics.shared.text()
+                UIPasteboard.general.string = logText
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.on.doc")
+                    Text("复制").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(Theme.cyan)
+            }
+            .buttonStyle(.plain)
+        }
+        if !logText.isEmpty {
+            Divider().background(Theme.stroke)
+            ScrollView {
+                Text(logText)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundColor(Theme.textDim)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 170)
+        }
+    }
     }
 
     @ViewBuilder
@@ -1754,65 +1898,6 @@ struct SettingsView: View {
                         .frame(width: 190)
                     }
                 }
-
-                section("诊断") {
-                    HStack {
-                        label("waveform.path.ecg", "上次启动")
-                        Spacer()
-                        Text(Diagnostics.shared.lastLaunchCrashed ? "崩溃过（已自动降级）" : "正常")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(Diagnostics.shared.lastLaunchCrashed ? Theme.orange : Theme.green)
-                    }
-
-                    Divider().background(Theme.stroke)
-
-                    HStack {
-                        label("shield.lefthalf.fill", "安全模式")
-                        Spacer()
-                        Text(Diagnostics.shared.safeMode ? "开启（私有接口已停用）" : "关闭")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(Diagnostics.shared.safeMode ? Theme.orange : Theme.green)
-                    }
-
-                    Divider().background(Theme.stroke)
-
-                    HStack(spacing: 16) {
-                        Button {
-                            logText = Diagnostics.shared.text()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "doc.text.magnifyingglass")
-                                Text("查看启动日志").font(.system(size: 13, weight: .semibold))
-                            }
-                            .foregroundColor(Theme.cyan)
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            logText = Diagnostics.shared.text()
-                            UIPasteboard.general.string = logText
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "doc.on.doc")
-                                Text("复制").font(.system(size: 13, weight: .semibold))
-                            }
-                            .foregroundColor(Theme.cyan)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if !logText.isEmpty {
-                        Divider().background(Theme.stroke)
-                        ScrollView {
-                            Text(logText)
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundColor(Theme.textDim)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .frame(height: 170)
-                    }
-                }
-
                 section("行程") {
                     HStack {
                         label("flag.fill", "本次行程")

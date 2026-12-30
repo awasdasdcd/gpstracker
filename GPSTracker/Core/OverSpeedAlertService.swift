@@ -74,6 +74,8 @@ final class OverSpeedAlertService: ObservableObject {
         }
         // 语音：激活播放会话（静音键拨到响铃侧才有声，与导航 TTS 一致）
         guard voiceEnabled else { return }
+        // 【v2.18.60】导航播报进行中不抢音频通道：只保留震动，避免两条语音互相打断
+        if NavigationService.shared.phase == .navigating { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
         try? AVAudioSession.sharedInstance().setActive(true)
         let text = "超速，当前时速 \(speed) 公里，限速 \(limit) 公里，请减速"

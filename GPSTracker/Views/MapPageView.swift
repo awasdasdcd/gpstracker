@@ -50,7 +50,7 @@ struct MapPageView: View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 15, weight: .bold))
-            Text("超速 \(Int(loc.speedKmh)) · 限速 \(cruise.speedLimit ?? 0)")
+            Text("超速 \(Int(loc.speedKmh)) · 限速 \(cruise.effectiveSpeedLimit ?? 0)")
                 .font(.system(size: 15, weight: .heavy))
                 .monospacedDigit()
         }
@@ -68,7 +68,7 @@ struct MapPageView: View {
         HStack(spacing: 14) {
             Label(String(format: "%.1f km", cruise.cruiseKm), systemImage: "road.lanes")
             Label("\(cruise.cruiseMinutes) 分钟", systemImage: "clock")
-            if let limit = cruise.speedLimit {
+            if let limit = cruise.effectiveSpeedLimit {
                 Label("限速 \(limit)", systemImage: "speedometer")
             }
             if !cruise.currentRoad.isEmpty {
@@ -104,7 +104,7 @@ struct MapPageView: View {
             .padding(.vertical, 6)
             .background(Capsule().fill(Color.black.opacity(0.45)))
 
-            if let limit = cruise.speedLimit {
+            if let limit = cruise.effectiveSpeedLimit {
                 ZStack {
                     Circle().fill(Color.white)
                     Circle().stroke(Theme.red, lineWidth: 4)

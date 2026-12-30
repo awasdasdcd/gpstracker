@@ -262,7 +262,7 @@ struct RootView: View {
         cruise.currentSpeedKmh = location.speedKmh
         // 2) 超速提醒（CruiseService 内部已含限速+5 容差判断）
         let spd = Int(location.speedKmh.rounded())
-        overSpeed.update(overSpeed: cruise.isOverSpeed, speed: spd, limit: cruise.speedLimit ?? 0)
+        overSpeed.update(overSpeed: cruise.isOverSpeed, speed: spd, limit: cruise.effectiveSpeedLimit ?? 0)
         // 2.5) 【v2.18.26】动态特效事件源（纯视觉，只读速度与事件）
         dynFx.update(speed: location.speedKmh, isOverSpeed: cruise.isOverSpeed, moving: stats.moving)
         // 2.6) 【v2.18.30】宠物行为速度注入（纯视觉，用于台词分档/高速躲角落）

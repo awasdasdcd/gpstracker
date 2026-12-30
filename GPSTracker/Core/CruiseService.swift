@@ -52,8 +52,17 @@ final class CruiseService: NSObject, ObservableObject {
     var currentSpeedKmh: Double = 0
     /// 是否超速（限速 +5 的容差）
     var isOverSpeed: Bool {
-        guard active, let limit = speedLimit, limit > 0 else { return false }
+        guard let limit = effectiveSpeedLimit else { return false }
         return currentSpeedKmh > Double(limit) + 5
+    }
+
+    /// 【v2.18.60】生效限速：优先高德巡航识别到的限速；没有时回退到用户手动限速。
+    /// 这样没有摄像头/巡航未开的普通路段也能按手动限速判断超速。
+    var effectiveSpeedLimit: Int? {
+        if let l = speedLimit, l > 0 { return l }
+        let s = AppSettings.shared
+        if s.manualSpeedLimitEnabled, s.manualSpeedLimit > 0 { return s.manualSpeedLimit }
+        return nil
     }
 
     private var manager: NSObject?

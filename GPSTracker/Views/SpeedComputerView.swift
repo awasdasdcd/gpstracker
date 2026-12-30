@@ -291,7 +291,7 @@ struct SpeedComputerView: View {
         } else if cruise.isOverSpeed {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                Text("超速 \(Int(loc.speedKmh)) · 限速 \(cruise.speedLimit ?? 0)")
+                Text("超速 \(Int(loc.speedKmh)) · 限速 \(cruise.effectiveSpeedLimit ?? 0)")
                     .font(.system(size: 14, weight: .heavy)).monospacedDigit()
                 Spacer(minLength: 0)
             }

@@ -102,6 +102,7 @@ struct AMapMapRepresentable: UIViewRepresentable {
             setNumber(uiView, "cameraDegree", cameraTilt)
             setNumber(uiView, "zoomLevel", baseZoom)
             c.appliedBaseZoom = baseZoom
+            c.lastManualTilt = cameraTilt
             // 【v2.18.38】把高德原生蓝点钉到与 SwiftUI 火箭相同的锚点，两者合一
             if let a = puckAnchor {
                 AMapBridge.setProperty(uiView, "screenAnchor", NSValue(cgPoint: a))
@@ -118,9 +119,13 @@ struct AMapMapRepresentable: UIViewRepresentable {
             }
         }
         // 【v2.18.38】倾角变化（用户点 +/-）时写入；车机风用手动值，不让动态视角覆盖
-        if forceHeadingUp, c.appliedTilt != cameraTilt {
-            c.appliedTilt = cameraTilt
-            setNumber(uiView, "cameraDegree", cameraTilt)
+        // 【v2.18.60】动态跟车开启时俯角由 applyDynamicView 以 cameraTilt 为基准联动，这里只记录手动值变化
+        if forceHeadingUp, c.lastManualTilt != cameraTilt {
+            c.lastManualTilt = cameraTilt
+            if !(dynamicFollowView && autoFollow) {
+                c.appliedTilt = cameraTilt
+                setNumber(uiView, "cameraDegree", cameraTilt)
+            }
         }
         // 时间跨越白天/夜晚时自动切换底图（例如 18:00 到点、清晨 6:00 到点）
         let night = Self.isNighttime()
@@ -186,6 +191,8 @@ struct AMapMapRepresentable: UIViewRepresentable {
             // 重置动态视角记忆值，保证回中后按当前车速重新计算
             c.lastDynDegree = -1
             c.lastDynZoom = -1
+            // 【v2.18.60】回中恢复动态视角接管
+            c.userZoomLockSpeed = -1
         case .zoomIn:
             let now = floatNumber(uiView, "zoomLevel") ?? baseZoom
             let z = min(now + 1, 20)
@@ -193,12 +200,16 @@ struct AMapMapRepresentable: UIViewRepresentable {
             setZoom(uiView, z, animated: true)
             // 【v2.18.58】同步动态视角记忆值：手动 +/- 后速度不变时不再被下一帧动态 zoom 覆盖
             c.lastDynZoom = round(z * 2) / 2
+            // 【v2.18.60】手动缩放后进入用户接管：车速变化不足 8km/h 前不再被动态视角改回
+            c.userZoomLockSpeed = speedKmh
         case .zoomOut:
             let now = floatNumber(uiView, "zoomLevel") ?? baseZoom
             let z = max(now - 1, 3)
             // 【v2.18.59】手动 － 缩放带过渡动画
             setZoom(uiView, z, animated: true)
             c.lastDynZoom = round(z * 2) / 2
+            // 【v2.18.60】手动缩放后进入用户接管：车速变化不足 8km/h 前不再被动态视角改回
+            c.userZoomLockSpeed = speedKmh
         case .none:
             break
         }
@@ -253,20 +264,25 @@ struct AMapMapRepresentable: UIViewRepresentable {
     private func applyDynamicView(_ obj: NSObject, context c: Coordinator) {
         // 只在车速表巡航页（自动跟随）生效；地图 tab 自由浏览时不抢用户手动缩放
         guard dynamicFollowView, autoFollow else { return }
+        // 【v2.18.60】手动缩放后由用户接管：车速变化不足 8km/h 时不覆盖，回中或明显变速后恢复自动
+        if c.userZoomLockSpeed >= 0 {
+            if abs(speedKmh - c.userZoomLockSpeed) < 8 { return }
+            c.userZoomLockSpeed = -1
+        }
         // 【v2.18.57】基准视野随档位（近17.8/标准16.5/远15.2），
-        // 车速 0→120km/h 再拉远 2.0 级（标准档 16.5→14.5），俯角 62→54 保留立体感
+        // 车速 0→120km/h 再拉远 2.0 级（标准档 16.5→14.5），俯角再降 8° 保留立体感
         let v = min(max(speedKmh, 0), 120)
-        let degree: Float = 62 - Float(v / 120) * 8
+        // 【v2.18.60】俯角以 cameraTilt 为基准：车机横屏也联动，用户 +/- 改过的手动值优先
+        let degree: Float = cameraTilt - Float(v / 120) * 8
         let zoom: Float = baseZoom - Float(v / 120) * 2.0
         let dRound = round(degree)
         let zRound = round(zoom * 2) / 2   // zoom 0.5 步进，减少写入次数
         if c.lastDynDegree != dRound || c.lastDynZoom != zRound {
             c.lastDynDegree = dRound
             c.lastDynZoom = zRound
-            // 【v2.18.38】车机风俯角由用户手动控制，动态视角只调缩放，绝不回写 cameraDegree
-            if !forceHeadingUp {
-                setNumber(obj, "cameraDegree", dRound)
-            }
+            // 【v2.18.60】车机横屏也联动俯角（以 cameraTilt 为基准），手动 +/- 的值优先
+            c.appliedTilt = dRound
+            setNumber(obj, "cameraDegree", dRound)
             // 【v2.18.59】车速驱动的缩放缓动过渡（每 0.5 级才触发一次，动画不互相打架）
             setZoom(obj, zRound, animated: true)
         }
@@ -299,7 +315,9 @@ struct AMapMapRepresentable: UIViewRepresentable {
         var cameraApplied = false     // cameraDegree/zoomLevel 是否已延后设置
         var skipCamera = false        // 降级创建时跳过 cameraDegree（避免裸对象 weak 崩溃）
         var appliedAnchor: CGPoint? = nil  // v2.18.38 高德蓝点当前锚点
-        var appliedTilt: Float = -1        // v2.18.38 上次写入的手动俯角
+        var appliedTilt: Float = -1        // v2.18.38 上次写入的俯角
+        var lastManualTilt: Float = -1      // 【v2.18.60】上次用户手动设定的俯角（检测 +/- 变化）
+        var userZoomLockSpeed: Double = -1  // 【v2.18.60】手动缩放接管时的车速（-1=未接管）
         var appliedScale: Bool? = nil      // v2.18.56 比例尺开关上次写入值
         var appliedPOI: Bool? = nil        // v2.18.56 POI 开关上次写入值
         var appliedBaseZoom: Float = -1    // v2.18.57 视野档位上次写入值

@@ -160,6 +160,15 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(fuelCalcEnabled, forKey: "gpstracker.fuelCalcEnabled") }
     }
 
+    /// 【v2.18.60】手动限速兜底：巡航未识别到限速（无摄像头/巡航未开）时的超速判断基准。
+    @Published var manualSpeedLimitEnabled: Bool {
+        didSet { UserDefaults.standard.set(manualSpeedLimitEnabled, forKey: "gpstracker.manualLimitOn") }
+    }
+    /// 手动限速值（km/h），默认 80。
+    @Published var manualSpeedLimit: Int {
+        didSet { UserDefaults.standard.set(manualSpeedLimit, forKey: "gpstracker.manualLimit") }
+    }
+
     /// 【v2.18.25 省电】静止时降定位功耗（默认开）。静止约20秒后降精度+停罗盘，
     /// 移动/起步立即恢复全速，不影响速度与静止判定。
     @Published var lowPowerWhenStill: Bool {
@@ -763,6 +772,10 @@ final class AppSettings: ObservableObject {
         webSkinEnabled = false
         UserDefaults.standard.set(false, forKey: "gpstracker.webSkinEnabled")
         webSkinPreset = UserDefaults.standard.string(forKey: "gpstracker.webSkinPreset") ?? "set_console"
+        // 【v2.18.60】手动限速兜底默认关，默认档 80
+        manualSpeedLimitEnabled = (UserDefaults.standard.object(forKey: "gpstracker.manualLimitOn") as? Bool) ?? false
+        let ml = UserDefaults.standard.integer(forKey: "gpstracker.manualLimit")
+        manualSpeedLimit = ml > 0 ? ml : 80
         Self.ready = true
     }
 

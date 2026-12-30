@@ -109,7 +109,7 @@ struct AppleCarDashboardView: View {
                     .allowsHitTesting(false)
 
                 // ===== 左侧简洁速度卡（可拖拽 + 双指缩放）=====
-                speedCard(base: base, limit: cruise.speedLimit, overSpeed: overSpeed, displayInt: stableSpeedInt)
+                speedCard(base: base, limit: cruise.effectiveSpeedLimit, overSpeed: overSpeed, displayInt: stableSpeedInt)
                     .scaleEffect(speedScale)
                     .position(x: scx, y: scy)
                     .simultaneousGesture(
