@@ -53,6 +53,8 @@ jobs:
           COCOAPODS_DISABLE_STATS: "true"
         run: pod install --no-repo-update
 
+      # 【v2.18.58】不再覆盖 -Onone/dwarf：走 project.yml 的 -O + dwarf-with-dsym，
+      # 避免生成 GPSTracker.debug.dylib 调试包拖慢旧设备；队列恢复后优先保证性能。
       - name: 编译（无签名）
         run: |
           set -e
@@ -71,9 +73,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             COMPILER_INDEXES=NO \
-            SWIFT_OPTIMIZATION_LEVEL=-Onone \
             SWIFT_COMPILATION_MODE=incremental \
-            DEBUG_INFORMATION_FORMAT=dwarf \
             ONLY_ACTIVE_ARCH=YES \
             build
 
