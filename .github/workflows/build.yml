@@ -7,6 +7,15 @@ on:
   # 【v2.18.51】关闭定时触发：此前每 30 分钟自动跑一次，高峰期 macOS runner 排队超时被 cancelled，
   # 导致同一 commit 反复发出 Run failed 通知。现改为仅在 push / 手动触发时构建。
 
+# 【v2.18.59 通道优化】同一分支同时只保留一个构建：连续 push/重复点重跑时自动取消旧的排队任务，
+# 避免堆积多个 job 互相挤占 macOS runner 队列。
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: macos-15-intel
@@ -29,13 +38,14 @@ jobs:
           restore-keys: |
             pods-${{ runner.os }}-
 
-      # 【v2.18.56】缓存 DerivedData：key 不含 sha，保证每次能命中上一次成功/落盘的编译产物
-      - name: 缓存编译产物
-        uses: actions/cache@v4
+      # 【v2.18.59】缓存 DerivedData：key 随源码哈希更新（保证缓存内容能随代码刷新），
+      # restore-keys 仍能命中历史最新缓存，旧缓存由 GitHub 自动淘汰。
+      - name: 恢复编译产物缓存
+        id: buildcache
+        uses: actions/cache/restore@v4
         with:
           path: build
-          # 【v2.18.58】key 只随 Podfile 变化：升级版本号不失效，命中更稳
-          key: build-${{ runner.os }}-${{ hashFiles('Podfile') }}
+          key: build-${{ runner.os }}-${{ hashFiles('Podfile', 'project.yml', 'GPSTracker/**/*.swift') }}
           restore-keys: |
             build-${{ runner.os }}-
 
@@ -77,13 +87,40 @@ jobs:
             ONLY_ACTIVE_ARCH=YES \
             build
 
+      # 【v2.18.59】产物校验：版本号必须与 project.yml 一致，且不能出现 debug.dylib（-Onone 回归护栏）
+      - name: 校验版本与编译优化
+        run: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "找到 App: $APP"
+          test -n "$APP"
+          EXPECT_V=$(grep -E '^[[:space:]]*MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*MARKETING_VERSION:[[:space:]]*"?([^"#]*)"?.*/\1/' | tr -d ' "')
+          EXPECT_B=$(grep -E '^[[:space:]]*CURRENT_PROJECT_VERSION:' project.yml | head -1 | sed -E 's/.*CURRENT_PROJECT_VERSION:[[:space:]]*"?([^"#]*)"?.*/\1/' | tr -d ' "')
+          ACT_V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" 2>/dev/null || true)
+          ACT_B=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" 2>/dev/null || true)
+          echo "project.yml: ${EXPECT_V} (${EXPECT_B}) | 产物: ${ACT_V} (${ACT_B})"
+          test -n "$ACT_V"
+          if [ -n "$EXPECT_V" ] && [ "$EXPECT_V" != "$ACT_V" ]; then
+            echo "::error::Info.plist 版本($ACT_V) 与 project.yml($EXPECT_V) 不一致"
+            exit 1
+          fi
+          if [ -n "$EXPECT_B" ] && [ "$EXPECT_B" != "$ACT_B" ]; then
+            echo "::error::Info.plist 构建号($ACT_B) 与 project.yml($EXPECT_B) 不一致"
+            exit 1
+          fi
+          if [ -f "$APP/GPSTracker.debug.dylib" ]; then
+            echo "::error::检测到 GPSTracker.debug.dylib，编译优化未生效（-Onone 调试包会拖慢旧设备）"
+            exit 1
+          fi
+          echo "版本与编译优化校验通过"
+
       # 编译一完成立即落盘缓存，不等 job 结束（被取消的 job 不会执行 cache post 步骤）
-      - name: 立即保存编译产物
+      - name: 保存编译产物缓存
         uses: actions/cache/save@v4
+        continue-on-error: true
         with:
           path: build
-          # 固定 key 覆盖，避免每次 run 累积一份缓存占满配额
-          key: build-${{ runner.os }}-${{ hashFiles('Podfile') }}
+          key: build-${{ runner.os }}-${{ hashFiles('Podfile', 'project.yml', 'GPSTracker/**/*.swift') }}
 
       - name: 打包 IPA
         run: |
@@ -101,6 +138,7 @@ jobs:
           zip -qry ../GPSTracker-unsigned.ipa Payload
           cd ..
           ls -lh GPSTracker-unsigned.ipa
+          unzip -tq GPSTracker-unsigned.ipa | tail -1
 
       - name: 上传 IPA
         uses: actions/upload-artifact@v4
@@ -108,3 +146,23 @@ jobs:
           name: GPSTracker-ipa
           path: GPSTracker-unsigned.ipa
           if-no-files-found: error
+
+      - name: 写入构建摘要
+        if: always()
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" 2>/dev/null | head -1)
+          ACT_V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" 2>/dev/null || echo "?")
+          ACT_B=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" 2>/dev/null || echo "?")
+          if [ "${{ steps.pods.outcome }}" = "success" ]; then Sdk="已集成"; else Sdk="降级（未集成）"; fi
+          if [ "${{ steps.buildcache.outputs.cache-hit }}" = "true" ]; then Cache="命中"; else Cache="未命中（已按 restore-keys 恢复历史缓存）"; fi
+          {
+            echo "### GPSTracker 构建摘要"
+            echo ""
+            echo "| 项目 | 值 |"
+            echo "|---|---|"
+            echo "| 版本 | ${ACT_V} (build ${ACT_B}) |"
+            echo "| 提交 | \`${GITHUB_SHA:0:7}\` |"
+            echo "| 高德 SDK | ${Sdk} |"
+            echo "| 编译缓存 | ${Cache} |"
+            echo "| IPA | $(du -h GPSTracker-unsigned.ipa 2>/dev/null | cut -f1 || echo '未生成') |"
+          } >> "$GITHUB_STEP_SUMMARY"
