@@ -6,7 +6,7 @@ import UIKit
 /// 超速瞬间：系统 TTS 播报「超速，请减速」+ 震动；带节流（默认 20s 内不重复），
 /// 回落到达阈值以下后可再次提醒。复用系统语音合成器，无需联网/语音包。
 /// iOS 15 兼容：只用 AVSpeechSynthesizer / AudioServicesPlaySystemSound，无 iOS16-only API。
-final class OverSpeedAlertService: ObservableObject, AVSpeechSynthesizerDelegate {
+final class OverSpeedAlertService: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     static let shared = OverSpeedAlertService()
 
