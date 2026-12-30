@@ -19,7 +19,7 @@ permissions:
 jobs:
   build:
     # 【v2.18.59 通道优化】固定回今晨已验证跑通的 macos-15-intel（arm64/macos-26 池同日也排队失败）
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
 
     steps:
