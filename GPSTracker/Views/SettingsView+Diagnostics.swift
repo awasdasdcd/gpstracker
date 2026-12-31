@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 // MARK: - v2.18.69 设置页按模块拆分（UI 与行为不变）
 extension SettingsView {
+    /// 【v2.18.60】「高级与诊断」折叠抽屉：默认收起，收纳高德采集与诊断信息
     var advancedFoldSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {

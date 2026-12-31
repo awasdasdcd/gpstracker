@@ -128,7 +128,6 @@ struct SettingsView: View {
             .panel(radius: 16)
         }
     }
-}
 
     func subGroup<Content: View>(_ icon: String, _ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
