@@ -21,11 +21,14 @@ struct SpeedometerView: View {
     // 【v2.18.32】苹果车机风：取消雷达扫描（左盘改经典刻度盘）+ 双盘毛玻璃透明透出壁纸
     /// 车机模式下强制经典盘（无雷达扫描扇形），其余模式保持用户选择
     private var effectiveDialStyle: DialStyle {
-        settings.carMachineEnabled ? .classic : settings.dialStyle
+        // 【v2.18.63】信息优先驾驶模式强制经典数字大字盘，减少装饰刻度干扰
+        if settings.focusDriveEnabled { return .classic }
+        return settings.carMachineEnabled ? .classic : settings.dialStyle
     }
     /// 车机模式下双盘用毛玻璃透明（透出山水壁纸，读数仍清晰），其余模式保持用户选择
     private var effectiveTransparency: DialTransparency {
-        settings.carMachineEnabled ? .frosted : settings.dialTransparency
+        if settings.focusDriveEnabled { return .solid }
+        return settings.carMachineEnabled ? .frosted : settings.dialTransparency
     }
 
     /// 当前皮肤的粒子参数（皮肤包可覆盖，0=用默认）
@@ -68,7 +71,8 @@ struct SpeedometerView: View {
         // 【v2.18.33】苹果车机风·全面复刻：车机模式且非导航时整体替换为胶囊车机屏。
         // 【v2.18.50】移除 EVA01 皮肤；卡通可爱皮肤独立入口（不再依赖苹果车机风，默认开）。
         // 导航时仍回退原生双盘（让位高德导航 HUD/车道）。
-        if (settings.carMachineEnabled || settings.cuteSkinEnabled) && !navigationActive {
+        // 【v2.18.63】信息优先驾驶布局优先绕开可爱/车机整屏替换，回到原生大字盘 + 全屏地图
+        if (settings.carMachineEnabled || settings.cuteSkinEnabled) && !navigationActive && !settings.focusDriveEnabled {
             AppleCarDashboardView()
                 .environmentObject(loc)
                 .environmentObject(stats)
@@ -106,6 +110,11 @@ struct SpeedometerView: View {
             let effectiveScale = lastStoredScale * gestureScale
             // 【v2.11.11】导航全屏专注模式：导航时地图铺满、双盘缩小移到两下角。
             let naviFullscreen = navigationActive && settings.naviFullscreenFocus
+            // 【v2.18.63】信息优先驾驶模式 + 导航融合收敛：
+            // focus=全屏地图+高对比大字盘；converge=导航中隐藏自建装饰/天空/特效层，让高德导航专注呈现。
+            let focus = settings.focusDriveEnabled
+            let converge = navigationActive && settings.navConvergeEnabled
+            let showDecor = !focus && !converge
             // 【v2.1.3】导航中双盘自动缩小，把视野让给导航路线；退出导航自动恢复。
             // 全屏专注模式下进一步缩小到 0.52，作为半透明悬浮小盘。
             let navFactor: CGFloat = naviFullscreen ? 0.52 : (navigationActive ? 0.78 : 1.0)
@@ -137,7 +146,7 @@ struct SpeedometerView: View {
                 // 氛围遮罩层：地图之上、双盘之下，中间开窗露地图（含自定义壁纸）
                 // 【v2.11.11】导航全屏专注模式下不渲染：让高德导航地图铺满全屏，
                 // 双盘缩为半透明悬浮小窗（见下方 position），彻底解决开窗边缘遮挡路线/车道的问题。
-                if !naviFullscreen {
+                if !naviFullscreen && showDecor {
                     AtmosphereLayer(skin: settings.atmosphere, size: geo.size,
                                     wallpaper: wallpaper.image,
                                     wallpaperName: settings.currentWallpaperName,
@@ -177,16 +186,17 @@ struct SpeedometerView: View {
                 // 【v2.10.0 B方案】通用数据驱动装饰层：读皮肤 decorJSON，由 GenericDecorLayer
                 // 解释执行任意 SVG 元素 + 动画。以后新皮肤只要在网页带 decor 数据，链接导入即出装饰，
                 // 无需改 Swift、无需发版（真正的"热推送"）。spriteMode 0 时仍显示静态画面。
-                if showsGenericDecorLayer, let doc = settings.currentDecorDoc {
+                if showDecor && showsGenericDecorLayer, let doc = settings.currentDecorDoc {
                     // 【v2.13.2】导航时装饰层（书法大字/竖排诗/悬浮歌词）淡成水印，
                     // 让导航箭头、方位尺、车道、车速、乐盘保持清晰；结束导航自动恢复。
+                    // 【v2.18.63】导航融合收敛开启时直接隐藏，不占注意力预算。
                     GenericDecorLayer(doc: doc, fontName: settings.currentDecorFont, dimmed: navigationActive)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 
                 // 【v2.9.0】按 motion 分发的装饰层（江南烟雨/白地青花），仅当无 decorJSON 时兜底。
                 // spriteMode 0=关动效；1/2=开（雨丝/雾/水波持续动画）。
-                if showsSkinDecorLayer {
+                if showDecor && showsSkinDecorLayer {
                     SkinDecorLayer(motion: settings.currentSkinMotion,
                                    size: geo.size,
                                    animated: settings.consoleSpriteMode != 0)
@@ -199,33 +209,40 @@ struct SpeedometerView: View {
                               altitude: loc.altitude,
                               hasFix: loc.hasFix,
                               size: faceR * 2,
-                              palette: settings.effectivePalette,
-                              lightFace: settings.isLightSkin,
+                              palette: focus ? settings.focusDrivePalette : settings.effectivePalette,
+                              lightFace: settings.isLightSkin && !focus,
                               skin: settings.skin,
                               style: effectiveDialStyle,
                               needleStyle: settings.needleStyle,
-                              needleFx: settings.needleFx,
-                              bezelGlowBoost: settings.bezelGlowBoost,
+                              needleFx: showDecor ? settings.needleFx : .off,
+                              bezelGlowBoost: settings.bezelGlowBoost && !focus,
                               rhythm: "off",
-                              haloStyle: settings.currentSkinFx,
+                              haloStyle: showDecor ? settings.currentSkinFx : "",
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad,
                               naviEnabled: navigationActive && settings.naviInDialEnabled,
                               naviTurnType: navi.nextTurnType,
                               naviTurnDistance: navi.turnRemainDistance,
                               naviRemainText: navi.naviRemainText,
                               headingRotation: settings.dialRotateWithHeading ? loc.heading : 0,
-                              transparency: effectiveTransparency)
+                              transparency: effectiveTransparency,
+                              speedLimit: cruise.effectiveSpeedLimit.map { settings.unit.value(fromKmh: Double($0)) },
+                              overSpeed: cruise.isOverSpeed,
+                              bigNumberBoost: focus,
+                              haloEnabled: showDecor)
                     // 【v2.11.11】天气角标从盘顶移到盘内道路名下方（位置文字下面）。
                     // 盘内道路名在盘心下 0.445r，此处贴底放到约 0.37r 处，紧随其后且不压住中心大数字。
+                    // 【v2.18.63】信息优先/导航融合时收敛天气角标（P3 辅助信息）。
                     .overlay(alignment: .bottom) {
-                        WeatherBadge(radius: faceR)
-                            .padding(.bottom, faceR * 0.37)
+                        if showDecor {
+                            WeatherBadge(radius: faceR)
+                                .padding(.bottom, faceR * 0.37)
+                        }
                     }
                     // 【v2.1.4】表盘外装饰框（参考图那圈彩色描边+控制点）
                     .overlay {
                         DialDecorFrame(side: faceR * 2.12,
-                                       accent: settings.effectivePalette.accent,
-                                       enabled: settings.dialFrameEnabled)
+                                       accent: (focus ? settings.focusDrivePalette : settings.effectivePalette).accent,
+                                       enabled: settings.dialFrameEnabled && showDecor)
                     }
                     .position(x: speedX, y: speedY)
                     .opacity(dialOpacity)
@@ -235,22 +252,23 @@ struct SpeedometerView: View {
                               batteryLevel: battery.level,
                               charging: battery.charging,
                               // 【v2.7.2】红蓝掌机：右盘走 Joy-Con 红主题，左盘仍青 → 左青右红。
-                              palette: musicPalette,
-                              lightFace: settings.isLightSkin,
+                              // 【v2.18.63】信息优先驾驶模式统一用高对比配色。
+                              palette: focus ? settings.focusDrivePalette : musicPalette,
+                              lightFace: settings.isLightSkin && !focus,
                               skin: settings.skin,
-                              lyricsEnabled: settings.lyricsEnabled,
+                              lyricsEnabled: settings.lyricsEnabled && !focus,
                               face: settings.musicFace,
                               lyricSizeStep: settings.lyricSizeStep,
-                              lyricRainbow: settings.lyricRainbow,
+                              lyricRainbow: settings.lyricRainbow && !focus,
                               lyricMarquee: settings.lyricMarquee,
                               lyricDelayStep: settings.lyricDelayStep,
-                              haloStyle: settings.currentSkinFx,
+                              haloStyle: showDecor ? settings.currentSkinFx : "",
                               transparency: effectiveTransparency)
                     // 【v2.2.9 / v2.18.62】音乐盘边框：0=无 1=经典描边（律动边框已移除）
                     .overlay {
-                        if settings.musicFrameStyle == 1 {
+                        if settings.musicFrameStyle == 1 && showDecor {
                             DialDecorFrame(side: faceR * 2.12,
-                                           accent: musicPalette.accent,
+                                           accent: (focus ? settings.focusDrivePalette : musicPalette).accent,
                                            enabled: true)
                         }
                     }
@@ -269,7 +287,7 @@ struct SpeedometerView: View {
                 // 【v2.18.0】四季场景特效：落雪堆积融化 / 落雨顺盘滑落 / 落叶 / 飞花。
                 // 铺在双盘之上但触摸穿透；两盘圆心与半径驱动"雪帽/水珠"贴盘效果。
                 // 导航时用淡水印逻辑：直接隐藏，避免遮挡车道/红绿灯。
-                if !navigationActive {
+                if showDecor {
                     SeasonEffectView(kind: settings.effectiveSeasonEffect,
                                      leftCenter: CGPoint(x: speedX, y: speedY),
                                      rightCenter: CGPoint(x: musicX, y: musicY),
@@ -283,7 +301,7 @@ struct SpeedometerView: View {
                 }
 
                 // 【v2.18.26 A+E】动态特效叠加层：车速流光 + 起步/急刹/超速反馈
-                if !navigationActive {
+                if showDecor {
                     DynamicFxOverlay(fx: dynFx,
                                      center: CGPoint(x: speedX, y: speedY),
                                      radius: faceR,
@@ -300,7 +318,7 @@ struct SpeedometerView: View {
                 }
 
                 // 【v2.18.31】苹果车机风：整屏状态栏改为车机样式（顶部时间温度 / 底部里程挡位油量 / 音乐盘氛围环）
-                if settings.carMachineEnabled && !navigationActive {
+                if settings.carMachineEnabled && !navigationActive && !focus {
                     CarMachineChrome(speed: loc.speedKmh,
                                      distanceKm: stats.distanceKm,
                                      musicCenter: CGPoint(x: musicX, y: musicY),

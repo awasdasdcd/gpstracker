@@ -290,6 +290,14 @@ struct SpeedDialView: View {
     var headingRotation: Double = 0
     /// 【v2.11.10】盘面透明档位
     var transparency: DialTransparency = .solid
+    /// 【v2.18.63】生效限速（已换算为当前显示单位）；nil=当前无有效限速
+    var speedLimit: Double? = nil
+    /// 【v2.18.63】是否超速（复用 CruiseService 的 +5 容差判定）
+    var overSpeed: Bool = false
+    /// 【v2.18.63】信息优先驾驶模式：放大中心数字，压缩装饰占比
+    var bigNumberBoost: Bool = false
+    /// 【v2.18.63】盘外缘光环是否渲染（导航融合 / 驾驶聚焦时关闭）
+    var haloEnabled: Bool = true
 
     private var r: CGFloat { size / 2 }
 
@@ -357,10 +365,50 @@ struct SpeedDialView: View {
         // 【v2.2.6】盘外缘环绕光环：通用，所有皮肤都有基础环绕；fx 皮肤用专属配色/密度。
         // 不按皮肤名硬编码 —— 新皮肤只要带 fx/motion 就自动套专属特效。
         .overlay {
-            DialHaloRing(radius: size / 2,
-                         accent: palette.bezelGlow,
-                         style: haloStyle,
-                         animating: true)
+            if haloEnabled {
+                DialHaloRing(radius: size / 2,
+                             accent: palette.bezelGlow,
+                             style: haloStyle,
+                             animating: true)
+            }
+        }
+        // 【v2.18.63】限速环 + 超速描红：高德车机巡航「车速结合限速绿红配色」思路
+        .overlay { limitRingOverlay }
+    }
+
+    /// 【v2.18.63】盘外缘细限速弧 + 端点标记 + 限速角标；超速时整盘描红。
+    /// 借用仪表既有角度体系，不侵入 9 种盘面样式内部。
+    @ViewBuilder
+    private var limitRingOverlay: some View {
+        if let limit = speedLimit, limit > 0, limit <= maxScale * 1.05 {
+            let frac = max(0, min(1, limit / max(1, maxScale)))
+            let limitDeg = DialG.tickStart + DialG.tickSweep * frac
+            let markColor = overSpeed ? Theme.red : Color(red: 0.22, green: 0.86, blue: 0.62)
+            ZStack {
+                RingArc(startDeg: DialG.tickStart,
+                        endDeg: limitDeg,
+                        radius: r * 0.968)
+                    .stroke(markColor.opacity(overSpeed ? 0.95 : 0.72),
+                            style: StrokeStyle(lineWidth: max(2, r * 0.022), lineCap: .round))
+                Circle()
+                    .fill(markColor)
+                    .frame(width: max(4, r * 0.048), height: max(4, r * 0.048))
+                    .position(polar(CGPoint(x: r, y: r), r * 0.968, limitDeg))
+                if overSpeed {
+                    Circle()
+                        .stroke(Theme.red.opacity(0.85), lineWidth: max(2, r * 0.026))
+                        .frame(width: size * 1.03, height: size * 1.03)
+                }
+                Text("限 \(Int(limit.rounded()))")
+                    .font(.system(size: max(8, r * 0.115), weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                    .padding(.horizontal, max(5, r * 0.075))
+                    .padding(.vertical, max(2, r * 0.025))
+                    .background(Capsule().fill(markColor.opacity(0.92)))
+                    .position(x: r, y: r * 0.075)
+            }
+            .allowsHitTesting(false)
         }
     }
 
@@ -376,9 +424,9 @@ struct SpeedDialView: View {
                 RingArc(startDeg: DialG.tickStart,
                         endDeg: DialG.tickStart + DialG.tickSweep * fraction,
                         radius: r * 0.925)
-                    .stroke(palette.accent.opacity(0.85),
+                    .stroke((overSpeed ? Theme.red : palette.accent).opacity(0.85),
                             style: StrokeStyle(lineWidth: max(2, r * 0.028), lineCap: .round))
-                    .shadow(color: palette.accent.opacity(0.6), radius: r * 0.05)
+                    .shadow(color: (overSpeed ? Theme.red : palette.accent).opacity(0.6), radius: r * 0.05)
             }
 
             TickDots(radius: r, count: DialG.tickCount, color: palette.tick)
@@ -392,14 +440,14 @@ struct SpeedDialView: View {
                     .position(polar(CGPoint(x: r, y: r), r * DialG.numR, deg))
             }
 
-            // 中心大数字
+            // 中心大数字（信息优先驾驶模式放大；超速转红）
             Text(String(format: "%.0f", displaySpeed))
-                .font(.system(size: max(18, r * DialG.bigSize), weight: .bold))
+                .font(.system(size: max(18, r * (bigNumberBoost ? 0.66 : DialG.bigSize)), weight: .bold))
                 .monospacedDigit()
-                .foregroundColor(palette.bigNum)
+                .foregroundColor(overSpeed ? Theme.red : palette.bigNum)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
-                .position(x: r, y: r + r * DialG.bigDy)
+                .position(x: r, y: r + r * (bigNumberBoost ? -0.075 : DialG.bigDy))
 
             Text(unit)
                 .font(.system(size: max(7, r * DialG.unitSize)))

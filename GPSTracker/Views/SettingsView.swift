@@ -748,6 +748,16 @@ struct SettingsView: View {
                     Text("开启后导航时地图铺满全屏，车速盘/音乐盘缩到左下/右下角；结束自动恢复")
                         .font(.system(size: 10)).foregroundColor(Theme.textFaint)
 
+                    // 【v2.18.63】导航态融合收敛：隐藏自建天空/装饰/特效层，让高德导航专注呈现
+                    HStack {
+                        label("arrow.triangle.turn.up.right.diamond.fill", "导航融合收敛")
+                        Spacer()
+                        Toggle("", isOn: $settings.navConvergeEnabled)
+                            .labelsHidden().tint(Theme.cyan)
+                    }
+                    Text("导航时自动收敛自建装饰/天空/特效，只留车速、限速、车道与里程；退出自动恢复")
+                        .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
                     // 【v2.12.1】导航界面布局 C（可回退）
                     HStack {
                         label("rectangle.split.3x1", "导航布局C·避让开窗")
@@ -828,6 +838,8 @@ struct SettingsView: View {
 
             if skinFoldExpanded {
                 VStack(alignment: .leading, spacing: 12) {
+                    focusDriveCard
+                    Divider().background(Theme.stroke)
                     cuteSkinBlock
                     Divider().background(Theme.stroke)
                     skyThemeBlock
@@ -843,9 +855,53 @@ struct SettingsView: View {
         }
     }
 
+    /// 【v2.18.63】信息优先驾驶布局一键卡片（放在皮肤抽屉顶部，方便开车前快速切）
+    private var focusDriveCard: some View {
+        Button {
+            settings.focusDriveEnabled.toggle()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "speedometer")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(SafeColor.make("#3ee0c8", fallback: Theme.cyan))
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(SafeColor.make("#3ee0c8", fallback: Theme.cyan).opacity(0.14)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("信息优先 · 驾驶专用")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                    Text("全屏地图 · 大字车速 · 限速环 · 收敛装饰特效")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.textDim)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 4)
+                Text(settings.focusDriveEnabled ? "已启用" : "启用")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(settings.focusDriveEnabled ? Color.white : Theme.cyan)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(
+                        settings.focusDriveEnabled
+                            ? SafeColor.make("#3ee0c8", fallback: Theme.cyan)
+                            : Theme.cyan.opacity(0.14)))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.055)))
+            .overlay(RoundedRectangle(cornerRadius: 14)
+                .stroke(SafeColor.make("#3ee0c8", fallback: Theme.cyan).opacity(settings.focusDriveEnabled ? 0.6 : 0.24),
+                        lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+    }
+
     /// 折叠标题右侧的状态摘要，不用展开也知道当前皮肤开关
     private var skinFoldSummary: String {
         var parts: [String] = []
+        if settings.focusDriveEnabled { parts.append("信息优先 开") }
         parts.append(settings.cuteSkinEnabled ? "可爱皮肤 开" : "可爱皮肤 关")
         parts.append(settings.skyThemeEnabled ? "六时段天空 开" : "六时段天空 关")
         let imported = CustomSkinManager.shared.importedSkins.count

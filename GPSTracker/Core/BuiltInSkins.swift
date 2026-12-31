@@ -554,6 +554,13 @@ enum SkinLibrary {
                    bezel: "#16242a", bezelGlow: "#c9a86a", rim: "#c9a86a", tick: "#c9a86a",
                    bigNum: "#f0e8d8", unit: "#d94b3a", needle: "#d94b3a", battery: "#c9a86a",
                    cardBg: "#16242a", accent: "#c83a3a", fx: "sudi", motion: "sudi"),
+        // 【v2.18.63】信息优先·驾驶专用：参考汽车数字仪表「信息优先」范式，
+        // 无壁纸无装饰无特效，深底白字高对比，配合盘外细限速环，强日光一瞥可读。
+        SkinPreset(key: "info_first", name: "信息优先·驾驶专用", shape: .circle, winShape: .arc,
+                   wallpaper: "", washTop: "#0b1117", washBottom: "#05080b",
+                   bezel: "#0d141a", bezelGlow: "#3ee0c8", rim: "#3ee0c8", tick: "#7a8f9e",
+                   bigNum: "#ffffff", unit: "#a9c2d0", needle: "#3ee0c8", battery: "#3ee0c8",
+                   cardBg: "#0d141a", accent: "#3ee0c8"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }

@@ -225,6 +225,39 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(cuteSkinStyle.rawValue, forKey: "gpstracker.cuteStyle") }
     }
 
+    /// 【v2.18.63】信息优先·驾驶专用布局：全屏地图 + 高对比大数字车速盘 + 限速环，
+    /// 收敛天空层、装饰层、季节/粒子特效与光环，让驾驶信息一眼可读（旧机也更顺）。
+    /// 只做渲染短路，不改用户已保存的可爱皮肤 / 车机风 / 天空等设置，关掉即原样恢复。
+    @Published var focusDriveEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(focusDriveEnabled, forKey: "gpstracker.focusDrive")
+            skinVersion += 1
+        }
+    }
+
+    /// 【v2.18.63】导航态融合收敛：进入高德导航后自动隐藏自建装饰/天空/特效层，
+    /// 让高德导航与车速融合成一个专注界面；退出导航自动恢复。默认开。
+    @Published var navConvergeEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(navConvergeEnabled, forKey: "gpstracker.navConverge")
+            skinVersion += 1
+        }
+    }
+
+    /// 信息优先模式专用高对比配色（深底 + 白字 + 青绿强调，强日光下仍清晰）
+    var focusDrivePalette: SkinPalette {
+        SkinPalette(bezel: SafeColor.make("#0d141a", fallback: .black),
+                    bezelGlow: SafeColor.make("#3ee0c8", fallback: Theme.cyan),
+                    rim: SafeColor.make("#3ee0c8", fallback: Theme.cyan),
+                    tick: SafeColor.make("#7a8f9e", fallback: .gray),
+                    bigNum: .white,
+                    unit: SafeColor.make("#a9c2d0", fallback: .white),
+                    needle: SafeColor.make("#3ee0c8", fallback: Theme.cyan),
+                    battery: SafeColor.make("#3ee0c8", fallback: Theme.cyan),
+                    cardBg: SafeColor.make("#0d141a", fallback: .black),
+                    accent: SafeColor.make("#3ee0c8", fallback: Theme.cyan))
+    }
+
     /// 根据里程计算油费（元）。未开启或参数未设置返回 nil。
     func fuelCost(forKm km: Double) -> Double? {
         guard fuelCalcEnabled, fuelConsumption > 0, fuelPrice > 0, km > 0 else { return nil }
@@ -557,6 +590,9 @@ final class AppSettings: ObservableObject {
         // 【v2.18.50】卡通主题默认橘猫奶油
         let cuteStyleRaw = UserDefaults.standard.string(forKey: "gpstracker.cuteStyle") ?? CuteSkinStyle.catCream.rawValue
         cuteSkinStyle = CuteSkinStyle(rawValue: cuteStyleRaw) ?? .catCream
+        // 【v2.18.63】信息优先驾驶布局默认关；导航融合收敛默认开
+        focusDriveEnabled = (UserDefaults.standard.object(forKey: "gpstracker.focusDrive") as? Bool) ?? false
+        navConvergeEnabled = (UserDefaults.standard.object(forKey: "gpstracker.navConverge") as? Bool) ?? true
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {
