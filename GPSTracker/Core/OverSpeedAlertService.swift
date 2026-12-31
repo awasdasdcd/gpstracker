@@ -40,6 +40,7 @@ final class OverSpeedAlertService: NSObject, ObservableObject, AVSpeechSynthesiz
         voiceEnabled = (UserDefaults.standard.object(forKey: "gpstracker.overspeedVoice") as? Bool) ?? true
         let c = UserDefaults.standard.double(forKey: "gpstracker.overspeedCooldown")
         cooldown = c > 0 ? c : 20
+        super.init()
         // 【v2.18.61】播报结束/取消后及时释放音频会话
         synthesizer.delegate = self
     }
