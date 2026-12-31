@@ -47,7 +47,7 @@ final class Diagnostics {
                     let fd = open(p, O_WRONLY | O_APPEND | O_CREAT, 0o644)
                     if fd >= 0 {
                         let head: StaticString = "DIAG_SIGNAL "
-                        _ = write(fd, head.utf8Start, head.utf8CodeUnitCount)
+                        _ = unistd.write(fd, head.utf8Start, head.utf8CodeUnitCount)
                         var digits: (UInt8, UInt8, UInt8, UInt8) = (48, 48, 48, 10)
                         var v = UInt32(s)
                         withUnsafeMutablePointer(to: &digits) { ptr in
@@ -56,7 +56,7 @@ final class Diagnostics {
                                 b[i] = UInt8(48 + (v % 10))
                                 v /= 10
                             }
-                            _ = write(fd, b, 4)
+                            _ = unistd.write(fd, b, 4)
                         }
                         _ = close(fd)
                     }
