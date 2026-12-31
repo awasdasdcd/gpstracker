@@ -524,10 +524,10 @@ struct TopStatusBar: View {
     var altitude: Double
     /// 【v2.18.25】信号等级；nil=不显示提示（开关关闭）。信号弱时在左上角主动提示。
     var signalLevel: GPSSignalLevel? = nil
-    /// 【v2.18.65】低速/停车展开的行车电脑摘要；空=不显示
-    var extraText: String = ""
     /// 【v2.18.68】浅色皮肤下状态栏反转成深色字 + 浅色底托，避免白底发虚
     var lightFace: Bool = false
+    /// 【v2.18.65】低速/停车展开的行车电脑摘要；空=不显示
+    var extraText: String = ""
 
     private var primaryColor: Color {
         lightFace ? Color(red: 0.08, green: 0.14, blue: 0.19) : .white
