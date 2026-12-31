@@ -246,14 +246,14 @@ extension SettingsView {
     }
 
     /// 道路名：优先高德 SDK 匹配结果，其次系统地理编码反查（巡航模式未必回调道路名）
-    func roadText(cruise: CruiseService, road: RoadService) -> String {
+    static func roadText(cruise: CruiseService, road: RoadService) -> String {
         if !cruise.currentRoad.isEmpty { return cruise.currentRoad }
         if !road.roadName.isEmpty { return road.roadName }
         return "等待定位"
     }
 
     /// 天气更新时间（本地时区 HH:mm）
-    func timeText(_ date: Date) -> String {
+    static func timeText(_ date: Date) -> String {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return f.string(from: date)
@@ -261,6 +261,7 @@ extension SettingsView {
 
     /// 氛围皮肤预览卡
 
+    @ViewBuilder
     var settingsSystem: some View {
                 permissionDiagnosticsSection
                 section("后台音乐") {

@@ -130,6 +130,7 @@ struct SettingsView: View {
 
     /// 【v2.18.25】校准向导：匀速时记录 GPS 速度 → 对照车机实际值 → 自动算倍率
 
+    @ViewBuilder
     var settingsFooter: some View {
                 Text("仪表盘 + 高德地图 + 高德智能巡航，无导航、无广告。")
                     .font(.system(size: 11))

@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 // MARK: - v2.18.69 设置页按模块拆分（UI 与行为不变）
 extension SettingsView {
+    @ViewBuilder
     var settingsDisplay: some View {
                 section("显示") {
                     HStack {
@@ -390,6 +391,7 @@ extension SettingsView {
 
     /// 折叠标题右侧的状态摘要，不用展开也知道当前皮肤开关
 
+    @ViewBuilder
     var settingsStyleMap: some View {
         section("音乐盘风格") {
                     HStack(spacing: 10) {
@@ -575,6 +577,7 @@ extension SettingsView {
 
     @ViewBuilder
 
+    @ViewBuilder
     var puckIconSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -683,6 +686,7 @@ extension SettingsView {
 
     @ViewBuilder
 
+    @ViewBuilder
     var settingsCruise: some View {
                 section("巡航电子狗") {
                     HStack {
