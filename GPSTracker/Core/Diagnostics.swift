@@ -118,5 +118,7 @@ final class Diagnostics {
         safeMode = false
         UserDefaults.standard.set(false, forKey: launchMark)
         write("--- 已解除安全模式")
+        // 【v2.18.64】解除后自动重载音乐私有接口，避免还要手动开关或重启 App
+        NowPlayingService.shared.reloadAfterSafeModeOff()
     }
 }

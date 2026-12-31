@@ -1943,6 +1943,32 @@ struct SettingsView: View {
                             .foregroundColor(Theme.textDim)
                     }
 
+                    // 【v2.18.64】安全模式会停用 MediaRemote，导致读不到其它 App 的后台曲目；
+                    // 在音乐面板就近给出说明与一键恢复，不必翻到「高级与诊断」
+                    if Diagnostics.shared.safeMode {
+                        Divider().background(Theme.stroke)
+                        Button {
+                            Diagnostics.shared.clearSafeMode()
+                            logText = Diagnostics.shared.text()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.shield")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(Theme.orange)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("安全模式已停用音乐接口 · 点此恢复")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(Theme.orange)
+                                    Text("上次启动曾崩溃，解除后自动重新抓取曲目")
+                                        .font(.system(size: 10))
+                                        .foregroundColor(Theme.textDim)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     Divider().background(Theme.stroke)
 
                     // 【v2.1.3】歌词字号档位

@@ -70,9 +70,11 @@ final class NowPlayingService: ObservableObject {
         guard enabled else { source = "已关闭"; return }
         // 【v2.18.61】安全模式下不主动解除，也不加载私有 MediaRemote：
         // 改用 MPNowPlayingInfoCenter 系统兜底，保证「崩溃自愈」真正生效；
-        // 用户可在 设置→高级与诊断 显式解除安全模式。
+        // 用户可在 设置→后台音乐 或 高级与诊断 显式解除安全模式。
         guard !started else { return }
         started = true
+        // 【v2.18.64】开关已开但未抓到数据时，不再残留误导性的「已关闭」
+        assign(\.source, Diagnostics.shared.safeMode ? "安全模式" : "待获取")
 
         Diagnostics.shared.write("music: start (safe=\(Diagnostics.shared.safeMode))")
         loadSymbols()
@@ -85,6 +87,17 @@ final class NowPlayingService: ObservableObject {
                 self?.fetch()
             }
         }
+    }
+
+    /// 【v2.18.64】解除安全模式后自动重载私有接口并重新抓取，无需重启 App
+    func reloadAfterSafeModeOff() {
+        guard enabled else { return }
+        Diagnostics.shared.write("music: 安全模式解除，重载 MediaRemote")
+        started = false
+        getInfoFn = nil
+        sendCmdFn = nil
+        registerFn = nil
+        start()
     }
 
     func stop() {
@@ -283,7 +296,7 @@ final class NowPlayingService: ObservableObject {
               let t = info[MPMediaItemPropertyTitle] as? String, !t.isEmpty else {
             if available && allowClear {
                 available = false
-                source = "—"
+                source = Diagnostics.shared.safeMode ? "安全模式" : "—"
                 title = ""
                 artist = ""
                 album = ""
