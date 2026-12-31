@@ -34,7 +34,7 @@ final class OverSpeedAlertService: NSObject, ObservableObject, AVSpeechSynthesiz
     private var overSince: Date?
     private let holdSeconds: TimeInterval = 1.5
 
-    private init() {
+    private override init() {
         enabled = (UserDefaults.standard.object(forKey: "gpstracker.overspeedAlert") as? Bool) ?? true
         vibrateEnabled = (UserDefaults.standard.object(forKey: "gpstracker.overspeedVibrate") as? Bool) ?? true
         voiceEnabled = (UserDefaults.standard.object(forKey: "gpstracker.overspeedVoice") as? Bool) ?? true
