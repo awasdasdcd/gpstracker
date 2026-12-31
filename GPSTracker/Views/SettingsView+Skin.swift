@@ -780,7 +780,6 @@ extension SettingsView {
 
     /// 【v2.18.59】折叠面板内的轻量分组：小标题 + 淡底圆角，避免嵌套多层大卡片
 
-    /// 【v2.18.43】六时段天空主题选择器：自动 + 六个时段缩略图
     var skyThemePicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {

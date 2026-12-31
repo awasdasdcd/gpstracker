@@ -4,6 +4,48 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
 
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var loc: LocationService
+    @EnvironmentObject var stats: MotionStats
+    @EnvironmentObject var cruise: CruiseService
+    @EnvironmentObject var weather: WeatherService
+    @ObservedObject var music = NowPlayingService.shared
+    @ObservedObject var road = RoadService.shared
+    @ObservedObject var wallpaper = WallpaperManager.shared
+    // 【v2.11.8】订阅皮肤管理器，导入/删除皮肤后"已导入"分区即时刷新
+    @ObservedObject var skinMgr = CustomSkinManager.shared
+    // 【v2.18.43】六时段天空主题（手动预览选中态）
+    @ObservedObject var sky = SkyThemeService.shared
+    @State var logText: String = ""
+    @State var showWallpaperPicker = false
+    @State var pickedWallpaper: UIImage? = nil
+    // 【v2.15.0】定位点图标：玩家上传自定义贴图
+    @ObservedObject var puck = PuckIconManager.shared
+    // 【v2.18.22】超速提醒配置
+    @ObservedObject var overSpeed = OverSpeedAlertService.shared
+    @State var showPuckPicker = false
+    @State var pickedPuck: UIImage? = nil
+    @State var puckMessage: String = ""
+    // 【v2.18.25】速度校准向导
+    @State var showCalGuide = false
+    @State var calGuideCarSpeed: String = ""
+    @State var calGuideCapturedGPS: Double = 0
+    @State var calGuideMessage: String = ""
+    // 网址换肤
+    @State var skinURLText: String = ""
+    @State var skinLoading = false
+    @State var skinMessage: String = ""
+    @State var skinVersion: Int = 0  // 选皮肤后强制刷新选中态
+    /// 【v2.18.59】「皮肤与主题」折叠抽屉：默认收起，减少设置页杂乱
+    @State var skinFoldExpanded = false
+    /// 【v2.18.60】「高级与诊断」折叠抽屉：高德数据采集 + 诊断日志收起，减少界面杂乱
+    @State var advancedFoldExpanded = false
+    /// 【v2.18.61】iOS 15 避开 withAnimation/transition，规避底层 swift_dynamicCast 崩溃
+
+    var foldTransition: AnyTransition {
+        if #available(iOS 16, *) { return .opacity.combined(with: .move(edge: .top)) }
+        return .identity
+    }
     /// 【v2.18.61】分享诊断日志
     @State var showLogShare = false
     @State var showSkinFileImporter = false  // v2.1.9：从文件导入换肤源码
@@ -15,11 +57,7 @@ struct SettingsView: View {
     // 【v2.11.8】长按删除"已导入"皮肤
     @State var deleteImportedTarget: CustomSkinManager.ImportedSkin? = nil
     @State var showDeleteImportedConfirm = false
-    /// 【v2.18.61】iOS 15 避开 withAnimation/transition，规避底层 swift_dynamicCast 崩溃
-    var foldTransition: AnyTransition {
-        if #available(iOS 16, *) { return .opacity.combined(with: .move(edge: .top)) }
-        return .identity
-    }
+
 
     var body: some View {
         ScrollView {
@@ -148,6 +186,7 @@ struct SettingsView: View {
         }
     }
 
+    /// 【v2.18.43】六时段天空主题选择器：自动 + 六个时段缩略图
 }
 
 
