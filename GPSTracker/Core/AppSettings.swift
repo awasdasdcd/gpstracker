@@ -192,6 +192,25 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 【v2.18.68】特效总静默：一键关闭四季粒子 / 动态光效 / 装饰律动 / 天气特效，
+    /// 只留车速、限速环与地图；旧机或长途省电时用。纯渲染短路，不改定位与里程。
+    @Published var effectsMuted: Bool {
+        didSet {
+            UserDefaults.standard.set(effectsMuted, forKey: "gpstracker.effectsMuted")
+            if Self.ready { skinVersion += 1 }
+        }
+    }
+
+    /// 【v2.18.68】装饰动画统一帧间隔：流畅模式 12fps，其余 24fps。
+    /// 供所有 TimelineView 读取，避免 6+ 层各跑 24fps 拖慢旧机。
+    static var effectFrameInterval: TimeInterval {
+        shared.smoothPerformanceEnabled ? 1.0 / 12.0 : 1.0 / 24.0
+    }
+    /// 流畅模式下四季粒子数减半（皮肤自带 particleCount=0 表示用默认，由视图自行判断）
+    static var effectParticleScale: Double {
+        shared.smoothPerformanceEnabled ? 0.5 : 1.0
+    }
+
     /// 旧系统判定：iOS 15/16 上 SwiftUI Canvas 合成与毛玻璃明显更慢
     static var isLegacySystem: Bool {
         if #available(iOS 17.0, *) { return false }
@@ -628,6 +647,7 @@ final class AppSettings: ObservableObject {
         signalWarnEnabled = (UserDefaults.standard.object(forKey: "gpstracker.signalWarn") as? Bool) ?? true
         // 【v2.18.52】旧系统流畅模式：iOS 15/16 默认开，新系统默认关；用户手动设置优先
         smoothPerformanceEnabled = (UserDefaults.standard.object(forKey: "gpstracker.smoothPerf") as? Bool) ?? Self.isLegacySystem
+        effectsMuted = (UserDefaults.standard.object(forKey: "gpstracker.effectsMuted") as? Bool) ?? false
         // 【v2.18.31】苹果车机风主题默认关
         carMachineEnabled = (UserDefaults.standard.object(forKey: "gpstracker.carMachine") as? Bool) ?? false
         // 【v2.18.43】六时段山水天空主题默认开（仅车机风下渲染）

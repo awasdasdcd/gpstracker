@@ -900,9 +900,20 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    /// 【v2.18.65】挡风玻璃 HUD + 速度自适应信息密度 + 快速换盘说明
+    /// 【v2.18.65 / v2.18.68】特效总静默 + 挡风玻璃 HUD + 速度自适应信息密度
     private var driveAssistCard: some View {
         VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                label("sparkles.rectangle.stack", "特效总静默（旧机省电）")
+                Spacer()
+                Toggle("", isOn: $settings.effectsMuted)
+                    .labelsHidden().tint(Theme.cyan)
+            }
+            Text("一键关闭四季粒子、动态光效、装饰律动与天气特效，只留车速、限速环与地图；开启「流畅模式」时装饰动画自动降到 12fps、粒子减半，高速只收敛特效而不再让底衬突然消失")
+                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+            Divider().background(Theme.stroke)
+
             HStack {
                 label("arrow.left.and.right", "挡风玻璃 HUD（镜像大字）")
                 Spacer()
@@ -995,7 +1006,7 @@ struct SettingsView: View {
                 Toggle("", isOn: $settings.adaptiveDensityEnabled)
                     .labelsHidden().tint(Theme.cyan)
             }
-            Text("≥80 km/h 自动收敛装饰/音乐/天气，只留车速与限速环；<20 km/h 或停车展开行车电脑摘要；弱信号与超速始终前置。换肤/换盘面请点车速表页右上角「皮肤」，不再用左右快滑，避免误触")
+            Text("≥80 km/h 自动收敛装饰/音乐/天气，底衬与开窗保持不跳变；<20 km/h 或停车展开行车电脑摘要；弱信号与超速始终前置。换肤/换盘面请点车速表页右上角「皮肤」，左右快滑与点边缘轮播已取消，避免误触")
                 .font(.system(size: 10)).foregroundColor(Theme.textFaint)
         }
     }

@@ -113,8 +113,16 @@ struct SpeedometerView: View {
 
     private var nativeBody: some View {
         GeometryReader { geo in
+            // 【v2.18.68】横屏单独排版：横屏高度小，盘径改由高度约束，盘心略外移/下移，
+            // 与 AtmosphereLayer 共用同一组比例，保证开窗腰线始终咬合盘缘。
+            let landscape = geo.size.width > geo.size.height
+            let discXRatio: CGFloat = landscape ? 0.17 : 0.209
+            let discYRatio: CGFloat = landscape ? 0.50 : 0.422
+            let baseRadiusRatio: CGFloat = landscape
+                ? min(0.134, (geo.size.height / geo.size.width) * 0.26)
+                : 0.134
             // 基准半径 × 用户捏合缩放（v2.0.5）
-            let baseR = geo.size.width * 0.134
+            let baseR = geo.size.width * baseRadiusRatio
             let effectiveScale = lastStoredScale * gestureScale
             // 【v2.11.11】导航全屏专注模式：导航时地图铺满、双盘缩小移到两下角。
             let naviFullscreen = navigationActive && settings.naviFullscreenFocus
@@ -126,7 +134,11 @@ struct SpeedometerView: View {
             let fastQuiet = settings.adaptiveDensityEnabled && loc.speedKmh >= 80
             let slowExpand = settings.adaptiveDensityEnabled && loc.speedKmh < 20
             let converge = navigationActive && settings.navConvergeEnabled
-            let showDecor = !focus && !fastQuiet && !converge
+            // 【v2.18.68】解耦「特效」与「底衬」：高速只收敛粒子/律动/音乐盘/天气，
+            // 保留壁纸与开窗暗底，避免一过 80km/h 界面突然变成全屏地图再跳回来。
+            let showFx = !settings.effectsMuted && !focus && !fastQuiet && !converge
+            let showAtmosphere = !naviFullscreen && !focus && !converge
+            let showDecor = showFx
             // 【v2.1.3】导航中双盘自动缩小，把视野让给导航路线；退出导航自动恢复。
             // 全屏专注模式下进一步缩小到 0.52，作为半透明悬浮小盘。
             let navFactor: CGFloat = naviFullscreen ? 0.52 : (navigationActive ? 0.78 : 1.0)
@@ -140,13 +152,13 @@ struct SpeedometerView: View {
             let dxL = geo.size.width * CGFloat(settings.dialOffsetX)
             let dyR = geo.size.height * CGFloat(settings.dialRightOffsetY)
             let dxR = geo.size.width * CGFloat(settings.dialRightOffsetX)
-            let centerYL = geo.size.height * 0.422 + dyL
-            let centerYR = geo.size.height * 0.422 + dyR
+            let centerYL = geo.size.height * discYRatio + dyL
+            let centerYR = geo.size.height * discYRatio + dyR
             // 【v2.11.11】导航全屏专注：双盘缩到左下/右下角悬浮，避开顶部导航条与右下结束按钮。
             // 结束按钮在右下角底部，音乐盘中心抬到 0.80h，车速盘对称放 0.80h。
-            let speedX = naviFullscreen ? geo.size.width * 0.13 : geo.size.width * 0.209 + dxL
+            let speedX = naviFullscreen ? geo.size.width * 0.13 : geo.size.width * discXRatio + dxL
             let speedY = naviFullscreen ? geo.size.height * 0.76 : centerYL
-            let musicX = naviFullscreen ? geo.size.width * 0.87 : geo.size.width * 0.792 + dxR
+            let musicX = naviFullscreen ? geo.size.width * 0.87 : geo.size.width * (1 - discXRatio) + dxR
             // 音乐盘略高于车速盘，避开右下角"结束导航"按钮
             let musicY = naviFullscreen ? geo.size.height * 0.72 : centerYR - geo.size.height * 0.002
             /// 悬浮小盘半透明；巡航时完全不透明
@@ -158,7 +170,7 @@ struct SpeedometerView: View {
                 // 氛围遮罩层：地图之上、双盘之下，中间开窗露地图（含自定义壁纸）
                 // 【v2.11.11】导航全屏专注模式下不渲染：让高德导航地图铺满全屏，
                 // 双盘缩为半透明悬浮小窗（见下方 position），彻底解决开窗边缘遮挡路线/车道的问题。
-                if !naviFullscreen && showDecor {
+                if showAtmosphere {
                     AtmosphereLayer(skin: settings.atmosphere, size: geo.size,
                                     wallpaper: wallpaper.image,
                                     wallpaperName: settings.currentWallpaperName,
@@ -171,13 +183,13 @@ struct SpeedometerView: View {
                                     windowScale: settings.windowScale,
                                     // 【v2.2.7 无缝】传入左右盘真实中心 x/y(占屏)、半径(占屏宽)；
                                     // 开窗腰线咬合半径锁定盘面内侧、左右盘心各自独立 → 拖动任一盘对应腰线同步，无缝。
-                                    leftDiscCenterX: 0.209 + settings.dialOffsetX,
-                                    rightDiscCenterX: 0.792 + settings.dialRightOffsetX,
-                                    discCenterY: 0.422 + settings.dialOffsetY,
+                                    leftDiscCenterX: discXRatio + settings.dialOffsetX,
+                                    rightDiscCenterX: (1 - discXRatio) + settings.dialRightOffsetX,
+                                    discCenterY: discYRatio + settings.dialOffsetY,
                                     // 【v2.2.7】右盘独立 Y：开窗右腰线跟随右盘真实位置（含其 -0.002h 视觉偏移），
                                     // 左右盘各自拖动时对应腰线同步移动，杜绝盘窗错位缝。
-                                    rightDiscCenterY: 0.422 + settings.dialRightOffsetY - 0.002,
-                                    discRadius: 0.134 * CGFloat(effectiveScale) * navFactor * fineFactor,
+                                    rightDiscCenterY: discYRatio + settings.dialRightOffsetY - 0.002,
+                                    discRadius: baseRadiusRatio * CGFloat(effectiveScale) * navFactor * fineFactor,
                                     // 【v2.1.9】开窗交互：导航中禁用（让位高德地图手势），其余场景点击切形状/拖动调大小
                                     onWindowTap: navigationActive ? nil : { settings.cycleWindowShape() },
                                     onWindowScaleDrag: navigationActive ? nil : { delta in
@@ -187,12 +199,11 @@ struct SpeedometerView: View {
                                     },
                                     onWindowScaleDragEnded: navigationActive ? nil : {
                                         settings.commitDialTransforms()
-                                    },
-                                    // 【v2.2.1】点开窗外的背景/边缘切换下一套皮肤（导航中禁用）
-                                    // 【v2.18.3 修复】官方库下线后改轮播「已导入的皮肤包」，恢复此前点边缘换肤的手感；
-                                    // 无已导入皮肤时 cycleImportedSkin() 内部安全返回，不误触。
-                                    onBackgroundTap: navigationActive ? nil : { settings.cycleImportedSkin() })
+                                    })
+                        // 【v2.18.68】移除点开窗外背景轮播皮肤（驾驶误触源），换肤统一走右上角「皮肤」；
+                        // 底衬显隐做平滑过渡，不再随车速硬跳。
                         .frame(width: geo.size.width, height: geo.size.height)
+                        .animation(.easeInOut(duration: 0.3), value: showAtmosphere)
                 }
 
                 // 【v2.10.0 B方案】通用数据驱动装饰层：读皮肤 decorJSON，由 GenericDecorLayer
@@ -307,7 +318,7 @@ struct SpeedometerView: View {
                 // 【v2.18.65】高速收敛时一并隐藏，减少视觉噪声
                 if !navigationActive && !fastQuiet {
                     LocalHeadingPuck(heading: loc.heading, size: faceR * 0.30)
-                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.48)
+                        .position(x: geo.size.width * 0.5, y: geo.size.height * (landscape ? 0.52 : 0.48))
                 }
 
                 // 【v2.18.0】四季场景特效：落雪堆积融化 / 落雨顺盘滑落 / 落叶 / 飞花。
@@ -320,7 +331,9 @@ struct SpeedometerView: View {
                                      radius: faceR,
                                      frameSide: faceR * 2.12,
                                      windowRect: approximateWindowRect(geo.size),
-                                     particleCount: currentParticleCount,
+                                     particleCount: currentParticleCount > 0
+                                         ? max(4, Int(Double(currentParticleCount) * AppSettings.effectParticleScale))
+                                         : 0,
                                      particleSpeed: currentParticleSpeed,
                                      speedIntensity: currentSpeedIntensity)
                         .frame(width: geo.size.width, height: geo.size.height)
@@ -340,7 +353,8 @@ struct SpeedometerView: View {
                 // 导航时隐藏：高德 DriveView 自带缩放/车标，两套叠加会图标错乱
                 if !navigationActive && !fastQuiet {
                     MapZoomControls(compact: true)
-                        .position(x: geo.size.width * 0.545, y: geo.size.height * 0.655)
+                        .position(x: geo.size.width * 0.545,
+                                  y: geo.size.height * (landscape ? 0.76 : 0.655))
                 }
 
                 // 【v2.18.31】苹果车机风：整屏状态栏改为车机样式（顶部时间温度 / 底部里程挡位油量 / 音乐盘氛围环）
@@ -356,6 +370,8 @@ struct SpeedometerView: View {
                                  curText: String(format: "%.2f%@", settings.unit.value(fromKmh: loc.speedKmh), settings.unit.short),
                                  altitude: loc.altitude,
                                  signalLevel: settings.signalWarnEnabled ? loc.signalLevel : nil,
+                                 // 【v2.18.68】浅色皮肤（如强光日间）下顶部状态栏反转成深色字 + 浅底托
+                                 lightFace: settings.isLightSkin && !focus,
                                  // 【v2.18.65】低速/停车时展开行车电脑摘要；高速时自动收起
                                  extraText: slowExpand
                                      ? String(format: "最高 %.0f %@ · G %.2f · %@",
@@ -510,6 +526,12 @@ struct TopStatusBar: View {
     var signalLevel: GPSSignalLevel? = nil
     /// 【v2.18.65】低速/停车展开的行车电脑摘要；空=不显示
     var extraText: String = ""
+    /// 【v2.18.68】浅色皮肤下状态栏反转成深色字 + 浅色底托，避免白底发虚
+    var lightFace: Bool = false
+
+    private var primaryColor: Color {
+        lightFace ? Color(red: 0.08, green: 0.14, blue: 0.19) : .white
+    }
 
     var body: some View {
         ZStack {
@@ -532,7 +554,7 @@ struct TopStatusBar: View {
             VStack(spacing: 3) {
                 Text(dateText)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(primaryColor)
 
                 HStack(spacing: 14) {
                     item("clock", timeText)
@@ -544,10 +566,16 @@ struct TopStatusBar: View {
                     Text(extraText)
                         .font(.system(size: 10, weight: .medium))
                         .monospacedDigit()
-                        .foregroundColor(.white.opacity(0.78))
+                        .foregroundColor(primaryColor.opacity(0.78))
                 }
             }
-            .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+            .padding(.horizontal, lightFace ? 14 : 0)
+            .padding(.vertical, lightFace ? 6 : 0)
+            .background {
+                if lightFace { Capsule().fill(Color.white.opacity(0.78)) }
+            }
+            .shadow(color: lightFace ? Color.black.opacity(0.14) : Color.black.opacity(0.6),
+                    radius: lightFace ? 2 : 4, y: 1)
 
             HStack(spacing: 5) {
                 Image(systemName: "triangle.fill")
@@ -555,10 +583,10 @@ struct TopStatusBar: View {
                 Text(String(format: "%.1fm", altitude))
                     .font(.system(size: 11, weight: .medium))
             }
-            .foregroundColor(.white.opacity(0.92))
+            .foregroundColor(primaryColor.opacity(0.92))
             .padding(.horizontal, 10)
             .frame(height: 24)
-            .background(Capsule().fill(Color.black.opacity(0.34)))
+            .background(Capsule().fill(lightFace ? Color.white.opacity(0.78) : Color.black.opacity(0.34)))
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, 18)
             .padding(.top, 2)
@@ -573,7 +601,7 @@ struct TopStatusBar: View {
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()
         }
-        .foregroundColor(.white.opacity(0.93))
+        .foregroundColor(primaryColor.opacity(0.93))
     }
 
     private var timeText: String {

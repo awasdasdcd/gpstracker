@@ -109,7 +109,7 @@ struct RootView: View {
                 }
 
                 // 天气滤镜只铺地图区：导航中不叠加，避免遮挡车道/红绿灯；非导航时且非地图 tab 才铺
-                if !navigating, tab != .map, !settings.hudMirrorEnabled, !fastQuiet {
+                if !navigating, tab != .map, !settings.hudMirrorEnabled, !fastQuiet, !settings.effectsMuted {
                     WeatherEffectView(kind: weather.kind, enabled: settings.weatherFilterEnabled)
                         .ignoresSafeArea()
                 }
@@ -125,7 +125,7 @@ struct RootView: View {
 
                 // 悬浮「导航」入口：非导航时、且在车速表/地图/指南针页显示（设置页不显示）
                 if !navigating, tab != .settings {
-                    naviEntryButton
+                    naviEntryButton(landscape: landscape)
                 }
 
                 // 【v2.18.19】横屏翻页按钮：左下角「上一页」+ 右下角「下一页」，底栏隐藏后靠按钮切页
@@ -662,9 +662,9 @@ struct RootView: View {
     }
 
     /// 悬浮导航入口（车速表/地图/指南针页共用）
-    private var naviEntryButton: some View {
+    private func naviEntryButton(landscape: Bool) -> some View {
         VStack {
-            HStack(spacing: 8) {
+            HStack(spacing: landscape ? 6 : 8) {
                 Spacer()
                 // 【v2.18.66】主盘一键换肤（点按浮层，不用手势避免误触）
                 Button { showQuickSkin = true } label: {
@@ -716,7 +716,7 @@ struct RootView: View {
                 .buttonStyle(.plain)
                 .allowsHitTesting(true)
                 .padding(.trailing, 16)
-                .padding(.top, 8)
+                .padding(.top, landscape ? 12 : 8)
             }
             Spacer()
         }
