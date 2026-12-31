@@ -295,6 +295,8 @@ final class CustomSkinManager: ObservableObject {
         var name: String
         var source: String
         var dict: [String: Any]
+        /// 【v2.18.67】导入时间（Unix 秒），快捷换肤与皮肤库按最新导入排最前
+        var importedAt: Double = 0
         var id: String { key }
         var skin: CustomSkin { CustomSkinManager.fromDict(dict) }
         static func == (a: ImportedSkin, b: ImportedSkin) -> Bool { a.key == b.key && a.source == b.source && a.name == b.name }
@@ -413,31 +415,37 @@ final class CustomSkinManager: ObservableObject {
             importedSkins = []
             return
         }
-        importedSkins = arr.compactMap { d in
+        let total = arr.count
+        importedSkins = arr.enumerated().compactMap { idx, d in
             guard let key = d["key"] as? String,
                   let name = d["name"] as? String,
                   let source = d["source"] as? String,
                   let dict = d["dict"] as? [String: Any] else { return nil }
-            return ImportedSkin(key: key, name: name, source: source, dict: dict)
+            // 老注册表无 importedAt：按原数组顺序（越靠前越新）补一个递减时间，保证升级后顺序不变
+            let at = d["importedAt"] as? Double ?? Double(total - idx)
+            return ImportedSkin(key: key, name: name, source: source, dict: dict, importedAt: at)
         }
     }
 
     private func saveImportedRegistry() {
         let arr: [[String: Any]] = importedSkins.map { [
-            "key": $0.key, "name": $0.name, "source": $0.source, "dict": $0.dict
+            "key": $0.key, "name": $0.name, "source": $0.source, "dict": $0.dict,
+            "importedAt": $0.importedAt
         ] }
         UserDefaults.standard.set(arr, forKey: importedRegistryKey)
     }
 
-    /// 导入成功时把皮肤注册进皮肤库（同名包重复导入会更新覆盖，不重复堆叠）。
+    /// 导入成功时把皮肤注册进皮肤库（同名包重复导入会更新覆盖并刷新导入时间，不重复堆叠）。
     private func registerImported(skin s: CustomSkin, source: String) {
         let key = "imported." + source
-        let entry = ImportedSkin(key: key, name: s.displayName, source: source, dict: toDict(s))
+        let entry = ImportedSkin(key: key, name: s.displayName, source: source,
+                                 dict: toDict(s), importedAt: Date().timeIntervalSince1970)
         if let i = importedSkins.firstIndex(where: { $0.key == key }) {
             importedSkins[i] = entry
         } else {
             importedSkins.insert(entry, at: 0)
         }
+        importedSkins.sort { $0.importedAt > $1.importedAt }
         saveImportedRegistry()
     }
 

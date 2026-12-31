@@ -351,7 +351,7 @@ struct SettingsView: View {
                             .foregroundColor(Theme.textDim)
                     }
                     LazyVGrid(columns: cols, spacing: 10) {
-                        ForEach(imported) { entry in
+                        ForEach(imported.sorted { $0.importedAt > $1.importedAt }) { entry in
                             let selected = CustomSkinManager.shared.sourceURL == entry.source
                             let importedSkin = entry.skin
                             VStack(spacing: 5) {
