@@ -17,8 +17,6 @@ struct SpeedometerView: View {
     @ObservedObject private var navi = NavigationService.shared
     /// 【v2.18.26】统一动态特效事件源（只读速度/事件，不改速度逻辑）
     @ObservedObject private var dynFx = DynamicFxService.shared
-    /// 【v2.18.30】QQ 宠物式行为服务（纯视觉，不改测速）
-    @ObservedObject private var petBehavior = PetBehaviorService.shared
 
     // 【v2.18.32】苹果车机风：取消雷达扫描（左盘改经典刻度盘）+ 双盘毛玻璃透明透出壁纸
     /// 车机模式下强制经典盘（无雷达扫描扇形），其余模式保持用户选择
@@ -52,54 +50,6 @@ struct SpeedometerView: View {
         let s = CustomSkinManager.shared.skin?.triggerFx ?? ""
         return !(s == "0" || s == "off" || s == "false")
     }
-    /// 【v2.18.27】桌面宠物表情样式（内置优先于皮肤字段）：
-    /// 皮肤 petFace 显式写 0/off = 强制关闭；写样式名 = 用皮肤样式；
-    /// 留空 = 回退到 App 内置开关（默认开）。
-    private var currentPetStyle: String? {
-        let s = CustomSkinManager.shared.skin?.petFace ?? ""
-        if s == "0" || s == "off" || s == "false" { return nil }   // 皮肤强制关闭
-        if !s.isEmpty { return (s == "1" || s == "true") ? "robot" : s }  // 皮肤指定样式
-        return settings.petFaceEnabled ? settings.petFaceStyle : nil      // 内置开关
-    }
-    /// 宠物表情边长：皮肤 petSize > 0 用皮肤值，否则用内置设置值。
-    private func petSize(faceR: CGFloat) -> CGFloat {
-        let skinRatio = CustomSkinManager.shared.skin?.petSize ?? 0
-        let r = skinRatio > 0 ? skinRatio : settings.petFaceSize
-        return faceR * 2 * min(0.85, max(0.25, r > 0 ? r : 0.52))
-    }
-    /// 宠物主题色：皮肤 petColor 显式色优先，否则跟随 accent；两者皆空返回 nil（按样式默认青/橘）
-    private var petAccent: Color? {
-        let explicit = settings.petColorEffective
-        let hex = explicit.isEmpty ? (CustomSkinManager.shared.skin?.accent ?? "") : explicit
-        guard !hex.isEmpty else { return nil }
-        return Self.petColor(hex: hex)
-    }
-    /// 皮肤 petX/petY 位置（相对左盘中心的盘半径倍数），由 AppSettings 统一解析
-    private var petOffsetX: CGFloat { CGFloat(settings.petPosXEffective) }
-    private var petOffsetY: CGFloat { CGFloat(settings.petPosYEffective) }
-    /// 配置宠物行为开关（皮肤显式优先，否则 App 设置）+ 注入实时车速
-    private func syncPetBehavior() {
-        petBehavior.configure(
-            skinAuto: CustomSkinManager.shared.skin?.petAuto ?? "",
-            skinStats: CustomSkinManager.shared.skin?.petStats ?? "",
-            skinBubbles: CustomSkinManager.shared.skin?.petBubbles ?? "",
-            appAuto: settings.petAutoEnabled,
-            appStats: settings.petStatsEnabled,
-            appBubbles: settings.petBubblesEnabled,
-            lines: settings.petLinesEffective
-        )
-        petBehavior.update(speed: loc.speedKmh)
-    }
-    private static func petColor(hex: String) -> Color {
-        let fallback = Color(red: 0.13, green: 0.78, blue: 0.84)
-        var h = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        if h.hasPrefix("#") { h.removeFirst() }
-        guard h.count == 6, let v = UInt32(h, radix: 16) else { return fallback }
-        return Color(red: Double((v >> 16) & 0xff) / 255,
-                     green: Double((v >> 8) & 0xff) / 255,
-                     blue: Double(v & 0xff) / 255)
-    }
-
     @State private var gestureScale: Double = 1.0
     @State private var lastStoredScale: Double = 1.0
     @State private var dragStartY: CGFloat = 0
@@ -139,20 +89,14 @@ struct SpeedometerView: View {
         settings.currentSkinFx == "console" ? settings.effectivePalette.joyConRed() : settings.effectivePalette
     }
 
-    /// 【v2.8.0】深色游戏氛围层是否显示：仅红蓝掌机（fx=console）+ 设置开关开启时。
-    private var showsConsoleGameLayer: Bool {
-        settings.darkGameMode && settings.currentSkinFx == "console"
-    }
-
     /// 【v2.9.0】数据驱动装饰层是否显示：皮肤 motion 为已知装饰标识时。
-    /// 与 console 游戏层互斥（console 有自己的 HUD 层）。
     /// 【v2.10.0】若皮肤带 decorJSON（通用渲染器数据），优先走 GenericDecorLayer，
     /// 不再走 switch 写死的 SkinDecorLayer，避免重复渲染。
     private var showsGenericDecorLayer: Bool {
-        !showsConsoleGameLayer && settings.currentDecorDoc != nil
+        settings.currentDecorDoc != nil
     }
     private var showsSkinDecorLayer: Bool {
-        !showsConsoleGameLayer && !showsGenericDecorLayer && SkinDecorLayer.supports(settings.currentSkinMotion)
+        !showsGenericDecorLayer && SkinDecorLayer.supports(settings.currentSkinMotion)
     }
 
     private var nativeBody: some View {
@@ -230,17 +174,6 @@ struct SpeedometerView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 
-                // 【v2.8.1】红蓝掌机深色游戏氛围层：铺满整屏盖住地图（地图透出变暗），
-                // 含 HUD/能量条/金币/跑动小人。置于氛围层之上、双盘之下，触摸穿透不挡地图。
-                // night 按日夜自适应（白天调亮 wash）；spriteMode 由设置里"掌机角色·金币"选项控制。
-                if showsConsoleGameLayer {
-                    ConsoleGameLayer(size: geo.size,
-                                     intensity: 1.0,
-                                     night: AMapMapRepresentable.isNighttime(),
-                                     spriteMode: settings.consoleSpriteMode)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                }
-
                 // 【v2.10.0 B方案】通用数据驱动装饰层：读皮肤 decorJSON，由 GenericDecorLayer
                 // 解释执行任意 SVG 元素 + 动画。以后新皮肤只要在网页带 decor 数据，链接导入即出装饰，
                 // 无需改 Swift、无需发版（真正的"热推送"）。spriteMode 0 时仍显示静态画面。
@@ -273,7 +206,7 @@ struct SpeedometerView: View {
                               needleStyle: settings.needleStyle,
                               needleFx: settings.needleFx,
                               bezelGlowBoost: settings.bezelGlowBoost,
-                              rhythm: settings.rhythm,
+                              rhythm: "off",
                               haloStyle: settings.currentSkinFx,
                               roadName: cruise.currentRoad.isEmpty ? road.roadName : cruise.currentRoad,
                               naviEnabled: navigationActive && settings.naviInDialEnabled,
@@ -313,13 +246,9 @@ struct SpeedometerView: View {
                               lyricDelayStep: settings.lyricDelayStep,
                               haloStyle: settings.currentSkinFx,
                               transparency: effectiveTransparency)
-                    // 【v2.2.9】音乐盘边框：0=无 1=经典描边 2=音律跳动
+                    // 【v2.2.9 / v2.18.62】音乐盘边框：0=无 1=经典描边（律动边框已移除）
                     .overlay {
-                        if settings.musicFrameStyle == 2 {
-                            MusicBeatFrame(side: faceR * 2.12,
-                                           accent: musicPalette.accent,
-                                           playing: NowPlayingService.shared.available && NowPlayingService.shared.playing)
-                        } else if settings.musicFrameStyle == 1 {
+                        if settings.musicFrameStyle == 1 {
                             DialDecorFrame(side: faceR * 2.12,
                                            accent: musicPalette.accent,
                                            enabled: true)
@@ -361,37 +290,6 @@ struct SpeedometerView: View {
                                      triggerEnabled: currentTriggerEnabled,
                                      speedReactiveEnabled: currentSpeedReactiveEnabled)
                         .frame(width: geo.size.width, height: geo.size.height)
-                }
-
-                // 【v2.18.30】桌面宠物 QQ 式：可拖动、自主漫步、气泡台词、状态条。
-                // 位置：用户自定义/漫步（归一化全屏）优先，否则用皮肤 petX/petY（相对左盘）。
-                // 皮肤 petFace 为空/0 时不渲染；导航时隐藏让位引导。
-                if !navigationActive, let petStyle = currentPetStyle {
-                    let petDockSize = petSize(faceR: faceR) * 0.55
-                    let px: CGFloat = petBehavior.hasCustomPos
-                        ? geo.size.width * CGFloat(petBehavior.displayPosX ?? 0)
-                        : speedX + petOffsetX * faceR
-                    let py: CGFloat = petBehavior.hasCustomPos
-                        ? geo.size.height * CGFloat(petBehavior.displayPosY ?? 0)
-                        : speedY + petOffsetY * faceR
-                    PetFaceView(fx: dynFx,
-                                behavior: petBehavior,
-                                speed: loc.speedKmh,
-                                size: petDockSize,
-                                accent: petAccent,
-                                style: petStyle,
-                                showStats: settings.petStatsEffective,
-                                showBubbles: settings.petBubblesEffective)
-                        .position(x: px, y: py)
-                        // 子视图手势：拖动宠物。父级表盘拖动会按起手点排除宠物区域（见下）。
-                        .gesture(
-                            DragGesture(coordinateSpace: .named("petSpace"))
-                                .onChanged { g in
-                                    petBehavior.moveTo(
-                                        nx: Double(g.location.x / max(1, geo.size.width)),
-                                        ny: Double(g.location.y / max(1, geo.size.height)))
-                                }
-                        )
                 }
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
@@ -444,8 +342,6 @@ struct SpeedometerView: View {
                         if abs(gestureScale - 1.0) > 0.001 { return }
                         // 【v2.1.9】起手点落在开窗内时交给开窗交互（调大小），不移动表盘
                         if isInWindow(g.startLocation, geo.size) { return }
-                        // 【v2.18.30】起手点落在宠物上时交给宠物自己拖动，不移动表盘
-                        if petHit(g.startLocation, geo.size, speedX: speedX, speedY: speedY, faceR: faceR) { return }
                         settings.isLiveTransforming = true
                         if dragStartY == 0 && dragStartX == 0 {
                             dragStartY = g.startLocation.y
@@ -477,17 +373,9 @@ struct SpeedometerView: View {
                         settings.commitDialTransforms()
                     }
             )
-            // 【v2.18.30】宠物拖动用的命名坐标空间（相对整屏）
-            .coordinateSpace(name: "petSpace")
             .onAppear {
                 lastStoredScale = settings.dialScale
-                syncPetBehavior()
             }
-            .onChange(of: settings.skinVersion) { _ in syncPetBehavior() }
-            .onChange(of: settings.petAutoEnabled) { _ in syncPetBehavior() }
-            .onChange(of: settings.petStatsEnabled) { _ in syncPetBehavior() }
-            .onChange(of: settings.petBubblesEnabled) { _ in syncPetBehavior() }
-            .onReceive(dynFx.$speedIntensity) { _ in petBehavior.update(speed: loc.speedKmh) }
         }
     }
 
@@ -531,19 +419,6 @@ struct SpeedometerView: View {
         let wx = (s.width - ww) / 2
         let wy = s.height * 0.245
         return p.x >= wx && p.x <= wx + ww && p.y >= wy && p.y <= wy + wh
-    }
-
-    /// 【v2.18.30】起手点是否落在宠物上（含气泡/状态条余量），避免拖宠物时误拖表盘
-    private func petHit(_ p: CGPoint, _ s: CGSize, speedX: CGFloat, speedY: CGFloat, faceR: CGFloat) -> Bool {
-        guard currentPetStyle != nil else { return false }
-        let px = petBehavior.hasCustomPos
-            ? s.width * CGFloat(petBehavior.displayPosX ?? 0)
-            : speedX + petOffsetX * faceR
-        let py = petBehavior.hasCustomPos
-            ? s.height * CGFloat(petBehavior.displayPosY ?? 0)
-            : speedY + petOffsetY * faceR
-        let half = petSize(faceR: faceR) * 0.55 * 0.9 + 14
-        return abs(p.x - px) <= half && abs(p.y - py) <= half * 1.5
     }
 
 }

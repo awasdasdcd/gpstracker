@@ -198,31 +198,6 @@ final class AppSettings: ObservableObject {
         return true
     }
 
-    /// 【v2.18.27】内置桌面宠物总开关（默认开，不用导皮肤包即显示）。
-    @Published var petFaceEnabled: Bool {
-        didSet { UserDefaults.standard.set(petFaceEnabled, forKey: "gpstracker.petFace") }
-    }
-    /// 宠物样式：robot 蓝眼 / cat 猫耳。
-    @Published var petFaceStyle: String {
-        didSet { UserDefaults.standard.set(petFaceStyle, forKey: "gpstracker.petStyle") }
-    }
-    /// 宠物大小占表盘直径比例（0.3~0.8，默认 0.52）。
-    @Published var petFaceSize: Double {
-        didSet { UserDefaults.standard.set(petFaceSize, forKey: "gpstracker.petSize") }
-    }
-    /// 【v2.18.30】QQ 宠物式自主活动（漫步/伸懒腰/打哈欠），默认开。皮肤 petAuto 显式值优先。
-    @Published var petAutoEnabled: Bool {
-        didSet { UserDefaults.standard.set(petAutoEnabled, forKey: "gpstracker.petAuto") }
-    }
-    /// 心情/饱食/活力状态条，默认开。皮肤 petStats 显式值优先。
-    @Published var petStatsEnabled: Bool {
-        didSet { UserDefaults.standard.set(petStatsEnabled, forKey: "gpstracker.petStats") }
-    }
-    /// 气泡台词，默认开。皮肤 petBubbles 显式值优先。
-    @Published var petBubblesEnabled: Bool {
-        didSet { UserDefaults.standard.set(petBubblesEnabled, forKey: "gpstracker.petBubbles") }
-    }
-
     /// 【v2.18.31】苹果车机风主题：一键切换浅色盘面 + 顶部时间温度 + 底部状态栏 + 氛围光环随封面变色。
     /// 开启时覆盖 skin 配色与 isLightSkin（纯视觉，不改测速）。默认关，避免改变老用户体验。
     @Published var carMachineEnabled: Bool {
@@ -468,11 +443,6 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// 【v2.8.0】深色游戏氛围：红蓝掌机专属，铺满整屏的深色 wash+HUD+能量条+金币（地图透出变暗）。
-    /// 关闭后回到纯真实地图 + 夜间的观感。默认开启。
-    @Published var darkGameMode: Bool {
-        didSet { UserDefaults.standard.set(darkGameMode, forKey: "gpstracker.darkGameMode") }
-    }
     /// 【v2.8.1】强制夜间地图：让高德底图全天走夜间暗色。
     /// 【v2.8.1 调亮白天】默认改为「关闭」→ 跟随本地时间：白天浅色、夜间暗色，
     /// 红蓝掌机的深色游戏层会按昼夜自动减弱/加强 wash，白天不再灰黑一片。
@@ -500,10 +470,6 @@ final class AppSettings: ObservableObject {
     /// 表盘外装饰框（v2.1.4：参考图那圈彩色描边+控制点，默认开）
     @Published var dialFrameEnabled: Bool {
         didSet { UserDefaults.standard.set(dialFrameEnabled, forKey: "gpstracker.dialFrameEnabled") }
-    }
-    /// 律动感（v2.1.5：来自换肤台 RHYTHM_STYLES，off/soft/beat）
-    @Published var rhythm: String {
-        didSet { UserDefaults.standard.set(rhythm, forKey: "gpstracker.rhythm") }
     }
     /// 开窗大小微调倍率（v2.1.5：0.6~1.4，叠加在 mapWindowSize 档位之上）
     @Published var windowScale: Double {
@@ -546,15 +512,6 @@ final class AppSettings: ObservableObject {
     @Published var dialFaceScale: Double {
         didSet { UserDefaults.standard.set(dialFaceScale, forKey: "gpstracker.dialFaceScale") }
     }
-    /// 【v2.4.0】网页皮肤开关：车速表页用 WebView 显示换肤台 embed 皮肤（横屏全屏）
-    @Published var webSkinEnabled: Bool {
-        didSet { UserDefaults.standard.set(webSkinEnabled, forKey: "gpstracker.webSkinEnabled") }
-    }
-    /// 【v2.4.0】网页皮肤当前套系 id（如 set_console / set_xusong）
-    @Published var webSkinPreset: String {
-        didSet { UserDefaults.standard.set(webSkinPreset, forKey: "gpstracker.webSkinPreset") }
-    }
-
     private init() {
         let raw = UserDefaults.standard.string(forKey: "gpstracker.unit") ?? SpeedUnit.kmh.rawValue
         unit = SpeedUnit(rawValue: raw) ?? .kmh
@@ -589,17 +546,6 @@ final class AppSettings: ObservableObject {
         signalWarnEnabled = (UserDefaults.standard.object(forKey: "gpstracker.signalWarn") as? Bool) ?? true
         // 【v2.18.52】旧系统流畅模式：iOS 15/16 默认开，新系统默认关；用户手动设置优先
         smoothPerformanceEnabled = (UserDefaults.standard.object(forKey: "gpstracker.smoothPerf") as? Bool) ?? Self.isLegacySystem
-        // v2.18.39：桌面宠物选项已移除，强制关闭（忽略旧持久化值，didSet 会写回 false）
-        petFaceEnabled = false
-        UserDefaults.standard.set(false, forKey: "gpstracker.petFace")
-        let pstyle = UserDefaults.standard.string(forKey: "gpstracker.petStyle") ?? "robot"
-        petFaceStyle = (pstyle == "cat") ? "cat" : "robot"
-        let psize = UserDefaults.standard.double(forKey: "gpstracker.petSize")
-        petFaceSize = psize > 0 ? psize : 0.52
-        // 【v2.18.30】QQ 宠物式行为开关，均默认开
-        petAutoEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petAuto") as? Bool) ?? true
-        petStatsEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petStats") as? Bool) ?? true
-        petBubblesEnabled = (UserDefaults.standard.object(forKey: "gpstracker.petBubbles") as? Bool) ?? true
         // 【v2.18.31】苹果车机风主题默认关
         carMachineEnabled = (UserDefaults.standard.object(forKey: "gpstracker.carMachine") as? Bool) ?? false
         // 【v2.18.43】六时段山水天空主题默认开（仅车机风下渲染）
@@ -702,9 +648,6 @@ final class AppSettings: ObservableObject {
             windowShapeOverride = WindowShape(rawValue: wsRaw)
         } else { windowShapeOverride = nil }
         immersiveTransparent = UserDefaults.standard.bool(forKey: "gpstracker.immersiveTransparent")
-        // v2.18.39：深色游戏氛围选项已移除，强制关闭（忽略旧持久化值）
-        darkGameMode = false
-        UserDefaults.standard.set(false, forKey: "gpstracker.darkGameMode")
         // 【v2.8.1 调亮白天】强制夜间地图默认关闭（跟随本地时间自动切日夜）
         if let fnm = UserDefaults.standard.object(forKey: "gpstracker.forceNightMap") as? Bool {
             forceNightMap = fnm
@@ -729,9 +672,6 @@ final class AppSettings: ObservableObject {
         } else {
             dialFrameEnabled = true
         }
-        // v2.18.39：律动感选项已移除，强制静止 off（忽略旧持久化值）
-        rhythm = "off"
-        UserDefaults.standard.set("off", forKey: "gpstracker.rhythm")
         // v2.1.5：开窗微调、已删除皮肤
         let wsRaw = UserDefaults.standard.double(forKey: "gpstracker.windowScale")
         windowScale = wsRaw > 0 ? min(1.4, max(0.6, wsRaw)) : 1.0
@@ -767,11 +707,6 @@ final class AppSettings: ObservableObject {
         dialOuterScale = osRaw > 0 ? min(1.5, max(0.5, osRaw)) : 1.0
         let fsRaw = UserDefaults.standard.double(forKey: "gpstracker.dialFaceScale")
         dialFaceScale = fsRaw > 0 ? min(1.5, max(0.5, fsRaw)) : 1.0
-        // 【v2.7.0】彻底取消网页皮肤：无论历史值，一律强制关闭，回归原生表盘
-        // （旧版本 webSkinEnabled 曾为 true，横屏时 WebView 盖住原生表盘，导致红蓝掌机导入看不到效果）
-        webSkinEnabled = false
-        UserDefaults.standard.set(false, forKey: "gpstracker.webSkinEnabled")
-        webSkinPreset = UserDefaults.standard.string(forKey: "gpstracker.webSkinPreset") ?? "set_console"
         // 【v2.18.60】手动限速兜底默认关，默认档 80
         manualSpeedLimitEnabled = (UserDefaults.standard.object(forKey: "gpstracker.manualLimitOn") as? Bool) ?? false
         let ml = UserDefaults.standard.integer(forKey: "gpstracker.manualLimit")
@@ -859,24 +794,6 @@ final class AppSettings: ObservableObject {
     var currentDecorDoc: DecorDoc? {
         CustomSkinManager.shared.skin?.decorDoc
     }
-
-    // MARK: - 【v2.18.30】宠物皮肤接口：皮肤显式值优先，否则 App 全局设置
-    private func petFlag(_ raw: String?, app: Bool) -> Bool {
-        guard let s = raw?.lowercased(), !s.isEmpty else { return app }
-        if s == "0" || s == "off" || s == "false" { return false }
-        if s == "1" || s == "on" || s == "true" { return true }
-        return app
-    }
-    var petAutoEffective: Bool { petFlag(CustomSkinManager.shared.skin?.petAuto, app: petAutoEnabled) }
-    var petStatsEffective: Bool { petFlag(CustomSkinManager.shared.skin?.petStats, app: petStatsEnabled) }
-    var petBubblesEffective: Bool { petFlag(CustomSkinManager.shared.skin?.petBubbles, app: petBubblesEnabled) }
-    /// 宠物位置（相对左盘中心的盘半径倍数），皮肤显式值优先
-    var petPosXEffective: Double { CustomSkinManager.shared.skin?.petX ?? -0.50 }
-    var petPosYEffective: Double { CustomSkinManager.shared.skin?.petY ?? 0.62 }
-    /// 宠物主题色 hex（空=按样式默认）
-    var petColorEffective: String { CustomSkinManager.shared.skin?.petColor ?? "" }
-    /// 宠物自定义台词（皮肤包提供）
-    var petLinesEffective: [String] { CustomSkinManager.shared.skin?.petLines ?? [] }
 
     /// 【v2.2.1】背景交互：点击开窗外的氛围区，循环切换下一套内置成套皮肤。
     /// 跳过用户已删除的皮肤；网址皮肤(非内置)则从第一套开始。即时生效，无需重启。

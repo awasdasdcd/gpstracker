@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import CoreLocation
 import Combine
 import CoreMotion
@@ -52,6 +53,33 @@ final class LocationService: NSObject, ObservableObject {
     @Published var denied = false
     /// 【v2.18.25】GPS 信号等级（界面据此主动提示信号弱，解决"速度卡住不知为何"的困惑）
     @Published var signalLevel: GPSSignalLevel = .none
+
+    // MARK: - 【v2.18.62】权限与后台续航自检（全部读系统真实状态，无假接口）
+
+    var authorizationTitle: String {
+        switch manager.authorizationStatus {
+        case .authorizedAlways: return "始终允许"
+        case .authorizedWhenInUse: return "仅使用期间"
+        case .denied: return "已拒绝"
+        case .restricted: return "受限制"
+        case .notDetermined: return "未决定"
+        @unknown default: return "未知"
+        }
+    }
+    var isAlwaysAuthorized: Bool { manager.authorizationStatus == .authorizedAlways }
+    /// 精确位置开关：关闭时系统把精度降到公里级，车速与里程会明显失真
+    var isFullAccuracy: Bool {
+        if #available(iOS 14.0, *) { return manager.accuracyAuthorization == .fullAccuracy }
+        return true
+    }
+    /// 系统「后台 App 刷新」是否可用
+    var isBackgroundRefreshAvailable: Bool {
+        UIApplication.shared.backgroundRefreshStatus == .available
+    }
+    func openSystemSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+    }
 
     private let manager = CLLocationManager()
     private var lastLocation: CLLocation?
@@ -128,6 +156,12 @@ final class LocationService: NSObject, ObservableObject {
     private var lastValidSpeedKmh: Double = 0
     /// 【v2.18.61】已补偿到的 GPS 时间戳（纪元秒）：弱信号与恢复首点之间不重算、不漏算
     private var compensatedUntil: TimeInterval = 0
+    /// 【v2.18.62】弱信号/隧道补偿进行中：记录起点与起始速度，供恢复时平滑衔接
+    private var compensatingSince: TimeInterval = 0
+    private var compensationBaseSpeedKmh: Double = 0
+    /// 【v2.18.62】补偿统计（供高级与诊断面板查看）
+    private(set) var compensationCount: Int = 0
+    private(set) var lastCompensationSeconds: TimeInterval = 0
 
     private override init() {
         super.init()
@@ -196,6 +230,8 @@ final class LocationService: NSObject, ObservableObject {
         // 【v2.18.59】停止时复位隧道补偿/IMU 状态，避免残留旧速度被误用
         lastValidSpeedKmh = 0
         compensatedUntil = 0
+        compensatingSince = 0
+        compensationBaseSpeedKmh = 0
         imuMoving = false
         launchAccelFrames = 0
         lastLocation = nil
@@ -296,6 +332,27 @@ final class LocationService: NSObject, ObservableObject {
         }
     }
 
+    /// 【v2.18.62】连续自适应噪声地板：消除旧版 15km/h 处「1.2m→8m」阶跃，
+    /// 速度 10→55km/h 平滑过渡；低速收紧保里程，高速按精度放大抗漂移。
+    /// 里程累计与位移算速共用本函数，保证两者口径一致。
+    private func adaptiveNoiseFloor(accuracy: Double, speedKmh: Double) -> Double {
+        let ha = accuracy.isFinite ? max(0, accuracy) : 50
+        let s = min(1.0, max(0.0, (speedKmh - 10.0) / 45.0))
+        let coeff = 0.03 + 0.17 * s
+        let cap = 1.2 + 6.8 * s
+        return min(cap, max(0.45, ha * coeff))
+    }
+
+    /// 【v2.18.62】标记进入弱信号/隧道补偿，供速度衰减与恢复衔接使用（主线程调用）
+    private func markCompensation(now: TimeInterval, speed: Double) {
+        if compensatingSince == 0 {
+            compensatingSince = now
+            compensationBaseSpeedKmh = speed
+            compensationCount += 1
+        }
+        lastCompensationSeconds = max(lastCompensationSeconds, now - compensatingSince)
+    }
+
     /// 上次定位到现在的位移（公里），用于累计里程
     /// 【v2.18.15】加噪声地板：静止时 GPS 每点 0.2~0.5m 漂移不再虚增里程
     func consumeDeltaKm(current: CLLocation) -> Double {
@@ -303,14 +360,8 @@ final class LocationService: NSObject, ObservableObject {
         guard let prev = lastLocation else { return 0 }
         let dist = current.distance(from: prev)
         let dt = current.timestamp.timeIntervalSince(prev.timestamp)
-        // 【v2.18.58】按当前车速自适应噪声地板：原先固定 accuracy*0.2 在精度 30~50m 时
-        // 地板达 6~10m，堵车/低速跟车每秒位移不足 1m 会被整段判 0，里程明显少算。
-        // 低速（<15km/h）收紧地板并封顶 1.2m，高速仍按精度放大抗漂移、封顶 8m；
-        // 静止漂移仍被 0.5m 下限与静止锁挡住，不虚增里程。
         let vKmh = current.speed >= 0 ? current.speed * 3.6 : 0
-        let slow = vKmh < 15
-        let noiseFloor = min(slow ? 1.2 : 8.0,
-                             max(0.5, Double(current.horizontalAccuracy) * (slow ? 0.03 : 0.20)))
+        let noiseFloor = adaptiveNoiseFloor(accuracy: current.horizontalAccuracy, speedKmh: vKmh)
 
         // 【v2.18.20 优化④】隧道/丢星补偿：GPS 丢失 >5s 时系统旧逻辑直接丢弃，
         // 长隧道十几秒会少算里程。这里改用速度积分补：用丢星前后的平均速度 × 时长估算。
@@ -319,6 +370,9 @@ final class LocationService: NSObject, ObservableObject {
         // 【v2.18.61】弱信号段可能已按末速补过里程，用 compensatedUntil 对齐起点，
         // 保证「弱信号→恢复」整个过程只补一次，既不重复也不留空档。
         if dt > 5.0 {
+            if !self.isStationary, lastValidSpeedKmh > 15 {
+                markCompensation(now: current.timestamp.timeIntervalSince1970, speed: lastValidSpeedKmh)
+            }
             let start = max(prev.timestamp.timeIntervalSince1970, compensatedUntil)
             let gap = current.timestamp.timeIntervalSince1970 - start
             let v0 = lastValidSpeedKmh
@@ -349,6 +403,11 @@ final class LocationService: NSObject, ObservableObject {
             let start = max(fallback, self.compensatedUntil)
             let gap = now - start
             guard gap > 0 else { return }
+            if !self.isStationary, self.lastValidSpeedKmh > 15 {
+                self.markCompensation(now: now, speed: self.lastValidSpeedKmh)
+                let decayed = max(0, self.compensationBaseSpeedKmh - max(0, now - self.compensatingSince) * 2.0)
+                self.smoothed = min(self.smoothed, decayed)
+            }
             if gap > 5.0, gap <= 120.0, !self.isStationary, self.lastValidSpeedKmh > 15 {
                 let comp = min(self.lastValidSpeedKmh * 0.88 * gap / 3600.0, 3.0)
                 self.compensatedUntil = now
@@ -494,7 +553,8 @@ extension LocationService: CLLocationManagerDelegate {
             let dt = loc.timestamp.timeIntervalSince(prev.timestamp)
             if dt >= 0.2 && dt <= 3.0 {
                 let dist = loc.distance(from: prev)
-                let noiseFloor = max(0.6, loc.horizontalAccuracy * 0.25)
+                let refSpeed = gpsSpeed >= 0 ? gpsSpeed : self.smoothed
+                let noiseFloor = adaptiveNoiseFloor(accuracy: loc.horizontalAccuracy, speedKmh: refSpeed)
                 let effectiveDist = dist > noiseFloor ? (dist - noiseFloor) : 0
                 if accuracyOK {
                     speedWindow.append((loc.timestamp.timeIntervalSince1970, effectiveDist))
@@ -588,6 +648,12 @@ extension LocationService: CLLocationManagerDelegate {
         self.applyPowerMode(isStationary: self.isStationary)
 
         DispatchQueue.main.async {
+            // 【v2.18.62】补偿期间遇到精度不足的点：速度按 2km/h/s 缓慢衰减，避免长时间冻结旧速
+            if self.compensatingSince > 0 && !accuracyOK {
+                let gap = max(0, loc.timestamp.timeIntervalSince1970 - self.compensatingSince)
+                let decayed = max(0, self.compensationBaseSpeedKmh - gap * 2.0)
+                self.smoothed = self.isStationary ? 0 : min(self.smoothed, decayed)
+            }
             // 【v2.18.15】精度 EMA 平滑：精度好时跟得快、差时稳住，避免数字狂跳
             let ha = loc.horizontalAccuracy
             if !self.accuracyInit {
@@ -665,15 +731,32 @@ extension LocationService: CLLocationManagerDelegate {
             if self.isStationary { kmh = 0 }
             if kmh > 260 { kmh = 260 }               // 异常跳点封顶
 
+            // 【v2.18.62】定位衔接：弱信号/隧道补偿期间速度按 2km/h/s 缓慢衰减，
+            // 不再长时间冻结旧速；GPS 恢复时以衰减后的补偿速度为起点、收紧首帧跳变，
+            // 2~3 秒内平滑追上实测速度，消除出隧道/高架下瞬间跳速。
+            let spdT = loc.timestamp.timeIntervalSince1970
+            var recovering = false
+            if self.compensatingSince > 0 {
+                let gap = max(0, spdT - self.compensatingSince)
+                let decayed = max(0, self.compensationBaseSpeedKmh - gap * 2.0)
+                if self.isStationary || kmh == 0 {
+                    self.smoothed = 0
+                } else {
+                    self.smoothed = min(self.smoothed, decayed)
+                }
+                recovering = gap <= 10.0
+                self.compensatingSince = 0
+                self.compensationBaseSpeedKmh = 0
+            }
             // 【v2.18.57】跳变抑制放宽：原上限 12km/h/s 会误伤大马力车真实急加速
             // （0-100km/h 约 3s ≈ 33km/h/s），提到 20km/h/s；减速 28km/h/s 仍留足急刹余量。
-            // 单点 GPS 跳变（隧道出口、多路径反射）依旧被截断，不带动表盘猛跳。
-            let spdT = loc.timestamp.timeIntervalSince1970
+            // 恢复首帧额外收紧并以固定 dt=0.4 计算，避免补偿数十秒后跳过抑制猛跳。
             if !self.isStationary, kmh > 0, self.smoothed > 0, self.lastSpeedTick > 0 {
-                let dt = spdT - self.lastSpeedTick
+                let rawDt = spdT - self.lastSpeedTick
+                let dt = recovering ? 0.4 : rawDt
                 if dt > 0 && dt < 2.0 {
-                    let riseCap = 20.0 * dt + 4.0    // 加速：兼容真实急加速
-                    let fallCap = 28.0 * dt + 6.0    // 减速：允许急刹
+                    let riseCap = (recovering ? 14.0 : 20.0) * dt + 4.0
+                    let fallCap = (recovering ? 18.0 : 28.0) * dt + (recovering ? 4.0 : 6.0)
                     if kmh > self.smoothed + riseCap { kmh = self.smoothed + riseCap }
                     if kmh < self.smoothed - fallCap { kmh = max(0, self.smoothed - fallCap) }
                 }
@@ -817,6 +900,8 @@ extension LocationService: CLLocationManagerDelegate {
                 self.authorized = false
                 self.signalLevel = .none
             }
+            // 精确位置开关变化不会改变 authorized，主动通知 UI 重算自检状态
+            self.objectWillChange.send()
         }
     }
 

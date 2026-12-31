@@ -100,14 +100,12 @@ struct SettingsView: View {
         } message: {
             Text("只从皮肤库移除，不影响当前正在使用的皮肤；把 zip 重新放进「皮肤包」文件夹可再次导入。")
         }
-        // 【v2.11.2】相册选壁纸：选完立即落盘 + 关掉遮挡壁纸的深色游戏层 + 清缓存，即时生效
+        // 【v2.11.2】相册选壁纸：选完立即落盘 + 清缓存，即时生效
         .sheet(isPresented: $showWallpaperPicker) {
             WallpaperPicker(pickedImage: $pickedWallpaper) { img in
                 wallpaper.save(img)
-                // 红蓝掌机的深色游戏层会盖住相册壁纸，自动关掉让壁纸露出来
-                if settings.darkGameMode { settings.darkGameMode = false }
                 SkinWallpaper.clearCache()
-                skinMessage = "相册壁纸已设置，立即生效（已关闭遮挡壁纸的深色游戏层）"
+                skinMessage = "相册壁纸已设置，立即生效"
                 skinVersion += 1
             }
         }
@@ -332,44 +330,6 @@ struct SettingsView: View {
         }
     }
 
-    /// 内置皮肤库网格（v2.0.4）：展示从网址提取的全部预设，点选即套用。
-    /// v2.1.5：长按可删除（持久化），标题显示当前可用数。
-    /// 【v2.4.0】网页皮肤套系列表（换肤台 id → 中文名）
-    /// 【v2.4.3】id 全部按网页 PRESETS 实际键名校准：
-    /// 之前 set_classic / set_blossom / set_cyber / set_lava / set_aurora 在页面里根本不存在，
-    /// 点选后 setSkin 返回 false，界面毫无反应 —— 用户以为"链接还是不行"。
-    private static let webSkinOptions: [(key: String, name: String)] = [
-        ("set_console", "红蓝掌机"), ("set_xusong", "许嵩星海"),
-        ("set_dunhuang", "敦煌藻井"), ("set_platinum", "铂金流光"),
-        ("set_energy", "星环能量"), ("set_track", "赛道红区"),
-        ("set_memphis", "青瓷玉润"), ("set_steampunk", "曜石黑金"),
-        ("set_cyberguofeng", "赛博国潮"), ("set_mecha", "机甲夜景"),
-        ("set_future", "未来全息"), ("galaxy", "星河银河"),
-        ("classic", "暖金经典"), ("blossom", "粉紫萌系")
-    ]
-
-    private static var webSkinValidIDs: Set<String> {
-        Set(webSkinOptions.map { $0.key })
-    }
-
-    @ViewBuilder
-    private func webSkinOptionCell(_ opt: (key: String, name: String)) -> some View {
-        let sel = settings.webSkinPreset == opt.key
-        Button {
-            settings.webSkinPreset = opt.key
-        } label: {
-            Text(opt.name)
-                .font(.system(size: 11, weight: sel ? .bold : .medium))
-                .foregroundColor(sel ? .black : Theme.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: 30)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(sel ? Theme.cyan : Color.white.opacity(0.06)))
-        }
-        .buttonStyle(.plain)
-    }
-
     /// 【v2.18.61】清理 v2.7.0 已废弃的网页皮肤分区（保留网址换肤导入，见 webSkinImportSection）
 
     private var skinLibrarySection: some View {
@@ -511,22 +471,16 @@ struct SettingsView: View {
                     Toggle("", isOn: $settings.forceNightMap)
                         .labelsHidden().tint(Theme.cyan)
                 }
-                // 【v2.8.1 / v2.17.2】掌机角色·金币（自绘分段，修复点不动）
-                tuneRow(icon: "figure.walk", title: "掌机角色·金币") {
-                    SegmentedTune(options: [("关闭", 0), ("静态", 1), ("动态", 2)],
-                                  selection: $settings.consoleSpriteMode, width: 170)
-                }
-
                 // v2.1.4：表盘外装饰框（参考图那圈彩色描边+控制点）
                 tuneRow(icon: "square.dashed", title: "表盘装饰框") {
                     Toggle("", isOn: $settings.dialFrameEnabled)
                         .labelsHidden().tint(Theme.cyan)
                 }
 
-                // 【v2.2.9 / v2.17.2】音乐盘边框样式：无 / 经典描边 / 音律跳动（自绘分段，修复点不动）
+                // 【v2.2.9 / v2.18.62】音乐盘边框样式：无 / 经典描边
                 tuneRow(icon: "waveform", title: "音乐边框") {
                     SegmentedTune(options: [
-                        ("无", 0), ("经典", 1), ("音律跳动", 2)
+                        ("无", 0), ("经典", 1)
                     ], selection: $settings.musicFrameStyle, width: 200)
                 }
 
@@ -1829,8 +1783,64 @@ struct SettingsView: View {
     }
     }
 
+    /// 【v2.18.62】权限与后台续航自检：全部读取系统真实状态，缺项可一键跳系统设置
+    private var permissionDiagnosticsSection: some View {
+        section("定位与后台续航自检") {
+            HStack {
+                label("hand.raised.fill", "定位权限")
+                Spacer()
+                Text(loc.authorizationTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(loc.authorized ? Theme.green : Theme.orange)
+            }
+            Divider().background(Theme.stroke)
+            HStack {
+                label("scope", "精确位置")
+                Spacer()
+                Text(loc.isFullAccuracy ? "已开启" : "已关闭（车速会失真）")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(loc.isFullAccuracy ? Theme.green : Theme.orange)
+            }
+            Divider().background(Theme.stroke)
+            HStack {
+                label("arrow.clockwise.icloud", "后台 App 刷新")
+                Spacer()
+                Text(loc.isBackgroundRefreshAvailable ? "可用" : "已关闭（后台可能中断）")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(loc.isBackgroundRefreshAvailable ? Theme.green : Theme.orange)
+            }
+            Divider().background(Theme.stroke)
+            HStack {
+                label("waveform.path.ecg", "弱信号补里程")
+                Spacer()
+                Text(loc.compensationCount > 0
+                     ? "触发 \(loc.compensationCount) 次 · 最长 \(Int(loc.lastCompensationSeconds)) 秒"
+                     : "未触发")
+                    .font(.system(size: 11)).foregroundColor(Theme.textDim)
+            }
+            if loc.denied || !loc.isFullAccuracy || !loc.isBackgroundRefreshAvailable
+                || (settings.backgroundLocationEnabled && !loc.isAlwaysAuthorized) {
+                Button {
+                    loc.openSystemSettings()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 12))
+                        Text("去系统设置修正")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundColor(Theme.cyan)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 2)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     @ViewBuilder
     private var settingsSystem: some View {
+                permissionDiagnosticsSection
                 section("后台音乐") {
                     HStack {
                         label("dot.radiowaves.left.and.right", "读取播放信息")

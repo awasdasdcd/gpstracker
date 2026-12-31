@@ -948,7 +948,6 @@ final class CustomSkinManager: ObservableObject {
         guard let preset = SkinLibrary.preset(forKey: resolved) else { return false }
 
         let st = AppSettings.shared
-        st.webSkinEnabled = false                        // 关键：退出 WebView，回到真实地图原生表盘
         st.windowShapeOverride = nil                     // 清掉旧手动覆盖，让开窗跟随该套系
         apply(preset: preset)                            // 内部 applyDynamicEffects 会设 rhythm/needleFx/开窗形状
         return true

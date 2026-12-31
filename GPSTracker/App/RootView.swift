@@ -146,7 +146,7 @@ struct RootView: View {
                     }
                 }
 
-                if location.denied { permissionBanner }
+                if permissionIssue != nil { permissionBanner }
 
                 // 【v2.11.1】外部文件导入结果横幅（zip → 用本 App 打开）
                 if !skinMgr.externalImportNotice.isEmpty {
@@ -269,8 +269,6 @@ struct RootView: View {
         overSpeed.update(overSpeed: cruise.isOverSpeed, speed: spd, limit: cruise.effectiveSpeedLimit ?? 0)
         // 2.5) 【v2.18.26】动态特效事件源（纯视觉，只读速度与事件）
         dynFx.update(speed: location.speedKmh, isOverSpeed: cruise.isOverSpeed, moving: stats.moving)
-        // 2.6) 【v2.18.30】宠物行为速度注入（纯视觉，用于台词分档/高速躲角落）
-        PetBehaviorService.shared.update(speed: location.speedKmh)
         // 3) 行程记录：移动中持续写快照；静止时落盘一段
         if stats.moving {
             trips.update(distanceKm: stats.distanceKm, durationSec: stats.duration,
@@ -784,17 +782,34 @@ struct RootView: View {
         }
     }
 
+    /// 【v2.18.62】权限与后台续航自检：只在会真实影响测速/里程时提示
+    private var permissionIssue: String? {
+        if location.denied { return "定位权限被拒绝，车速与里程无法记录" }
+        if !location.isFullAccuracy { return "已关闭「精确位置」，定位降到公里级，车速和里程会失真" }
+        if settings.backgroundLocationEnabled && !location.isAlwaysAuthorized {
+            return "已开后台续里程，但定位不是「始终允许」，锁屏后会中断"
+        }
+        return nil
+    }
+
     private var permissionBanner: some View {
         VStack {
             HStack(spacing: 10) {
-                Image(systemName: "location.slash.fill")
-                Text("定位权限被拒绝，请到 设置 → 隐私 → 定位服务 中允许本 App")
-                    .font(.system(size: 13, weight: .medium))
+                Image(systemName: "exclamationmark.triangle.fill")
+                Text(permissionIssue ?? "")
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(2)
+                Button("去设置") { location.openSystemSettings() }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color.white))
             }
             .foregroundColor(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(Capsule().fill(Theme.red.opacity(0.9)))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(Capsule().fill(Theme.orange.opacity(0.94)))
             .padding(.top, 12)
             Spacer()
         }
