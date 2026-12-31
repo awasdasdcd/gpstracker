@@ -909,8 +909,83 @@ struct SettingsView: View {
                 Toggle("", isOn: $settings.hudMirrorEnabled)
                     .labelsHidden().tint(Theme.cyan)
             }
-            Text("纯黑底 + 水平镜像单个大字，放仪表台经前挡玻璃反射读数；进入自动常亮并拉满亮度，退出恢复原值。车速表页右上角「HUD」也可一键进入")
+            Text("纯黑底 + 单个大字，放仪表台经前挡玻璃反射读数；进入自动常亮并拉满亮度，退出恢复原值。车速表页右上角「HUD」一键进入，HUD 顶部可直接切镜像/配色/字号")
                 .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+            if settings.hudMirrorEnabled {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        label("arrow.left.and.right", "镜像大字（反射式）")
+                        Spacer()
+                        Toggle("", isOn: $settings.hudMirrorText)
+                            .labelsHidden().tint(Theme.cyan)
+                    }
+                    Text("手机平放仪表台靠前挡反射时开；支架竖立直视时关，避免字反了")
+                        .font(.system(size: 9.5)).foregroundColor(Theme.textFaint)
+
+                    HStack(spacing: 6) {
+                        Text("大字配色").font(.system(size: 11)).foregroundColor(Theme.textDim)
+                        Spacer()
+                        ForEach(["纯白", "琥珀", "冷绿"], id: \.self) { c in
+                            let idx = ["纯白", "琥珀", "冷绿"].firstIndex(of: c) ?? 0
+                            let selected = settings.hudColorMode == idx
+                            Button {
+                                settings.hudColorMode = idx
+                            } label: {
+                                Text(c)
+                                    .font(.system(size: 10, weight: selected ? .bold : .medium))
+                                    .foregroundColor(selected ? .black : Theme.text)
+                                    .padding(.horizontal, 9).padding(.vertical, 5)
+                                    .background(RoundedRectangle(cornerRadius: 7)
+                                        .fill(selected ? Theme.cyan : Color.white.opacity(0.07)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        Text("字号").font(.system(size: 11)).foregroundColor(Theme.textDim)
+                        Spacer()
+                        ForEach(["标准", "大", "特大"], id: \.self) { c in
+                            let idx = ["标准", "大", "特大"].firstIndex(of: c) ?? 0
+                            let selected = settings.hudSizeStep == idx
+                            Button {
+                                settings.hudSizeStep = idx
+                            } label: {
+                                Text(c)
+                                    .font(.system(size: 10, weight: selected ? .bold : .medium))
+                                    .foregroundColor(selected ? .black : Theme.text)
+                                    .padding(.horizontal, 9).padding(.vertical, 5)
+                                    .background(RoundedRectangle(cornerRadius: 7)
+                                        .fill(selected ? Theme.cyan : Color.white.opacity(0.07)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text("大字上下位置").font(.system(size: 11)).foregroundColor(Theme.textDim)
+                            Spacer()
+                            Text(String(format: "%+.0f%%", settings.hudVerticalOffset * 100))
+                                .font(.system(size: 10, design: .monospaced)).foregroundColor(Theme.textFaint)
+                        }
+                        Slider(value: $settings.hudVerticalOffset, in: -0.15...0.15, step: 0.01)
+                            .tint(Theme.cyan)
+                    }
+
+                    HStack {
+                        label("speedometer", "显示限速小角标")
+                        Spacer()
+                        Toggle("", isOn: $settings.hudShowLimit)
+                            .labelsHidden().tint(Theme.cyan)
+                    }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.04)))
+
+                Divider().background(Theme.stroke)
+            }
 
             Divider().background(Theme.stroke)
 
@@ -920,7 +995,7 @@ struct SettingsView: View {
                 Toggle("", isOn: $settings.adaptiveDensityEnabled)
                     .labelsHidden().tint(Theme.cyan)
             }
-            Text("≥80 km/h 自动收敛装饰/音乐/天气，只留车速与限速环；<20 km/h 或停车展开行车电脑摘要；弱信号与超速始终前置。主盘左右滑可在经典/雷达/数字屏三套盘面间快速切换")
+            Text("≥80 km/h 自动收敛装饰/音乐/天气，只留车速与限速环；<20 km/h 或停车展开行车电脑摘要；弱信号与超速始终前置。换肤/换盘面请点车速表页右上角「皮肤」，不再用左右快滑，避免误触")
                 .font(.system(size: 10)).foregroundColor(Theme.textFaint)
         }
     }

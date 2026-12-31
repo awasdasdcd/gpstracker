@@ -61,8 +61,6 @@ struct SpeedometerView: View {
     @State private var dragStartOffsetX: Double = 0
     /// 【v2.1.3】本次拖动作用于右盘（音乐）还是左盘（车速），按拖动起点落在左/右半屏判断
     @State private var dragIsRight = false
-    /// 【v2.18.65】主盘左右滑快速切换常用盘面：与上下拖动调位置区分
-    @State private var quickSwipeDone = false
 
     /// 【v2.18.65】定位可信状态：只在异常（搜星/推算/GPS弱）时前置，正常行驶零干扰
     private var trustNote: String {
@@ -394,9 +392,8 @@ struct SpeedometerView: View {
                         if abs(gestureScale - 1.0) > 0.001 { return }
                         // 【v2.1.9】起手点落在开窗内时交给开窗交互（调大小），不移动表盘
                         if isInWindow(g.startLocation, geo.size) { return }
-                        // 【v2.18.65】左右水平快滑 = 切 3 套常用盘面（经典/雷达/数字屏），
-                        // 不再挪动表盘；垂直/斜向滑动仍走原来的双盘位置调节。
-                        if quickSwipeDone { return }
+                        // 【v2.18.66】取消左右快滑换盘面：任何方向单指拖动都只调双盘位置，
+                        // 换肤/换盘面改走右上角「皮肤」面板点选，避免驾驶中误触换走盘面。
                         settings.isLiveTransforming = true
                         if dragStartY == 0 && dragStartX == 0 {
                             dragStartY = g.startLocation.y
@@ -411,14 +408,6 @@ struct SpeedometerView: View {
                                 dragStartOffsetX = settings.dialOffsetX
                             }
                         }
-                        if abs(g.translation.width) > 60,
-                           abs(g.translation.width) > abs(g.translation.height) * 1.5 {
-                            settings.cycleQuickDialStyle(g.translation.width < 0 ? 1 : -1)
-                            quickSwipeDone = true
-                            dragStartY = 0; dragStartX = 0
-                            settings.isLiveTransforming = false
-                            return
-                        }
                         let dy = (g.location.y - dragStartY) / geo.size.height
                         let ddx = (g.location.x - dragStartX) / geo.size.width
                         let newY = min(0.22, max(-0.22, dragStartOffset + Double(dy)))
@@ -432,7 +421,6 @@ struct SpeedometerView: View {
                         }
                     }
                     .onEnded { _ in
-                        quickSwipeDone = false
                         dragStartY = 0; dragStartX = 0
                         settings.commitDialTransforms()
                     }

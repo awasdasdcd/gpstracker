@@ -44,6 +44,8 @@ struct RootView: View {
     @ObservedObject private var mapCtl = MapController.shared
     @State private var tab: MainTab = .speedometer
     @State private var showNaviSearch = false
+    /// 【v2.18.66】主盘页快捷换肤浮层（点按进入，替代误触的快滑换盘面）
+    @State private var showQuickSkin = false
     /// 【v2.18.10 崩溃修复 · iOS 15】开屏 SplashView 内部有数十个定时器 + withAnimation
     /// 驱动进度条/透明度，持续触发视图树重算。iOS 15 上这与底层 UIViewRepresentable 的
     /// environment 更新叠加会触发 swift_dynamicCast fatalError，故 iOS 15 直接跳过开屏。
@@ -170,6 +172,13 @@ struct RootView: View {
                     .transition(.opacity)
                 }
 
+                // 【v2.18.66】主盘快捷换肤浮层
+                if showQuickSkin {
+                    QuickSkinSheet { showQuickSkin = false }
+                        .environmentObject(settings)
+                        .zIndex(90)
+                }
+
                 // 【v2.18.65】挡风玻璃 HUD 顶层覆盖：屏蔽地图/滤镜/按钮，只保留镜像大字
                 if settings.hudMirrorEnabled {
                     WindshieldHUDView {
@@ -215,6 +224,8 @@ struct RootView: View {
             }
             .onAppear {
                 Diagnostics.shared.write("root: appeared")
+                // 【v2.18.66】若上次在 HUD 中被系统杀进程，恢复原屏幕亮度并关闭 HUD 标记
+                WindshieldHUDView.recoverIfInterrupted(settings: settings)
                 location.start()
                 cruise.configureIfNeeded()
                 refreshWeatherIfPossible()
@@ -655,6 +666,23 @@ struct RootView: View {
         VStack {
             HStack(spacing: 8) {
                 Spacer()
+                // 【v2.18.66】主盘一键换肤（点按浮层，不用手势避免误触）
+                Button { showQuickSkin = true } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "paintbrush.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("皮肤")
+                            .font(.system(size: 12, weight: .heavy))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 9)
+                    .background(Capsule().fill(Color.black.opacity(0.62)))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(true)
+
                 // 【v2.18.65】开车前一键进挡风玻璃 HUD（镜像大字）
                 Button { settings.hudMirrorEnabled = true } label: {
                     HStack(spacing: 4) {
@@ -664,7 +692,7 @@ struct RootView: View {
                             .font(.system(size: 12, weight: .heavy))
                     }
                     .foregroundColor(.white)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 9)
                     .background(Capsule().fill(Color.black.opacity(0.62)))
                     .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.8))

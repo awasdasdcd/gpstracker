@@ -262,15 +262,35 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// 【v2.18.65】主盘左右滑快速切换的 3 套常用盘面
-    private static let quickDialCycle: [DialStyle] = [.classic, .radar, .hud]
+    /// 【v2.18.66】挡风玻璃 HUD 参数：镜像/正读、配色、字号、垂直位置、限速角标。
+    /// 手机平放仪表台靠前挡反射时开镜像；支架竖立直视时关镜像。
+    @Published var hudMirrorText: Bool {
+        didSet { UserDefaults.standard.set(hudMirrorText, forKey: "gpstracker.hudMirrorText") }
+    }
+    /// HUD 大字配色：0=纯白 1=琥珀（夜间低眩光） 2=冷绿（反射式 HUD 常用）
+    @Published var hudColorMode: Int {
+        didSet { UserDefaults.standard.set(hudColorMode, forKey: "gpstracker.hudColorMode") }
+    }
+    /// HUD 字号档位：0=标准 1=大 2=特大
+    @Published var hudSizeStep: Int {
+        didSet { UserDefaults.standard.set(hudSizeStep, forKey: "gpstracker.hudSizeStep") }
+    }
+    /// HUD 大字垂直偏移（-0.15 ~ +0.15，按屏高比例），适配不同车型挡风玻璃高度
+    @Published var hudVerticalOffset: Double {
+        didSet { UserDefaults.standard.set(hudVerticalOffset, forKey: "gpstracker.hudVOffset") }
+    }
+    /// HUD 顶部限速小角标（不镜像，避免重影）
+    @Published var hudShowLimit: Bool {
+        didSet { UserDefaults.standard.set(hudShowLimit, forKey: "gpstracker.hudShowLimit") }
+    }
 
-    /// 左右滑动切换常用盘面；dir>0 下一套、dir<0 上一套
-    func cycleQuickDialStyle(_ dir: Int) {
-        let list = Self.quickDialCycle
-        let idx = list.firstIndex(of: dialStyle) ?? 0
-        let next = (idx + (dir >= 0 ? 1 : list.count - 1)) % list.count
-        dialStyle = list[next]
+    /// HUD 大字主色（超速由视图强制转红）
+    var hudPrimaryColor: Color {
+        switch hudColorMode {
+        case 1: return Color(red: 1.0, green: 0.74, blue: 0.30)   // 琥珀
+        case 2: return Color(red: 0.42, green: 0.96, blue: 0.60)   // 冷绿
+        default: return .white
+        }
     }
 
     /// 信息优先模式专用高对比配色（深底 + 白字 + 青绿强调，强日光下仍清晰）
@@ -625,6 +645,11 @@ final class AppSettings: ObservableObject {
         // 【v2.18.65】HUD 镜像默认关（需主动进入）；速度自适应降噪默认开
         hudMirrorEnabled = (UserDefaults.standard.object(forKey: "gpstracker.hudMirror") as? Bool) ?? false
         adaptiveDensityEnabled = (UserDefaults.standard.object(forKey: "gpstracker.adaptiveDensity") as? Bool) ?? true
+        hudMirrorText = (UserDefaults.standard.object(forKey: "gpstracker.hudMirrorText") as? Bool) ?? true
+        hudColorMode = min(max(UserDefaults.standard.object(forKey: "gpstracker.hudColorMode") as? Int ?? 0, 0), 2)
+        hudSizeStep = min(max(UserDefaults.standard.object(forKey: "gpstracker.hudSizeStep") as? Int ?? 0, 0), 2)
+        hudVerticalOffset = min(max(UserDefaults.standard.object(forKey: "gpstracker.hudVOffset") as? Double ?? 0.0, -0.15), 0.15)
+        hudShowLimit = (UserDefaults.standard.object(forKey: "gpstracker.hudShowLimit") as? Bool) ?? false
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {

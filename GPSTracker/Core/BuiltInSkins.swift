@@ -561,6 +561,18 @@ enum SkinLibrary {
                    bezel: "#0d141a", bezelGlow: "#3ee0c8", rim: "#3ee0c8", tick: "#7a8f9e",
                    bigNum: "#ffffff", unit: "#a9c2d0", needle: "#3ee0c8", battery: "#3ee0c8",
                    cardBg: "#0d141a", accent: "#3ee0c8"),
+        // 【v2.18.66】驾驶专用补两套：正午强光白底黑字 / 夜间琥珀低眩光。
+        // 无壁纸、无律动、无指针光效，强光与夜间都一眼可读，旧机也更顺。
+        SkinPreset(key: "sunlight", name: "强光日间·白底黑字", shape: .circle, winShape: .arc,
+                   wallpaper: "", washTop: "#dfe8ee", washBottom: "#b7c7d2",
+                   bezel: "#edf3f7", bezelGlow: "#126e8a", rim: "#126e8a", tick: "#425869",
+                   bigNum: "#0b1822", unit: "#36566b", needle: "#d92b3a", battery: "#126e8a",
+                   cardBg: "#e8eff4", accent: "#126e8a"),
+        SkinPreset(key: "night", name: "夜间护眼·琥珀", shape: .circle, winShape: .arc,
+                   wallpaper: "", washTop: "#090704", washBottom: "#030202",
+                   bezel: "#0e0b06", bezelGlow: "#e5a23c", rim: "#e5a23c", tick: "#7a6242",
+                   bigNum: "#ffc978", unit: "#b7905c", needle: "#ff8f3c", battery: "#e5a23c",
+                   cardBg: "#120d07", accent: "#e5a23c"),
     ]
 
     static func preset(forKey key: String) -> SkinPreset? { all.first { $0.key == key } }
@@ -569,6 +581,9 @@ enum SkinLibrary {
     /// 未列出的皮肤保持默认（无额外动效），这样对现有 47 套零影响。
     static func rhythm(forKey key: String) -> String {
         switch key {
+        case "info_first", "sunlight", "night":
+            // 驾驶专用预设：关闭呼吸/脉冲律动，强光与夜间读数不晃眼、旧机更顺
+            return ""
         case "set_memphis", "set_cyberguofeng", "set_steampunk", "set_energy", "set_track",
              "set_mecha", "set_carbon", "set_starship", "set_xianni", "set_jianlai",
              "set_darkwuxia", "set_pirate", "set_platinum", "set_lava", "imm_star":
@@ -588,6 +603,8 @@ enum SkinLibrary {
     /// 【v2.1.9】指针光效：动感套系用 pulse，科幻/能量用 both
     static func needleFx(forKey key: String) -> String {
         switch key {
+        case "info_first", "sunlight", "night":
+            return "off"
         case "set_holo", "set_starship", "set_energy", "set_cyberguofeng", "imm_star", "set_aurora", "set_xusong":
             return "both"
         case "set_memphis", "set_mecha", "set_carbon", "set_future", "set_track",
