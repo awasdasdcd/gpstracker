@@ -281,13 +281,33 @@ extension SettingsView {
 
     var driveAssistCard: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // 【v2.18.70】原「特效总静默」升级为三档，简洁档即原静默；布局与仪表读数不受影响
             HStack {
-                label("sparkles.rectangle.stack", "特效总静默（旧机省电）")
+                label("sparkles.rectangle.stack", "特效档位")
                 Spacer()
-                Toggle("", isOn: $settings.effectsMuted)
-                    .labelsHidden().tint(Theme.cyan)
+                Text(["简洁", "标准", "全开"][min(max(settings.effectLevel, 0), 2)])
+                    .font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.cyan)
             }
-            Text("一键关闭四季粒子、动态光效、装饰律动与天气特效，只留车速、限速环与地图；开启「流畅模式」时装饰动画自动降到 12fps、粒子减半，高速只收敛特效而不再让底衬突然消失")
+            HStack(spacing: 6) {
+                ForEach(["简洁", "标准", "全开"], id: \.self) { name in
+                    let idx = ["简洁", "标准", "全开"].firstIndex(of: name) ?? 1
+                    let selected = settings.effectLevel == idx
+                    Button {
+                        settings.effectLevel = idx
+                    } label: {
+                        Text(name)
+                            .font(.system(size: 11, weight: selected ? .bold : .medium))
+                            .foregroundColor(selected ? .black : Theme.text)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity)
+                            .background(RoundedRectangle(cornerRadius: 8)
+                                .fill(selected ? Theme.cyan : Color.white.opacity(0.07)))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            Text("简洁：关闭全部动态特效，只留静态皮肤与读数（原「特效总静默」）。标准（默认）：保留装饰、去重后的雨雪/天气、光环与起步/急刹/超速反馈，去掉与光环重复的车速流光和泛光。全开：恢复流光与满密度粒子。开启「流畅模式」时标准档自动降到 12fps、粒子减半")
                 .font(.system(size: 10)).foregroundColor(Theme.textFaint)
 
             Divider().background(Theme.stroke)

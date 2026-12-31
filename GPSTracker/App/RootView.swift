@@ -66,6 +66,18 @@ struct RootView: View {
     private var navigating: Bool { navi.phase == .navigating }
     /// 【v2.18.65】高速自动收敛：≥80km/h 时不再叠天气滤镜，保证强光下读数清晰、旧机更顺
     private var fastQuiet: Bool { settings.adaptiveDensityEnabled && location.speedKmh >= 80 }
+    /// 【v2.18.70】四季特效层正在渲染与实时天气同类的雨/雪时，抑制天气层重复粒子。
+    /// 与 SpeedometerView 的 showFx 条件严格一致，避免误抑制雾/沙尘或误判季节层未挂载。
+    private var seasonDrawsSamePrecipitation: Bool {
+        guard !settings.isMinimalFx, !settings.focusDriveEnabled, !fastQuiet,
+              !navigating || !settings.navConvergeEnabled,
+              settings.seasonEffectEnabled else { return false }
+        switch settings.effectiveSeasonEffect {
+        case .rain:  return weather.kind == .rain
+        case .snow:  return weather.kind == .snow
+        default:     return false
+        }
+    }
     /// 【v2.18.22】停车静止计时需要稳定心跳推进（原地不动时速度 onChange 不再触发），
     /// 每秒驱动一次停车/行程判定，确保静止满阈值后能落盘。
     private let driveTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -109,8 +121,10 @@ struct RootView: View {
                 }
 
                 // 天气滤镜只铺地图区：导航中不叠加，避免遮挡车道/红绿灯；非导航时且非地图 tab 才铺
-                if !navigating, tab != .map, !settings.hudMirrorEnabled, !fastQuiet, !settings.effectsMuted {
-                    WeatherEffectView(kind: weather.kind, enabled: settings.weatherFilterEnabled)
+                if !navigating, tab != .map, !settings.hudMirrorEnabled, !fastQuiet, !settings.isMinimalFx {
+                    WeatherEffectView(kind: weather.kind,
+                                      enabled: settings.weatherFilterEnabled,
+                                      suppressPrecipitation: seasonDrawsSamePrecipitation)
                         .ignoresSafeArea()
                 }
 

@@ -104,11 +104,13 @@ struct SeasonEffectView: View {
     /// 【v2.18.26 A】车速强度 0...1，高速时粒子飘落加快（低速不干扰）
     var speedIntensity: Double = 0
 
-    /// 数量：皮肤覆盖优先，否则默认；再叠加车速联动（最多 +40%）
+    /// 数量：皮肤覆盖优先，否则默认；再乘全局特效档位倍率（内置与导入皮肤统一受控），
+    /// 最后叠加车速联动（最多 +40%）
     private func resolvedCount(_ base: Int) -> Int {
         let c = particleCount > 0 ? particleCount : base
+        let scaled = max(4, Int(Double(c) * AppSettings.effectParticleScale))
         let boost = speedIntensity > 0 ? 1.0 + speedIntensity * 0.4 : 1.0
-        return max(4, Int(Double(c) * boost))
+        return max(4, Int(Double(scaled) * boost))
     }
     /// 速度倍率：皮肤覆盖优先，否则 1.0；再叠加车速联动（最多 +35%）
     private var resolvedSpeed: Double {

@@ -6,6 +6,9 @@ struct WeatherEffectView: View {
 
     var kind: WeatherKind
     var enabled: Bool = true
+    /// 【v2.18.70】四季特效层已在画同类雨雪时抑制天气层的雨雪粒子，
+    /// 避免两套 Canvas 重复渲染同一场雨/雪；雾与沙尘仍由天气层负责。
+    var suppressPrecipitation: Bool = false
 
     var body: some View {
         Group {
@@ -14,9 +17,9 @@ struct WeatherEffectView: View {
                 case .clear:
                     EmptyView()
                 case .rain:
-                    RainLayer()
+                    if suppressPrecipitation { EmptyView() } else { RainLayer() }
                 case .snow:
-                    SnowLayer()
+                    if suppressPrecipitation { EmptyView() } else { SnowLayer() }
                 case .fog:
                     FogLayer()
                 case .sand:

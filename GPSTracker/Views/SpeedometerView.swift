@@ -136,7 +136,8 @@ struct SpeedometerView: View {
             let converge = navigationActive && settings.navConvergeEnabled
             // 【v2.18.68】解耦「特效」与「底衬」：高速只收敛粒子/律动/音乐盘/天气，
             // 保留壁纸与开窗暗底，避免一过 80km/h 界面突然变成全屏地图再跳回来。
-            let showFx = !settings.effectsMuted && !focus && !fastQuiet && !converge
+            // 【v2.18.70】特效三档：简洁档整层短路；标准档去掉重复的车速流光/泛光；全开档恢复旧版全部
+            let showFx = !settings.isMinimalFx && !focus && !fastQuiet && !converge
             let showAtmosphere = !naviFullscreen && !focus && !converge
             let showDecor = showFx
             // 【v2.1.3】导航中双盘自动缩小，把视野让给导航路线；退出导航自动恢复。
@@ -331,21 +332,20 @@ struct SpeedometerView: View {
                                      radius: faceR,
                                      frameSide: faceR * 2.12,
                                      windowRect: approximateWindowRect(geo.size),
-                                     particleCount: currentParticleCount > 0
-                                         ? max(4, Int(Double(currentParticleCount) * AppSettings.effectParticleScale))
-                                         : 0,
+                                     particleCount: currentParticleCount,
                                      particleSpeed: currentParticleSpeed,
                                      speedIntensity: currentSpeedIntensity)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 
-                // 【v2.18.26 A+E】动态特效叠加层：车速流光 + 起步/急刹/超速反馈
+                // 【v2.18.26 A+E / v2.18.70】动态特效叠加层：车速流光仅全开档启用，
+                // 起步/急刹/超速触发反馈在标准与全开档都保留（安全反馈不静默）
                 if showDecor {
                     DynamicFxOverlay(fx: dynFx,
                                      center: CGPoint(x: speedX, y: speedY),
                                      radius: faceR,
                                      triggerEnabled: currentTriggerEnabled,
-                                     speedReactiveEnabled: currentSpeedReactiveEnabled)
+                                     speedReactiveEnabled: currentSpeedReactiveEnabled && settings.isFullFx)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
 
