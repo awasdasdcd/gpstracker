@@ -124,7 +124,7 @@ struct QuickSkinSheet: View {
                     }
                     .padding(14)
                 }
-                .frame(width: cardW, maxHeight: maxH)
+                .frame(width: cardW, height: maxH)
                 .background(RoundedRectangle(cornerRadius: 18)
                     .fill(Color(red: 0.07, green: 0.10, blue: 0.13).opacity(0.96)))
                 .overlay(RoundedRectangle(cornerRadius: 18)
