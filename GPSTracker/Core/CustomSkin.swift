@@ -561,7 +561,6 @@ final class CustomSkinManager: ObservableObject {
     /// 【v2.1.9】把网址皮肤携带的动态效果即时写入设置（律动 / 指针光效 / 边框辉光 / 开窗形状）
     private func applyDynamicEffects(_ s: CustomSkin) {
         let st = AppSettings.shared
-        if !s.rhythm.isEmpty { st.rhythm = s.rhythm }
         if !s.needleFx.isEmpty, let fx = NeedleFx(rawValue: s.needleFx) { st.needleFx = fx }
         // 【v2.15.0】表盘形态 / 指针形状：皮肤显式声明且值合法时才切换，
         // 空值不动用户当前选择（兼容所有旧皮肤包/链接）。
