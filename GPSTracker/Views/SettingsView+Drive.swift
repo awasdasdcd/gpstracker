@@ -576,8 +576,6 @@ extension SettingsView {
     }
 
     @ViewBuilder
-
-    @ViewBuilder
     var puckIconSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -683,8 +681,6 @@ extension SettingsView {
             }
         }
     }
-
-    @ViewBuilder
 
     @ViewBuilder
     var settingsCruise: some View {
