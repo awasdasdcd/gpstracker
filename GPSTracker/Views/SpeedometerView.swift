@@ -61,6 +61,16 @@ struct SpeedometerView: View {
     @State private var dragStartOffsetX: Double = 0
     /// 【v2.1.3】本次拖动作用于右盘（音乐）还是左盘（车速），按拖动起点落在左/右半屏判断
     @State private var dragIsRight = false
+    /// 【v2.18.65】主盘左右滑快速切换常用盘面：与上下拖动调位置区分
+    @State private var quickSwipeDone = false
+
+    /// 【v2.18.65】定位可信状态：只在异常（搜星/推算/GPS弱）时前置，正常行驶零干扰
+    private var trustNote: String {
+        if loc.isCompensating { return "弱信号 · 速度推算中" }
+        if !loc.hasFix || loc.signalLevel == .none { return "搜索卫星中…" }
+        if loc.signalLevel == .weak { return "GPS 弱 · 精度 ±\(Int(loc.accuracy)) m" }
+        return ""
+    }
 
     /// 【v2.7.0】彻底取消网页皮肤：横竖屏一律使用原生表盘（真实地图 + 双盘 + 图标）。
     /// 网页皮肤（WebView embed）曾导致中间白底、导入红蓝掌机看不到效果，现已完全移除。
@@ -112,9 +122,13 @@ struct SpeedometerView: View {
             let naviFullscreen = navigationActive && settings.naviFullscreenFocus
             // 【v2.18.63】信息优先驾驶模式 + 导航融合收敛：
             // focus=全屏地图+高对比大字盘；converge=导航中隐藏自建装饰/天空/特效层，让高德导航专注呈现。
+            // 【v2.18.65】速度自适应降噪：高速(≥80)自动收敛装饰/音乐/天气只留核心，
+            // 低速/停车(<20)再展开辅助信息（顶部行车电脑摘要 + 装饰按用户设置显示）。
             let focus = settings.focusDriveEnabled
+            let fastQuiet = settings.adaptiveDensityEnabled && loc.speedKmh >= 80
+            let slowExpand = settings.adaptiveDensityEnabled && loc.speedKmh < 20
             let converge = navigationActive && settings.navConvergeEnabled
-            let showDecor = !focus && !converge
+            let showDecor = !focus && !fastQuiet && !converge
             // 【v2.1.3】导航中双盘自动缩小，把视野让给导航路线；退出导航自动恢复。
             // 全屏专注模式下进一步缩小到 0.52，作为半透明悬浮小盘。
             let navFactor: CGFloat = naviFullscreen ? 0.52 : (navigationActive ? 0.78 : 1.0)
@@ -227,7 +241,7 @@ struct SpeedometerView: View {
                               transparency: effectiveTransparency,
                               speedLimit: cruise.effectiveSpeedLimit.map { settings.unit.value(fromKmh: Double($0)) },
                               overSpeed: cruise.isOverSpeed,
-                              bigNumberBoost: focus,
+                              bigNumberBoost: focus || fastQuiet,
                               haloEnabled: showDecor)
                     // 【v2.11.11】天气角标从盘顶移到盘内道路名下方（位置文字下面）。
                     // 盘内道路名在盘心下 0.445r，此处贴底放到约 0.37r 处，紧随其后且不压住中心大数字。
@@ -248,6 +262,18 @@ struct SpeedometerView: View {
                     .opacity(dialOpacity)
                     .animation(dialAnim, value: naviFullscreen)
 
+                // 【v2.18.65】定位可信标签：异常前置、正常隐藏；避免隧道/搜星时误以为车速卡住
+                if !trustNote.isEmpty {
+                    Text(trustNote)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.orange.opacity(0.85)))
+                        .position(x: speedX, y: min(geo.size.height - 26, speedY + faceR + 20))
+                }
+
+                if !fastQuiet {
                 MusicDialView(size: faceR * 2,
                               batteryLevel: battery.level,
                               charging: battery.charging,
@@ -275,11 +301,13 @@ struct SpeedometerView: View {
                     .position(x: musicX, y: musicY)
                     .opacity(dialOpacity)
                     .animation(dialAnim, value: naviFullscreen)
+                }
 
                 // 【v2.1.1】开窗中心：本机 GPS 驱动的蓝色箭头车标，随方向实时转动。
                 // 【v2.1.7】导航时隐藏：改用高德原生车标（贴真实路线、随镜头跟随），
                 // 否则本机固定箭头与路线错位；非导航巡航时仍用本机箭头。
-                if !navigationActive {
+                // 【v2.18.65】高速收敛时一并隐藏，减少视觉噪声
+                if !navigationActive && !fastQuiet {
                     LocalHeadingPuck(heading: loc.heading, size: faceR * 0.30)
                         .position(x: geo.size.width * 0.5, y: geo.size.height * 0.48)
                 }
@@ -312,7 +340,7 @@ struct SpeedometerView: View {
 
                 // 地图缩放（中间开窗区域，避开双盘与底部方位尺）
                 // 导航时隐藏：高德 DriveView 自带缩放/车标，两套叠加会图标错乱
-                if !navigationActive {
+                if !navigationActive && !fastQuiet {
                     MapZoomControls(compact: true)
                         .position(x: geo.size.width * 0.545, y: geo.size.height * 0.655)
                 }
@@ -329,7 +357,13 @@ struct SpeedometerView: View {
                                  avgText: String(format: "%.2f%@", settings.unit.value(fromKmh: stats.avgSpeed), settings.unit.short),
                                  curText: String(format: "%.2f%@", settings.unit.value(fromKmh: loc.speedKmh), settings.unit.short),
                                  altitude: loc.altitude,
-                                 signalLevel: settings.signalWarnEnabled ? loc.signalLevel : nil)
+                                 signalLevel: settings.signalWarnEnabled ? loc.signalLevel : nil,
+                                 // 【v2.18.65】低速/停车时展开行车电脑摘要；高速时自动收起
+                                 extraText: slowExpand
+                                     ? String(format: "最高 %.0f %@ · G %.2f · %@",
+                                              settings.unit.value(fromKmh: stats.maxSpeed),
+                                              settings.unit.short, stats.gForce, loc.signalLevel.label)
+                                     : "")
                         .padding(.top, 6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
@@ -360,6 +394,9 @@ struct SpeedometerView: View {
                         if abs(gestureScale - 1.0) > 0.001 { return }
                         // 【v2.1.9】起手点落在开窗内时交给开窗交互（调大小），不移动表盘
                         if isInWindow(g.startLocation, geo.size) { return }
+                        // 【v2.18.65】左右水平快滑 = 切 3 套常用盘面（经典/雷达/数字屏），
+                        // 不再挪动表盘；垂直/斜向滑动仍走原来的双盘位置调节。
+                        if quickSwipeDone { return }
                         settings.isLiveTransforming = true
                         if dragStartY == 0 && dragStartX == 0 {
                             dragStartY = g.startLocation.y
@@ -374,6 +411,14 @@ struct SpeedometerView: View {
                                 dragStartOffsetX = settings.dialOffsetX
                             }
                         }
+                        if abs(g.translation.width) > 60,
+                           abs(g.translation.width) > abs(g.translation.height) * 1.5 {
+                            settings.cycleQuickDialStyle(g.translation.width < 0 ? 1 : -1)
+                            quickSwipeDone = true
+                            dragStartY = 0; dragStartX = 0
+                            settings.isLiveTransforming = false
+                            return
+                        }
                         let dy = (g.location.y - dragStartY) / geo.size.height
                         let ddx = (g.location.x - dragStartX) / geo.size.width
                         let newY = min(0.22, max(-0.22, dragStartOffset + Double(dy)))
@@ -387,6 +432,7 @@ struct SpeedometerView: View {
                         }
                     }
                     .onEnded { _ in
+                        quickSwipeDone = false
                         dragStartY = 0; dragStartX = 0
                         settings.commitDialTransforms()
                     }
@@ -474,6 +520,8 @@ struct TopStatusBar: View {
     var altitude: Double
     /// 【v2.18.25】信号等级；nil=不显示提示（开关关闭）。信号弱时在左上角主动提示。
     var signalLevel: GPSSignalLevel? = nil
+    /// 【v2.18.65】低速/停车展开的行车电脑摘要；空=不显示
+    var extraText: String = ""
 
     var body: some View {
         ZStack {
@@ -503,6 +551,12 @@ struct TopStatusBar: View {
                     item("point.topleft.down.curvedto.point.bottomright.up", distanceText)
                     item("speedometer", avgText)
                     item("speedometer", curText)
+                }
+                if !extraText.isEmpty {
+                    Text(extraText)
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundColor(.white.opacity(0.78))
                 }
             }
             .shadow(color: .black.opacity(0.6), radius: 4, y: 1)

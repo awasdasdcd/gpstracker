@@ -244,6 +244,35 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 【v2.18.65】挡风玻璃 HUD：纯黑全屏 + 单个超粗镜像大字，放仪表台经前挡反射读数；
+    /// 自动常亮并拉满亮度，退出后恢复原亮度与休眠设置。
+    @Published var hudMirrorEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(hudMirrorEnabled, forKey: "gpstracker.hudMirror")
+            skinVersion += 1
+        }
+    }
+
+    /// 【v2.18.65】速度自适应信息密度：高速(≥80)自动收敛装饰/音乐/天气只留核心，
+    /// 低速/停车(<20)自动展开辅助信息；异常（超速/弱信号）始终前置。
+    @Published var adaptiveDensityEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(adaptiveDensityEnabled, forKey: "gpstracker.adaptiveDensity")
+            skinVersion += 1
+        }
+    }
+
+    /// 【v2.18.65】主盘左右滑快速切换的 3 套常用盘面
+    private static let quickDialCycle: [DialStyle] = [.classic, .radar, .hud]
+
+    /// 左右滑动切换常用盘面；dir>0 下一套、dir<0 上一套
+    func cycleQuickDialStyle(_ dir: Int) {
+        let list = Self.quickDialCycle
+        let idx = list.firstIndex(of: dialStyle) ?? 0
+        let next = (idx + (dir >= 0 ? 1 : list.count - 1)) % list.count
+        dialStyle = list[next]
+    }
+
     /// 信息优先模式专用高对比配色（深底 + 白字 + 青绿强调，强日光下仍清晰）
     var focusDrivePalette: SkinPalette {
         SkinPalette(bezel: SafeColor.make("#0d141a", fallback: .black),
@@ -593,6 +622,9 @@ final class AppSettings: ObservableObject {
         // 【v2.18.63】信息优先驾驶布局默认关；导航融合收敛默认开
         focusDriveEnabled = (UserDefaults.standard.object(forKey: "gpstracker.focusDrive") as? Bool) ?? false
         navConvergeEnabled = (UserDefaults.standard.object(forKey: "gpstracker.navConverge") as? Bool) ?? true
+        // 【v2.18.65】HUD 镜像默认关（需主动进入）；速度自适应降噪默认开
+        hudMirrorEnabled = (UserDefaults.standard.object(forKey: "gpstracker.hudMirror") as? Bool) ?? false
+        adaptiveDensityEnabled = (UserDefaults.standard.object(forKey: "gpstracker.adaptiveDensity") as? Bool) ?? true
         let skinRaw = UserDefaults.standard.string(forKey: "gpstracker.skin") ?? DialSkin.classic.rawValue
         skin = DialSkin(rawValue: skinRaw) ?? .classic
         if let lyricsOn = UserDefaults.standard.object(forKey: "gpstracker.lyrics") as? Bool {

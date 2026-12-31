@@ -840,6 +840,8 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     focusDriveCard
                     Divider().background(Theme.stroke)
+                    driveAssistCard
+                    Divider().background(Theme.stroke)
                     cuteSkinBlock
                     Divider().background(Theme.stroke)
                     skyThemeBlock
@@ -898,10 +900,36 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
+    /// 【v2.18.65】挡风玻璃 HUD + 速度自适应信息密度 + 快速换盘说明
+    private var driveAssistCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                label("arrow.left.and.right", "挡风玻璃 HUD（镜像大字）")
+                Spacer()
+                Toggle("", isOn: $settings.hudMirrorEnabled)
+                    .labelsHidden().tint(Theme.cyan)
+            }
+            Text("纯黑底 + 水平镜像单个大字，放仪表台经前挡玻璃反射读数；进入自动常亮并拉满亮度，退出恢复原值。车速表页右上角「HUD」也可一键进入")
+                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+
+            Divider().background(Theme.stroke)
+
+            HStack {
+                label("speedometer", "速度自适应信息密度")
+                Spacer()
+                Toggle("", isOn: $settings.adaptiveDensityEnabled)
+                    .labelsHidden().tint(Theme.cyan)
+            }
+            Text("≥80 km/h 自动收敛装饰/音乐/天气，只留车速与限速环；<20 km/h 或停车展开行车电脑摘要；弱信号与超速始终前置。主盘左右滑可在经典/雷达/数字屏三套盘面间快速切换")
+                .font(.system(size: 10)).foregroundColor(Theme.textFaint)
+        }
+    }
+
     /// 折叠标题右侧的状态摘要，不用展开也知道当前皮肤开关
     private var skinFoldSummary: String {
         var parts: [String] = []
         if settings.focusDriveEnabled { parts.append("信息优先 开") }
+        if settings.hudMirrorEnabled { parts.append("HUD 开") }
         parts.append(settings.cuteSkinEnabled ? "可爱皮肤 开" : "可爱皮肤 关")
         parts.append(settings.skyThemeEnabled ? "六时段天空 开" : "六时段天空 关")
         let imported = CustomSkinManager.shared.importedSkins.count

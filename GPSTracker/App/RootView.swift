@@ -62,6 +62,8 @@ struct RootView: View {
 
     private let barHeight: CGFloat = 44
     private var navigating: Bool { navi.phase == .navigating }
+    /// 【v2.18.65】高速自动收敛：≥80km/h 时不再叠天气滤镜，保证强光下读数清晰、旧机更顺
+    private var fastQuiet: Bool { settings.adaptiveDensityEnabled && location.speedKmh >= 80 }
     /// 【v2.18.22】停车静止计时需要稳定心跳推进（原地不动时速度 onChange 不再触发），
     /// 每秒驱动一次停车/行程判定，确保静止满阈值后能落盘。
     private let driveTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -76,7 +78,7 @@ struct RootView: View {
                 // 导航视图嵌在底图这一层，表盘照常浮在上面 —— 导航画面就出现在车速表界面里。
                 // 【v2.18.10 崩溃修复 · iOS 15】mapReady 之前只放纯色底，不创建任何
                 // UIViewRepresentable，避开首帧 AttributeGraph 求值的强转崩溃。
-                if mapReady {
+                if mapReady && !settings.hudMirrorEnabled {
                     if navigating, let dv = navi.driveViewObject {
                         DriveHost(view: dv)
                             .ignoresSafeArea()
@@ -105,7 +107,7 @@ struct RootView: View {
                 }
 
                 // 天气滤镜只铺地图区：导航中不叠加，避免遮挡车道/红绿灯；非导航时且非地图 tab 才铺
-                if !navigating, tab != .map {
+                if !navigating, tab != .map, !settings.hudMirrorEnabled, !fastQuiet {
                     WeatherEffectView(kind: weather.kind, enabled: settings.weatherFilterEnabled)
                         .ignoresSafeArea()
                 }
@@ -166,6 +168,17 @@ struct RootView: View {
                         Spacer()
                     }
                     .transition(.opacity)
+                }
+
+                // 【v2.18.65】挡风玻璃 HUD 顶层覆盖：屏蔽地图/滤镜/按钮，只保留镜像大字
+                if settings.hudMirrorEnabled {
+                    WindshieldHUDView {
+                        settings.hudMirrorEnabled = false
+                    }
+                    .environmentObject(location)
+                    .environmentObject(cruise)
+                    .environmentObject(settings)
+                    .zIndex(100)
                 }
             }
             .background(Color.black.ignoresSafeArea())
@@ -640,8 +653,25 @@ struct RootView: View {
     /// 悬浮导航入口（车速表/地图/指南针页共用）
     private var naviEntryButton: some View {
         VStack {
-            HStack {
+            HStack(spacing: 8) {
                 Spacer()
+                // 【v2.18.65】开车前一键进挡风玻璃 HUD（镜像大字）
+                Button { settings.hudMirrorEnabled = true } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.left.and.right")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("HUD")
+                            .font(.system(size: 12, weight: .heavy))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 9)
+                    .background(Capsule().fill(Color.black.opacity(0.62)))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(true)
+
                 Button { showNaviSearch = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "location.north.fill")

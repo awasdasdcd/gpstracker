@@ -53,6 +53,8 @@ final class LocationService: NSObject, ObservableObject {
     @Published var denied = false
     /// 【v2.18.25】GPS 信号等级（界面据此主动提示信号弱，解决"速度卡住不知为何"的困惑）
     @Published var signalLevel: GPSSignalLevel = .none
+    /// 【v2.18.65】弱信号/隧道速度推算中：界面显示「推算中」，让用户知道当前读数来自衔接而非实时卫星
+    @Published var isCompensating: Bool = false
 
     // MARK: - 【v2.18.62】权限与后台续航自检（全部读系统真实状态，无假接口）
 
@@ -232,6 +234,7 @@ final class LocationService: NSObject, ObservableObject {
         compensatedUntil = 0
         compensatingSince = 0
         compensationBaseSpeedKmh = 0
+        isCompensating = false
         imuMoving = false
         launchAccelFrames = 0
         lastLocation = nil
@@ -349,6 +352,7 @@ final class LocationService: NSObject, ObservableObject {
             compensatingSince = now
             compensationBaseSpeedKmh = speed
             compensationCount += 1
+            isCompensating = true
         }
         lastCompensationSeconds = max(lastCompensationSeconds, now - compensatingSince)
     }
@@ -747,6 +751,7 @@ extension LocationService: CLLocationManagerDelegate {
                 recovering = gap <= 10.0
                 self.compensatingSince = 0
                 self.compensationBaseSpeedKmh = 0
+                self.isCompensating = false
             }
             // 【v2.18.57】跳变抑制放宽：原上限 12km/h/s 会误伤大马力车真实急加速
             // （0-100km/h 约 3s ≈ 33km/h/s），提到 20km/h/s；减速 28km/h/s 仍留足急刹余量。
