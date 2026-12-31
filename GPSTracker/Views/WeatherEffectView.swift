@@ -13,17 +13,21 @@ struct WeatherEffectView: View {
     var body: some View {
         Group {
             if enabled {
-                switch kind {
-                case .clear:
+                if suppressPrecipitation && (kind == .rain || kind == .snow) {
                     EmptyView()
-                case .rain:
-                    if suppressPrecipitation { EmptyView() } else { RainLayer() }
-                case .snow:
-                    if suppressPrecipitation { EmptyView() } else { SnowLayer() }
-                case .fog:
-                    FogLayer()
-                case .sand:
-                    SandLayer()
+                } else {
+                    switch kind {
+                    case .clear:
+                        EmptyView()
+                    case .rain:
+                        RainLayer()
+                    case .snow:
+                        SnowLayer()
+                    case .fog:
+                        FogLayer()
+                    case .sand:
+                        SandLayer()
+                    }
                 }
             }
         }
