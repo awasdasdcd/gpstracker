@@ -79,6 +79,7 @@ final class AppSettings: ObservableObject {
     @Published var unit: SpeedUnit {
         didSet {
             UserDefaults.standard.set(unit.rawValue, forKey: "gpstracker.unit")
+            if Self.ready { PerformanceService.shared.refreshUnit() }
         }
     }
 

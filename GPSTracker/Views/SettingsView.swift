@@ -57,6 +57,11 @@ struct SettingsView: View {
     // 【v2.11.8】长按删除"已导入"皮肤
     @State var deleteImportedTarget: CustomSkinManager.ImportedSkin? = nil
     @State var showDeleteImportedConfirm = false
+    // 【v2.18.71】已导入皮肤备份 / 恢复
+    @State var skinBackupURL: URL? = nil
+    @State var showSkinBackupPicker = false
+    @State var skinBackupAlert: String = ""
+    @State var showSkinBackupAlert = false
 
 
     var body: some View {

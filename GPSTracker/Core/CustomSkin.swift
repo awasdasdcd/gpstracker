@@ -474,6 +474,21 @@ final class CustomSkinManager: ObservableObject {
         saveImportedRegistry()
     }
 
+    /// 【v2.18.71】从 .gpsskin 备份恢复已导入皮肤（保留原导入时间，按 key 去重合并）。
+    func restoreImported(entries: [ImportedSkin]) {
+        guard !entries.isEmpty else { return }
+        for e in entries {
+            if let i = importedSkins.firstIndex(where: { $0.key == e.key }) {
+                importedSkins[i] = e
+            } else {
+                importedSkins.append(e)
+            }
+        }
+        importedSkins.sort { $0.importedAt > $1.importedAt }
+        saveImportedRegistry()
+        AppSettings.shared.skinVersion += 1
+    }
+
     // MARK: - 从网址 / 源码文本 / 本地文件加载
     /// urlString 可以是：① http(s) 网址；② 直接粘贴的 HTML 源码文本；③ file:// 本地文件路径。
     func load(from urlString: String, completion: @escaping (Bool, String) -> Void) {

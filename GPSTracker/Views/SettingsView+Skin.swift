@@ -222,6 +222,26 @@ extension SettingsView {
                         Text("已导入皮肤 · \(imported.count) 套 · 点选切换，长按移除")
                             .font(.system(size: 11))
                             .foregroundColor(Theme.textDim)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer()
+                        // 【v2.18.71】一键备份/恢复导入皮肤，防重装或换机丢失
+                        Button { exportSkinBackup() } label: {
+                            Text("备份")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(Theme.cyan)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(Theme.cyan.opacity(0.12)))
+                        }
+                        .buttonStyle(.plain)
+                        Button { showSkinBackupPicker = true } label: {
+                            Text("恢复")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(Theme.cyan)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(Theme.cyan.opacity(0.12)))
+                        }
+                        .buttonStyle(.plain)
                     }
                     LazyVGrid(columns: cols, spacing: 10) {
                         ForEach(imported.sorted { $0.importedAt > $1.importedAt }) { entry in
@@ -383,6 +403,45 @@ extension SettingsView {
                         .labelsHidden().tint(Theme.cyan)
                 }
             }
+        }
+        // 【v2.18.71】备份包分享与恢复文件选择
+        .sheet(isPresented: Binding(
+            get: { skinBackupURL != nil },
+            set: { if !$0 { skinBackupURL = nil } }
+        )) {
+            if let u = skinBackupURL { LogShareSheet(items: [u]) }
+        }
+        .fileImporter(isPresented: $showSkinBackupPicker,
+                      allowedContentTypes: [.data, .json],
+                      allowsMultipleSelection: false) { result in
+            guard case .success(let urls) = result, let u = urls.first else { return }
+            let scoped = u.startAccessingSecurityScopedResource()
+            switch SkinBackupService.restore(from: u) {
+            case .success(let n):
+                skinMessage = "已从备份恢复 \(n) 套已导入皮肤（含壁纸与盘面资源）"
+                skinVersion += 1
+            case .failure(let err):
+                skinBackupAlert = err.localizedDescription
+                showSkinBackupAlert = true
+            }
+            if scoped { u.stopAccessingSecurityScopedResource() }
+        }
+        .alert("皮肤备份", isPresented: $showSkinBackupAlert) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(skinBackupAlert)
+        }
+    }
+
+    /// 【v2.18.71】导出已导入皮肤备份包，通过系统分享面板保存
+    func exportSkinBackup() {
+        switch SkinBackupService.exportBackup() {
+        case .success(let r):
+            skinBackupURL = r.url
+            skinMessage = "已生成 \(r.skinCount) 套皮肤备份（\(r.sizeBytes / 1024) KB），请在分享面板选「存储到文件」"
+        case .failure(let err):
+            skinBackupAlert = err.localizedDescription
+            showSkinBackupAlert = true
         }
     }
 

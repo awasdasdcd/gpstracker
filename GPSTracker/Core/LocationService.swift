@@ -832,6 +832,8 @@ extension LocationService: CLLocationManagerDelegate {
             let batchDelta = self.pendingDeltaKm
             self.pendingDeltaKm = 0
             MotionStats.shared.ingest(speedKmh: displaySpeed, deltaKm: batchDelta, elapsed: publishElapsed)
+            // 【v2.18.71】纯仪表加速计时（0–100 / 0–60）与峰值 G：只读旁路，不参与任何测速/里程判定
+            PerformanceService.shared.ingest(speedKmh: displaySpeed, gForce: MotionStats.shared.gForce)
         }
     }
 

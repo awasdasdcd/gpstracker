@@ -18,6 +18,8 @@ struct SpeedComputerView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var cruise: CruiseService
     @ObservedObject private var battery = BatteryMonitor.shared
+    /// 【v2.18.71】0–100 自动计时 + 峰值 G（只读旁路）
+    @ObservedObject private var perf = PerformanceService.shared
     /// 一键清零后的短暂反馈
     @State private var showCleared = false
 
@@ -69,6 +71,7 @@ struct SpeedComputerView: View {
     private var clearButton: some View {
         Button {
             stats.reset()
+            perf.clearRecords()
             showCleared = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 showCleared = false
@@ -194,15 +197,71 @@ struct SpeedComputerView: View {
             StatItem(title: "Duration 时长",
                      value: durationText, unit: "", compact: compact,
                      fill: cardFill, stroke: cardStroke)
-            StatItem(title: "G-Force 加速度",
-                     value: String(format: "%.2f", stats.gForce),
-                     unit: "g", compact: compact,
-                     fill: cardFill, stroke: cardStroke)
+            gForceCard(compact: compact)
             StatItem(title: "Heading 航向",
                      value: headingText, unit: "", compact: compact,
                      fill: cardFill, stroke: cardStroke)
         }
         .frame(maxWidth: .infinity, alignment: compact ? .leading : .trailing)
+    }
+
+    /// 【v2.18.71】G 值强度条（0–2g，含本次峰值刻线）+ 0–100 自动计时摘要
+    private func gForceCard(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(String(format: "%.2f", stats.gForce))
+                    .font(.system(size: compact ? 22 : 30, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                Text("g")
+                    .font(.system(size: compact ? 10 : 13, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.66))
+                Spacer()
+                if perf.phase == .running {
+                    Text(String(format: "%.2fs", perf.elapsed))
+                        .font(.system(size: compact ? 10 : 12, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundColor(Color(red: 0.25, green: 0.95, blue: 0.80))
+                }
+            }
+            Text("G-Force 加速度")
+                .font(.system(size: compact ? 10 : 11, weight: .medium))
+                .foregroundColor(Color.white.opacity(0.62))
+            GeometryReader { bar in
+                let w = bar.size.width
+                let cur = min(1.0, max(0, stats.gForce / 2.0))
+                let peak = min(1.0, max(0, perf.peakG / 2.0))
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.12))
+                    if cur > 0.005 {
+                        Capsule()
+                            .fill(LinearGradient(gradient: Gradient(colors: [
+                                Color(red: 0.22, green: 0.88, blue: 0.78),
+                                Color(red: 1.0, green: 0.72, blue: 0.22),
+                                Color(red: 1.0, green: 0.34, blue: 0.30)
+                            ]), startPoint: .leading, endPoint: .trailing))
+                            .frame(width: w * cur)
+                    }
+                    if peak > 0.01 {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.9))
+                            .frame(width: 2, height: 10)
+                            .position(x: max(1, min(w - 1, w * peak)), y: 5)
+                    }
+                }
+            }
+            .frame(height: 10)
+            Text(perf.summaryText)
+                .font(.system(size: compact ? 9.5 : 10.5, weight: .medium))
+                .monospacedDigit()
+                .foregroundColor(Color.white.opacity(0.72))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, compact ? 10 : 12)
+        .padding(.vertical, compact ? 6 : 9)
+        .background(DataCard(fill: cardFill, stroke: cardStroke))
     }
 
     private func gpsStat(compact: Bool) -> some View {

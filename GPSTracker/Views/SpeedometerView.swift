@@ -17,6 +17,8 @@ struct SpeedometerView: View {
     @ObservedObject private var navi = NavigationService.shared
     /// 【v2.18.26】统一动态特效事件源（只读速度/事件，不改速度逻辑）
     @ObservedObject private var dynFx = DynamicFxService.shared
+    /// 【v2.18.71】0–100 加速成绩（只读旁路）
+    @ObservedObject private var perf = PerformanceService.shared
 
     // 【v2.18.32】苹果车机风：取消雷达扫描（左盘改经典刻度盘）+ 双盘毛玻璃透明透出壁纸
     /// 车机模式下强制经典盘（无雷达扫描扇形），其余模式保持用户选择
@@ -68,6 +70,15 @@ struct SpeedometerView: View {
         if !loc.hasFix || loc.signalLevel == .none { return "搜索卫星中…" }
         if loc.signalLevel == .weak { return "GPS 弱 · 精度 ±\(Int(loc.accuracy)) m" }
         return ""
+    }
+
+    /// 低速/停车展开的行车电脑摘要（含 0–100 成绩，不改布局）
+    private var slowSummaryText: String {
+        let base = String(format: "最高 %.0f %@ · G %.2f · %@",
+                          settings.unit.value(fromKmh: stats.maxSpeed),
+                          settings.unit.short, stats.gForce, loc.signalLevel.label)
+        let perfPart = perf.shortSummary
+        return perfPart.isEmpty ? base : base + " · " + perfPart
     }
 
     /// 【v2.7.0】彻底取消网页皮肤：横竖屏一律使用原生表盘（真实地图 + 双盘 + 图标）。
@@ -372,12 +383,8 @@ struct SpeedometerView: View {
                                  signalLevel: settings.signalWarnEnabled ? loc.signalLevel : nil,
                                  // 【v2.18.68】浅色皮肤（如强光日间）下顶部状态栏反转成深色字 + 浅底托
                                  lightFace: settings.isLightSkin && !focus,
-                                 // 【v2.18.65】低速/停车时展开行车电脑摘要；高速时自动收起
-                                 extraText: slowExpand
-                                     ? String(format: "最高 %.0f %@ · G %.2f · %@",
-                                              settings.unit.value(fromKmh: stats.maxSpeed),
-                                              settings.unit.short, stats.gForce, loc.signalLevel.label)
-                                     : "")
+                                 // 【v2.18.65 / v2.18.71】低速/停车时展开行车电脑摘要；高速时自动收起
+                                 extraText: slowExpand ? slowSummaryText : "")
                         .padding(.top, 6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
